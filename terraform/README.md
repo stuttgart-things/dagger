@@ -4,7 +4,8 @@ This module provides Dagger functions for Terraform infrastructure automation in
 
 ## Features
 
-- ✅ Terraform plan, apply, and destroy operations
+- ✅ Terraform plan (text + summary for review), apply, and destroy operations
+- ✅ Private CAs added to the trust bundle (`--ca-certs`)
 - ✅ Variable management with JSON and environment variables
 - ✅ Vault integration for secure secret management
 - ✅ State file handling and export capabilities
@@ -184,6 +185,52 @@ dagger call -m terraform execute \
   `--secret-json-variables` is an error: nothing is shadowed silently.
 - The files are not part of the returned directory, so an exported state
   folder can be fed back as `--terraform-dir` with the same `--extra-files`.
+
+### Plan For Review (`--operation plan`)
+
+Plans without applying, for a PR check or a review before an apply:
+
+```bash
+dagger call -m terraform execute \
+  --terraform-dir /path/to/terraform \
+  --operation plan \
+  export --path=/tmp/terraform-plan/
+```
+
+The returned directory carries:
+
+- `plan.txt`: what `terraform show` prints for the plan (sensitive values redacted).
+- `plan-summary.json`: the counts `terraform plan` reports, plus every changed address:
+  ```json
+  {"add": 1, "change": 0, "destroy": 0,
+   "resources": [{"address": "zitadel_application_oidc.app[\"x\"]", "actions": "create"}]}
+  ```
+  `add` counts creates (including the create half of a replace), `change`
+  counts updates, `destroy` counts deletes (including the delete half of a
+  replace). No-op and read-only changes are left out.
+
+The binary plan and its JSON hold values, so neither is returned. An apply
+plans again; use `--refuse-destroy` on it to make sure the apply deletes
+nothing the review did not show.
+
+### Private CAs (`--ca-certs`)
+
+For a provider that talks to an endpoint signed by a private CA (a lab
+ZITADEL, Vault, ...). The PEM files are **added** to the container's system
+trust bundle:
+
+```bash
+dagger call -m terraform execute \
+  --terraform-dir /path/to/terraform \
+  --ca-certs /path/to/lab-root-ca.pem \
+  --operation plan
+```
+
+- Added, not swapped in: `SSL_CERT_FILE` would replace the system roots, and
+  `terraform init` could no longer reach the provider registry.
+- Comma-separated for several: `--ca-certs a.pem,b.pem`.
+- A file without `-----BEGIN CERTIFICATE-----` fails the run.
+- `execute` only. `output` reads the state backend and talks to no provider.
 
 ### Output Extraction
 

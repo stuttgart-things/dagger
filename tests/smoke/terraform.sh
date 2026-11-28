@@ -29,6 +29,54 @@ if ! echo "${actual}" | grep -q "^Terraform v${expected}$"; then
 fi
 echo "OK: terraform ${expected}"
 
+# PLAN: SUMMARY AND TEXT FOR REVIEW, NO PLAN FILE (IT HOLDS VALUES) IN THE OUTPUT
+PLAN_FOLDER=${OUTPUT_STATE_FOLDER}-plan
+rm -rf "${PLAN_FOLDER}"
+dagger call -m "${MODULE}" execute \
+  --terraform-dir "${TEST_TERRAFORM_CODE}" \
+  --operation plan \
+  --progress plain \
+  export --path="${PLAN_FOLDER}"
+if ! jq -e '.add == 2 and .change == 0 and .destroy == 0 and (.resources | length) == 2' "${PLAN_FOLDER}/plan-summary.json" >/dev/null; then
+  echo "FAIL: plan-summary.json does not report 2 to add"
+  cat "${PLAN_FOLDER}/plan-summary.json"
+  exit 1
+fi
+if ! grep -q "null_resource.example" "${PLAN_FOLDER}/plan.txt"; then
+  echo "FAIL: plan.txt does not show the plan"
+  exit 1
+fi
+if ls "${PLAN_FOLDER}"/tfplan* >/dev/null 2>&1; then
+  echo "FAIL: plan left its plan files (they hold values) in the output"
+  exit 1
+fi
+echo "OK: plan"
+
+# CA-CERTS: ADDED NEXT TO THE SYSTEM ROOTS, SO INIT STILL REACHES THE REGISTRY
+dagger call -m "${MODULE}" execute \
+  --terraform-dir "${TEST_TERRAFORM_CODE}" \
+  --operation plan \
+  --ca-certs tests/terraform-cacerts/ca.pem \
+  --progress plain \
+  export --path="${PLAN_FOLDER}-ca"
+echo "OK: ca-certs"
+
+# CA-CERTS: A FILE THAT IS NOT PEM FAILS THE RUN
+if dagger call -m "${MODULE}" execute \
+  --terraform-dir "${TEST_TERRAFORM_CODE}" \
+  --operation plan \
+  --ca-certs tests/terraform-cacerts/not-a-cert.pem \
+  --progress plain \
+  export --path="${PLAN_FOLDER}-bad" 2>&1 | tee /tmp/cacerts.log; then
+  echo "FAIL: --ca-certs accepted a file that is not a PEM certificate"
+  exit 1
+fi
+if ! grep -v 'echo "caCerts' /tmp/cacerts.log | grep -q "is not a PEM certificate"; then
+  echo "FAIL: --ca-certs failed, but not on the PEM check"
+  exit 1
+fi
+echo "OK: ca-certs rejects non-PEM"
+
 # APPLY
 dagger call -m "${MODULE}" execute \
   --terraform-dir "${TEST_TERRAFORM_CODE}" \
