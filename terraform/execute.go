@@ -81,6 +81,11 @@ func (m *Terraform) Execute(
 	// returned directory.
 	// +optional
 	extraFiles []*dagger.File,
+	// PEM CA certificates ADDED to the system trust bundle (not replacing
+	// it), for providers talking to an endpoint signed by a private CA, e.g.
+	// a lab ZITADEL. The registry stays reachable for init.
+	// +optional
+	caCerts []*dagger.File,
 ) (*dagger.Directory, error) {
 	if operation == "" {
 		operation = "init"
@@ -123,6 +128,9 @@ func (m *Terraform) Execute(
 	if vaultAddr != "" {
 		ctr = ctr.WithEnvVariable("VAULT_ADDR", vaultAddr)
 	}
+
+	// TRUST THE CALLER'S CAS NEXT TO THE SYSTEM ROOTS
+	ctr = withCACerts(ctr, caCerts)
 
 	// REPLACE THE ENGINE'S RESOLVER
 	if resolvConf != nil {
@@ -185,6 +193,26 @@ func (m *Terraform) Execute(
 	switch operation {
 	case "init":
 		// Nothing more to do
+	case "plan":
+		// THE PLAN FOR REVIEW: plan.txt (what `terraform show` prints,
+		// sensitive values redacted) and plan-summary.json with the counts
+		// `terraform plan` reports (add = create incl. the create half of a
+		// replace, change = update, destroy = delete incl. the delete half of
+		// a replace) plus every changed address. The binary plan and its JSON
+		// hold values, so neither is handed back.
+		ctr = ctr.WithExec(append(append([]string{
+			"terraform", "plan", "-out=tfplan", "-input=false", "-no-color"},
+			varArgs...), targetArgs...))
+		ctr = ctr.WithExec([]string{"sh", "-c", `set -eu
+trap 'rm -f tfplan tfplan.json' EXIT
+terraform show -no-color tfplan > plan.txt
+terraform show -json tfplan > tfplan.json
+jq '[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])] as $c | {
+  add:     ([$c[] | select(.change.actions | index("create"))] | length),
+  change:  ([$c[] | select(.change.actions == ["update"])] | length),
+  destroy: ([$c[] | select(.change.actions | index("delete"))] | length),
+  resources: [$c[] | {address, actions: (.change.actions | join("+"))}]
+}' tfplan.json > plan-summary.json`})
 	case "apply":
 		if refuseDestroy {
 			ctr = ctr.WithExec(append(append([]string{
