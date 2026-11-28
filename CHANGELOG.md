@@ -1,3 +1,10 @@
+# [0.142.0](https://github.com/stuttgart-things/dagger/compare/v0.141.3...v0.142.0) (2026-11-28)
+
+
+### Features
+
+* **terraform:** plan operation (plan.txt + plan-summary.json) and caCerts added to the trust bundle ([#441](https://github.com/stuttgart-things/dagger/issues/441)) ([d17b9a4](https://github.com/stuttgart-things/dagger/commit/d17b9a4d97c0adca2aca8bfc3e1959f90c5336ed))
+
 ## [0.141.3](https://github.com/stuttgart-things/dagger/compare/v0.141.2...v0.141.3) (2026-11-25)
 
 
