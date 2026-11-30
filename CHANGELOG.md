@@ -1,3 +1,10 @@
+## [0.142.1](https://github.com/stuttgart-things/dagger/compare/v0.142.0...v0.142.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* drop otel/log v0.16.0 replaces — import cycle with otel-go v1.47 ([#442](https://github.com/stuttgart-things/dagger/issues/442)) ([ad1b1b1](https://github.com/stuttgart-things/dagger/commit/ad1b1b1cbfdeb81deec570cb0b25032ec1bc2d76))
+
 # [0.142.0](https://github.com/stuttgart-things/dagger/compare/v0.141.3...v0.142.0) (2026-11-28)
 
 
