@@ -50,6 +50,45 @@ credentials never end up in a cached layer.
   Signing writes to a registry and Rekor, and a verification is only as current
   as the state it read.
 - **Locally, only verification works.** Signing needs a CI OIDC token.
+- **Transient Sigstore errors are retried.** See [Retries](#retries).
+
+## Retries
+
+`sign` and `attest` upload an entry to Rekor. cosign's Rekor client retries a
+failed upload three times without waiting in between, so a Rekor outage of a
+few seconds fails the call within about a second:
+
+```
+POST https://rekor.sigstore.dev/api/v1/log/entries giving up after 4 attempt(s)
+```
+
+Both functions therefore run cosign again when it fails with a transient
+error: a failed transparency-log upload, a Sigstore client that gave up after
+its own retries, a 5xx answer or a dropped connection. Any other error (an
+invalid or expired token, a refused push, a missing image) fails at once. The
+retries run inside the one exec that runs cosign, so no attempt is answered
+from Dagger's cache.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `attempts` | int | `4` | Times to run cosign; `1` (or `0`) disables retrying |
+| `retry-delay` | int | `15` | Seconds before the first retry; doubled before each further one, capped at 60s (or at `retry-delay`, when that is longer) |
+
+The defaults wait 15s, 30s and 60s, 105s in all. Each failed attempt's output
+is passed through, followed by a line such as
+`cosign: 15:02:17Z transient error on attempt 2 of 4, retrying in 30s`. The
+identity token and the registry password are never printed.
+
+- **Mind the token's lifetime.** Every attempt uses the same identity token,
+  and a CI token is short-lived (GitHub Actions: minutes). Keep the total wait
+  well inside it, about two minutes at most. A token that expired in the
+  meantime fails with a non-transient error and ends the retries.
+- **Running cosign again is safe.** An upload that failed may have reached
+  Rekor after all; the next attempt signs again, so the digest may then carry
+  two signatures, either of which verifies. With `--replace`, `attest` drops an
+  attestation an earlier attempt managed to attach.
+- The verify functions do not retry: they upload nothing, and a refusal must
+  stay a refusal.
 
 ## Sign
 
@@ -57,6 +96,8 @@ credentials never end up in a cached layer.
 |-----------|------|----------|-------------|
 | `ref` | string | Yes | Artefact to sign, pinned to a digest |
 | `identity-token` | Secret | Yes | OIDC token with audience `sigstore` |
+| `attempts` | int | No | Times to run cosign on transient errors (default `4`), see [Retries](#retries) |
+| `retry-delay` | int | No | Seconds before the first retry (default `15`), see [Retries](#retries) |
 
 The registry credentials need push access, since the signature is stored in
 the artefact's repository. Returns cosign's report, which includes the Rekor
@@ -71,6 +112,8 @@ entry and where the signature was pushed.
 | `predicate-type` | string | Yes | - | cosign type name (`cyclonedx`, `spdxjson`, `slsaprovenance`, …) or URI |
 | `identity-token` | Secret | Yes | - | OIDC token with audience `sigstore` |
 | `replace` | bool | No | `false` | Replace earlier attestations of the same type |
+| `attempts` | int | No | `4` | Times to run cosign on transient errors, see [Retries](#retries) |
+| `retry-delay` | int | No | `15` | Seconds before the first retry, see [Retries](#retries) |
 
 An empty predicate is refused. `verify-attestation` refuses to choose between
 attestations of one type that carry different predicates, so pass `--replace`
@@ -169,7 +212,14 @@ jobs:
 ## Testing
 
 ```bash
-task test-cosign   # runs tests/smoke/cosign.sh
+task test-cosign   # runs tests/smoke/cosign.sh, including the unit tests
+```
+
+The unit tests (retry loop, predicate parsing) need the generated client, so
+run `dagger develop -m ./cosign` once before running them on their own:
+
+```bash
+cd cosign && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test ./...
 ```
 
 ## Resources

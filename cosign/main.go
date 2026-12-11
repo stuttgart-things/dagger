@@ -52,17 +52,6 @@ const identityMismatch = "none of the expected identities matched"
 // the repository and the digest only.
 var digestRef = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 
-// cosignScript logs in to the registry when credentials are set, then runs
-// cosign with the arguments it was given. Both happen in one exec, with the
-// docker config on a temporary mount, so the credentials never become part of
-// a cached layer.
-const cosignScript = `set -e
-if [ -n "${REGISTRY_USERNAME:-}" ]; then
-  printenv REGISTRY_PASSWORD \
-    | cosign login "${REGISTRY}" --username "${REGISTRY_USERNAME}" --password-stdin >/dev/null
-fi
-exec cosign "$@"`
-
 // cosignImage returns the image of a cosign release. Its tags are v-prefixed;
 // a bare "2.6.5" is accepted as well.
 func cosignImage(version string) string {
@@ -198,6 +187,9 @@ func run(ctx context.Context, ctr *dagger.Container, args ...string) (string, st
 func cosignError(what string, err error) error {
 	var execErr *dagger.ExecError
 	if errors.As(err, &execErr) {
+		if m := gaveUp.FindStringSubmatch(execErr.Stderr); m != nil {
+			what += fmt.Sprintf(" (transient error, gave up after %s attempts)", m[1])
+		}
 		return fmt.Errorf("%s: %s", what, cosignFailure(execErr.Stderr))
 	}
 	return fmt.Errorf("%s: %w", what, err)

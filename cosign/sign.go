@@ -32,6 +32,12 @@ import (
 //
 // The registry credentials need push access: the signature is stored in the
 // artefact's repository.
+//
+// A transient Sigstore error, such as a Rekor outage that cosign's own
+// retries do not outlast, is retried: up to attempts runs, waiting retryDelay
+// seconds and then twice as long each time (15s, 30s, 60s by default). Every
+// attempt uses the same identityToken, so keep the total wait well inside its
+// lifetime. Another error fails at once.
 // +cache="never"
 func (m *Cosign) Sign(
 	ctx context.Context,
@@ -50,6 +56,17 @@ func (m *Cosign) Sign(
 	// +optional
 	// +default="2.6.5"
 	cosignVersion string,
+	// Times to run cosign while it fails with a transient Sigstore error,
+	// such as a failed Rekor upload; 1 (or 0) runs it once
+	// +optional
+	// +default=4
+	attempts int,
+	// Seconds to wait before the first retry; doubled before each further
+	// one, capped at 60s. The defaults wait 105s in all, well inside the
+	// lifetime of a CI identity token
+	// +optional
+	// +default=15
+	retryDelay int,
 ) (string, error) {
 	if err := requireDigest(ref); err != nil {
 		return "", err
@@ -57,6 +74,10 @@ func (m *Cosign) Sign(
 
 	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref).
 		WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken)
+	ctr, err := withRetry(ctr, attempts, retryDelay)
+	if err != nil {
+		return "", err
+	}
 
 	_, stderr, err := run(ctx, ctr, "sign", "--yes", ref)
 	if err != nil {
@@ -83,6 +104,9 @@ func (m *Cosign) Sign(
 // predicates, so a job that may attest the same digest again, such as a
 // re-run, should pass replace: it drops the earlier attestations of the same
 // type before adding this one.
+//
+// Transient Sigstore errors are retried as they are by Sign. With replace, an
+// attestation an earlier attempt managed to attach is dropped again.
 // +cache="never"
 func (m *Cosign) Attest(
 	ctx context.Context,
@@ -109,6 +133,17 @@ func (m *Cosign) Attest(
 	// +optional
 	// +default="2.6.5"
 	cosignVersion string,
+	// Times to run cosign while it fails with a transient Sigstore error,
+	// such as a failed Rekor upload; 1 (or 0) runs it once
+	// +optional
+	// +default=4
+	attempts int,
+	// Seconds to wait before the first retry; doubled before each further
+	// one, capped at 60s. The defaults wait 105s in all, well inside the
+	// lifetime of a CI identity token
+	// +optional
+	// +default=15
+	retryDelay int,
 ) (string, error) {
 	if err := requireDigest(ref); err != nil {
 		return "", err
@@ -131,6 +166,10 @@ func (m *Cosign) Attest(
 	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref).
 		WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken).
 		WithMountedFile("/work/predicate", predicate)
+	ctr, err = withRetry(ctr, attempts, retryDelay)
+	if err != nil {
+		return "", err
+	}
 
 	args := []string{"attest", "--yes", "--type", predicateType, "--predicate", "/work/predicate"}
 	if replace {
