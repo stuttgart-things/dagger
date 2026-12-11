@@ -14,7 +14,10 @@
 #     artefact carried no signature to refuse;
 #   - Sign and Attest have to refuse a tag, and an empty predicate, before
 #     anything is signed;
-#   - the identity token must not show up in dagger's output (#318).
+#   - the identity token must not show up in dagger's output (#318);
+#   - an error that is not transient (here: an invalid token) is not retried.
+#     Retrying a transient Rekor error is covered by retry_test.go, which
+#     needs no network.
 #
 # Signing itself cannot run here: it needs an OIDC token from a job with
 # `id-token: write`. What is checked instead is that a token reaches cosign
@@ -63,6 +66,19 @@ trap 'rm -f "${empty_predicate}" "${predicate}"' EXIT
 echo '{"bomFormat":"CycloneDX"}' > "${predicate}"
 
 fail=0
+
+# --- unit tests (retry loop, predicate parsing), which need the generated
+# client: CI runs `dagger develop` before this script, locally run it once.
+if [ -d "${MODULE}/internal/dagger" ]; then
+  if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
+    echo "OK: unit tests"
+  else
+    echo "FAIL: unit tests"
+    fail=1
+  fi
+else
+  echo "SKIP: unit tests (no generated client; run dagger develop -m ./${MODULE})"
+fi
 
 # expect_pass <description> <needle> <function and args...>
 expect_pass() {
@@ -184,8 +200,14 @@ elif ! grep -qF "compact JWS format" <<<"${out}"; then
 elif grep -qF -- "${COSIGN_SMOKE_TOKEN}" <<<"${out}"; then
   echo "FAIL: sign: the identity token appears in --progress plain output"
   fail=1
+# A digit after "attempt": --progress plain also shows the script, whose
+# message reads "attempt ${attempt}".
+elif grep -qE "transient error on attempt [0-9]" <<<"${out}"; then
+  echo "FAIL: sign: an invalid token was retried as if it were a transient error"
+  echo "${out}"
+  fail=1
 else
-  echo "OK: sign: the token reaches cosign and stays out of the output"
+  echo "OK: sign: the token reaches cosign, stays out of the output, and is not retried"
 fi
 
 exit "${fail}"
