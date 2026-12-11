@@ -1,3 +1,10 @@
+# [0.143.0](https://github.com/stuttgart-things/dagger/compare/v0.142.1...v0.143.0) (2026-12-11)
+
+
+### Features
+
+* **cosign:** retry sign and attest on transient Sigstore errors ([#443](https://github.com/stuttgart-things/dagger/issues/443)) ([ed94e45](https://github.com/stuttgart-things/dagger/commit/ed94e45d02a49d22b01f6214a3710403fec9dea3))
+
 ## [0.142.1](https://github.com/stuttgart-things/dagger/compare/v0.142.0...v0.142.1) (2026-11-30)
 
 
