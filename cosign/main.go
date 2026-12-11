@@ -196,12 +196,18 @@ func cosignError(what string, err error) error {
 }
 
 // cosignFailure picks cosign's own error line out of its stderr, which also
-// carries progress messages and repeats the error once more at the end.
+// carries progress messages and repeats the error once more at the end. After
+// retries stderr holds every attempt, so it is the last such line: the error
+// that ended the run, not a transient one an earlier attempt failed with.
 func cosignFailure(stderr string) string {
+	failure := ""
 	for _, line := range strings.Split(stderr, "\n") {
 		if msg, ok := strings.CutPrefix(line, "Error: "); ok {
-			return msg
+			failure = msg
 		}
+	}
+	if failure != "" {
+		return failure
 	}
 	return strings.TrimSpace(stderr)
 }

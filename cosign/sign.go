@@ -57,13 +57,14 @@ func (m *Cosign) Sign(
 	// +default="2.6.5"
 	cosignVersion string,
 	// Times to run cosign while it fails with a transient Sigstore error,
-	// such as a failed Rekor upload; 1 (or 0) runs it once
+	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
 	// +optional
 	// +default=4
 	attempts int,
 	// Seconds to wait before the first retry; doubled before each further
-	// one, capped at 60s. The defaults wait 105s in all, well inside the
-	// lifetime of a CI identity token
+	// one, up to 60s or retryDelay, whichever is longer. The defaults wait
+	// 105s in all, well inside the lifetime of a CI identity token; more
+	// than 300s in all is refused
 	// +optional
 	// +default=15
 	retryDelay int,
@@ -134,13 +135,14 @@ func (m *Cosign) Attest(
 	// +default="2.6.5"
 	cosignVersion string,
 	// Times to run cosign while it fails with a transient Sigstore error,
-	// such as a failed Rekor upload; 1 (or 0) runs it once
+	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
 	// +optional
 	// +default=4
 	attempts int,
 	// Seconds to wait before the first retry; doubled before each further
-	// one, capped at 60s. The defaults wait 105s in all, well inside the
-	// lifetime of a CI identity token
+	// one, up to 60s or retryDelay, whichever is longer. The defaults wait
+	// 105s in all, well inside the lifetime of a CI identity token; more
+	// than 300s in all is refused
 	// +optional
 	// +default=15
 	retryDelay int,

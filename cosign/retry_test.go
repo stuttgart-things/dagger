@@ -22,12 +22,28 @@ const rekorGaveUp = `Error: signing [ttl.sh/x@sha256:00]: signing digest: ` +
 // count as a transient error by itself.
 func fakeCosign(t *testing.T, failures int, msg string) (dir, counter string) {
 	t.Helper()
+	msgs := make([]string, failures)
+	for i := range msgs {
+		msgs[i] = msg
+	}
+	return fakeCosignSeq(t, msgs...)
+}
+
+// fakeCosignSeq is fakeCosign with one error message per failing call, so
+// that attempts can fail differently.
+func fakeCosignSeq(t *testing.T, msgs ...string) (dir, counter string) {
+	t.Helper()
 	dir = t.TempDir()
 	counter = filepath.Join(dir, "calls")
+	cases := ""
+	for i, msg := range msgs {
+		cases += "  " + strconv.Itoa(i+1) + ") echo \"" + msg + "\" >&2; exit 3 ;;\n"
+	}
 	body := `#!/bin/sh
 n=$(cat ` + counter + ` 2>/dev/null || echo 0); n=$((n+1)); echo $n > ` + counter + `
 echo "This information will be stored in public transparency logs (rekor)." >&2
-if [ "$n" -le ` + strconv.Itoa(failures) + ` ]; then echo "` + msg + `" >&2; exit 3; fi
+case "$n" in
+` + cases + `esac
 echo "tlog entry created with index: 42" >&2
 `
 	if err := os.WriteFile(filepath.Join(dir, "cosign"), []byte(body), 0o755); err != nil {
@@ -84,10 +100,33 @@ func TestCosignScript_RetriesRekorFailure(t *testing.T) {
 	if !strings.Contains(stderr, "tlog entry created") {
 		t.Fatalf("the successful attempt's output is missing:\n%s", stderr)
 	}
+	for i := 1; i <= 3; i++ {
+		if !strings.Contains(stderr, "Z attempt "+strconv.Itoa(i)+" of 4\n") {
+			t.Fatalf("no marker line for attempt %d:\n%s", i, stderr)
+		}
+	}
+}
+
+// A transient error first, then one that every further attempt would repeat:
+// the run ends there, and the error reported is the last one, not the Rekor
+// error the first attempt failed with.
+func TestCosignScript_MixedFailureReportsLastError(t *testing.T) {
+	expired := `Error: signing [x]: getting key from Fulcio: verifying identity token: oidc: token is expired (Token Expiry: 2026-12-11 15:00:00 +0000 UTC)`
+	bin, counter := fakeCosignSeq(t, rekorGaveUp, expired, expired, expired)
+	code, stderr := runScript(t, bin, 4)
+	if code == 0 {
+		t.Fatalf("succeeded:\n%s", stderr)
+	}
+	if n := calls(t, counter); n != 2 {
+		t.Fatalf("cosign ran %d times, want 2:\n%s", n, stderr)
+	}
+	if got := cosignFailure(stderr); !strings.Contains(got, "token is expired") {
+		t.Fatalf("cosignFailure = %q, want the expired token", got)
+	}
 }
 
 func TestCosignScript_GivesUpAfterAllAttempts(t *testing.T) {
-	bin, counter := fakeCosign(t, 99, rekorGaveUp)
+	bin, counter := fakeCosign(t, 4, rekorGaveUp)
 	code, stderr := runScript(t, bin, 4)
 	if code != 3 {
 		t.Fatalf("exit %d, want cosign's 3:\n%s", code, stderr)
@@ -110,6 +149,8 @@ func TestCosignScript_DoesNotRetryOtherErrors(t *testing.T) {
 		`Error: signing [x]: getting key from Fulcio: verifying identity token: oidc: malformed jwt: go-jose/go-jose: compact JWS format must have three parts`,
 		`Error: signing [x]: GET https://ghcr.io/v2/x/manifests/sha256:00: MANIFEST_UNKNOWN: manifest unknown`,
 		`Error: signing [x]: PUT https://ghcr.io/v2/x/manifests/sha256-00.sig: DENIED: permission_denied`,
+		`Error: signing [x]: [POST /api/v1/log/entries][400] createLogEntryBadRequest  &{Code:400 Message:error processing entry}`,
+		`Error: attesting [x]: reading predicate: unexpected EOF`,
 	} {
 		bin, counter := fakeCosign(t, 99, msg)
 		code, stderr := runScript(t, bin, 4)
@@ -177,8 +218,30 @@ func TestRetryWaits(t *testing.T) {
 		{3, 90, 90, "90s, 90s (180s in total)"},
 	}
 	for _, tt := range tests {
-		if got := retryWaits(tt.attempts, tt.delay, tt.maxDelay); got != tt.want {
+		if got, _ := retryWaits(tt.attempts, tt.delay, tt.maxDelay); got != tt.want {
 			t.Errorf("retryWaits(%d, %d, %d) = %q, want %q", tt.attempts, tt.delay, tt.maxDelay, got, tt.want)
+		}
+	}
+	if _, total := retryWaits(defaultAttempts, defaultRetryDelaySeconds, maxRetryDelaySeconds); total != 105 {
+		t.Errorf("default total wait = %ds, want 105s", total)
+	}
+}
+
+// Refusals return before the container is touched, so nil stands in for it.
+func TestWithRetry_Bounds(t *testing.T) {
+	tests := []struct {
+		attempts, delay int
+		wantErr         string
+	}{
+		{11, 0, "attempts must be at most 10"},
+		{10, 60, "more than 300s"}, // 9 x 60s
+		{3, 200, "more than 300s"}, // 200s + 200s
+		{2, -1, "must not be negative"},
+	}
+	for _, tt := range tests {
+		_, err := withRetry(nil, tt.attempts, tt.delay)
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("withRetry(%d, %d) = %v, want %q", tt.attempts, tt.delay, err, tt.wantErr)
 		}
 	}
 }

@@ -63,21 +63,30 @@ POST https://rekor.sigstore.dev/api/v1/log/entries giving up after 4 attempt(s)
 ```
 
 Both functions therefore run cosign again when it fails with a transient
-error: a failed transparency-log upload, a Sigstore client that gave up after
-its own retries, a 5xx answer or a dropped connection. Any other error (an
-invalid or expired token, a refused push, a missing image) fails at once. The
+error: a Sigstore client (such as the Rekor upload) that gave up after its own
+retries, a 5xx answer or a dropped connection. Any other error (an invalid or
+expired token, a refused push, a missing image, a Rekor 4xx rejection) fails
+at once. When an attempt fails with such an error after an earlier transient
+one, that last error is the one reported. The
 retries run inside the one exec that runs cosign, so no attempt is answered
 from Dagger's cache.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `attempts` | int | `4` | Times to run cosign; `1` (or `0`) disables retrying |
-| `retry-delay` | int | `15` | Seconds before the first retry; doubled before each further one, capped at 60s (or at `retry-delay`, when that is longer) |
+| `attempts` | int | `4` | Times to run cosign, at most `10`; `1` (or `0`) disables retrying |
+| `retry-delay` | int | `15` | Seconds before the first retry; doubled before each further one, up to 60s or `retry-delay`, whichever is longer |
 
-The defaults wait 15s, 30s and 60s, 105s in all. Each failed attempt's output
-is passed through, followed by a line such as
+The defaults wait 15s, 30s and 60s, 105s in all. A combination that would wait
+more than 300s in all is refused before cosign runs.
+
+With retrying on, each attempt starts with a line such as
+`cosign: 15:02:17Z attempt 2 of 4`, and each failed attempt's output is
+followed by one such as
 `cosign: 15:02:17Z transient error on attempt 2 of 4, retrying in 30s`. The
-identity token and the registry password are never printed.
+report `sign` and `attest` return covers all attempts: after a successful retry
+it still holds the errors of the attempts before, and the last attempt's
+output is what follows the last marker line. The identity token and the
+registry password are never printed.
 
 - **Mind the token's lifetime.** Every attempt uses the same identity token,
   and a CI token is short-lived (GitHub Actions: minutes). Keep the total wait
@@ -96,7 +105,7 @@ identity token and the registry password are never printed.
 |-----------|------|----------|-------------|
 | `ref` | string | Yes | Artefact to sign, pinned to a digest |
 | `identity-token` | Secret | Yes | OIDC token with audience `sigstore` |
-| `attempts` | int | No | Times to run cosign on transient errors (default `4`), see [Retries](#retries) |
+| `attempts` | int | No | Times to run cosign on transient errors (default `4`, at most `10`), see [Retries](#retries) |
 | `retry-delay` | int | No | Seconds before the first retry (default `15`), see [Retries](#retries) |
 
 The registry credentials need push access, since the signature is stored in
@@ -112,7 +121,7 @@ entry and where the signature was pushed.
 | `predicate-type` | string | Yes | - | cosign type name (`cyclonedx`, `spdxjson`, `slsaprovenance`, …) or URI |
 | `identity-token` | Secret | Yes | - | OIDC token with audience `sigstore` |
 | `replace` | bool | No | `false` | Replace earlier attestations of the same type |
-| `attempts` | int | No | `4` | Times to run cosign on transient errors, see [Retries](#retries) |
+| `attempts` | int | No | `4` | Times to run cosign on transient errors (at most `10`), see [Retries](#retries) |
 | `retry-delay` | int | No | `15` | Seconds before the first retry, see [Retries](#retries) |
 
 An empty predicate is refused. `verify-attestation` refuses to choose between
