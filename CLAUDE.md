@@ -6,6 +6,12 @@ Repo-specific guidance for Claude Code. Keep terse.
 
 Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `ansible/`, `terraform/`, …). Each module is a self-contained Go package with its own `dagger.json` and generated `internal/` client. Touch only the module(s) relevant to the task; don't modify generated files under `*/internal/`.
 
+## Dagger 1.0 migration
+
+`main` stays on Dagger 0.21.9 until the repo is fully migrated; migration work
+goes to `feature/dagger-1.0`. Rules, commands and order are in
+[MIGRATION.md](./MIGRATION.md), which is binding for this work.
+
 ## Release flow
 
 Releases are driven by [semantic-release](https://github.com/semantic-release/semantic-release) on conventional commits against `main`.

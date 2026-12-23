@@ -1,0 +1,117 @@
+# Migration auf Dagger 1.0
+
+Stand der Analyse: 23.12.2026, geprüft gegen die Migrationsdocs und den Quellcode von Dagger v0.21.9 und v1.0.0. Noch nichts davon ist mit einer laufenden 1.0-Engine getestet.
+
+Docs: <https://docs.dagger.io/migrate-to-v1>
+
+## Grundregeln
+
+- `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin.
+- Im Migrationsbranch arbeiten alle mit CLI 1.0.0, in `main` mit 0.21.9.
+- Ein PR migriert ein Modul oder eine zusammenhängende Gruppe. Keine fachlichen Änderungen im selben PR.
+- Generierter Code wird erzeugt, committet und nie von Hand geändert.
+- Vorerst bleibt es bei `package main` und dem globalen `dag`-Client. Der Umstieg auf `dagger.io/dagger/core` ist optional und kein Teil dieser Migration.
+- Jedes Repo bekommt nach Abschluss ein Major-Release. Alte Tags bleiben für 0.21-Nutzer bestehen.
+
+## Kompatibilität
+
+| CLI/Engine | `dagger.json` (alt) | `dagger-module.toml` (neu) |
+| --- | --- | --- |
+| 1.0.0 | lädt, außer das Modul nutzt entfernte APIs | lädt, wenn der generierte Code committet ist |
+| 0.21.9 | lädt | lädt nicht |
+
+Alte und neue Module dürfen im Branch nebeneinander liegen.
+
+## Reihenfolge der Repos
+
+1. `dagger`
+2. `blueprints`
+3. `github-workflow-templates`
+4. Repos, die die Templates aufrufen (noch nicht erfasst)
+
+## Vorgehen pro Modul
+
+Einmalig pro Repo, im Root:
+
+```shell
+dagger init
+```
+
+Dann je Modul:
+
+```shell
+dagger module migrate ./<modul> --no-apply   # Vorschau
+dagger module migrate ./<modul> -y
+dagger generate -y
+dagger api functions -m ./<modul>
+./tests/smoke/<modul>.sh                     # falls vorhanden
+```
+
+Fertig ist ein Modul, wenn:
+
+- [ ] `dagger-module.toml` existiert und `dagger.json` weg ist
+- [ ] Name, Abhängigkeiten und Einstellungen wie `disableDefaultFunctionCaching` mit der alten Datei abgeglichen sind
+- [ ] der generierte Code committet ist und die `.gitignore` ihn nicht mehr ausschließt
+- [ ] die Go-Version in `go.mod` geprüft ist (das SDK kann sie auf 1.27 anheben)
+- [ ] Funktionen und Smoke-Test aus einem frischen Checkout laufen
+- [ ] die CI das Modul wirklich getestet und nicht übersprungen hat
+
+## Befehle
+
+| 0.21 | 1.0 | Status |
+| --- | --- | --- |
+| `dagger develop` | `dagger generate` | alter Befehl entfernt |
+| `dagger init` (Modul) | `dagger module init` | `init` legt jetzt einen Workspace an |
+| `dagger install <ref>` (Abhängigkeit) | `dagger module client add <ref> --sdk=go` | `install` hat neue Bedeutung |
+| `dagger update` | `dagger lock update` oder `dagger module update` | alter Befehl schlägt fehl |
+| `dagger call` | `dagger api call` | alter Name läuft noch |
+| `dagger functions` | `dagger api functions` | alter Name läuft noch |
+
+## Repo `dagger` (31 Module)
+
+### Vorarbeiten
+
+- [ ] `linting/secrets.go`: `AutoFixSecrets` entfernen, samt Abschnitt in `linting/README.md`. Die Funktion nutzt `dag.Env`, `WithEnv` und `work.Env()`, die es nicht mehr gibt. Entschieden am 23.12.2026. Der Ausbau kommt in `feature/dagger-1.0`, nicht in `main`.
+- [ ] `this-test-modules.yaml`: `DAGGER_VERSION` auf 1.0.0, `dagger develop` durch `dagger generate` ersetzen.
+- [ ] `this-test-modules.yaml`: `detect-modules` sucht nur `dagger.json`. Auf beide Dateinamen erweitern, sonst werden migrierte Module still übersprungen.
+- [ ] `this-test-modules.yaml`: Der `engineVersion`-Check liest nur `*/dagger.json` per `jq`. Auch TOML auswerten.
+- [ ] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
+- [ ] `Taskfile.yaml`: `create` auf `dagger module init` umbauen, `install-cli` mit fester Version.
+- [ ] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
+
+### Gruppen
+
+1. Pilot: kyverno
+2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform
+3. Zusammenhängend: helm, linting, dann argocd
+4. Externe Abhängigkeit: go (bindet `sagikazarmark/daggerverse/golangci-lint` ein)
+5. Mit Services: homerun, hugo, oci
+6. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault
+
+## Repo `blueprints` (14 Module)
+
+Startet erst, wenn das Major-Release von `dagger` getaggt ist. Heute zeigen die Abhängigkeiten auf v0.142.1.
+
+- [ ] `repository-linting` (`analyze.go`, `issue.go`): nutzt ebenfalls `dag.Env`. Es hängt außerdem an `linting`.
+- [ ] `repository-linting/secrets.go`: ruft `dag.Linting().AutoFixSecrets` auf. Die Funktion samt Abschnitt in `repository-linting/README.md` entfernen, sobald `blueprints` auf das neue `dagger`-Release geht, sonst kompiliert das Modul nicht mehr.
+- [ ] `this-test-modules.yaml`: `dagger develop`, `dagger install` und `DAGGER_VERSION` anpassen, Modulerkennung prüfen.
+
+Reihenfolge nach lokalen Abhängigkeiten:
+
+1. configuration, crossplane-configuration, go-microservice, helm, kubernetes-deployment, kubernetes-microservice, presentations, repository-linting, secrets
+2. secrets/tests, argocd, flux, vm
+3. vmtemplate
+
+## Repo `github-workflow-templates` (27 Workflows mit Dagger-Bezug)
+
+- [ ] CLI-Default und Modulversionen im selben Release anheben.
+- [ ] Prüfen, dass `dagger-version` zur Modulversion passt, und sonst mit klarer Meldung abbrechen. An einzelnen Stellen gibt es das schon.
+- [ ] Fest eingetragene Modul-Tags (v0.141.1) suchen und anheben.
+- [ ] Prüfen, ob die gepinnte `dagger-for-github`-Action mit CLI 1.0 läuft.
+- [ ] Major-Release mit Hinweis: Wer `dagger-version` selbst auf 0.21 setzt, muss den Override entfernen.
+
+## Offene Fragen
+
+- Welche Repos rufen die Templates auf, und welche setzen `dagger-version` selbst?
+- Lässt sich ein altes Modul unter 1.0 mit einem schon migrierten lokalen Modul verbinden? Betrifft argocd.
+- Lädt das externe Modul `golangci-lint` unter 1.0?

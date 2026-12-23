@@ -36,8 +36,10 @@ tasks:
     desc: Install Dagger CLI
     cmds:
       - |
-        curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR={{ .BIN_DIR }} sudo -E sh
+        curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION={{ .DAGGER_VERSION }} BIN_DIR={{ .BIN_DIR }} sudo -E sh
     vars:
+      # keep in step with DAGGER_VERSION in .github/workflows/this-test-modules.yaml
+      DAGGER_VERSION: 0.21.9
       BIN_DIR:
         sh: gum choose "/usr/bin" "/usr/local/bin"
 
