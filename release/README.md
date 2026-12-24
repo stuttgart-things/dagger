@@ -50,7 +50,7 @@ export GITHUB_TOKEN="ghp_xxx"
 dagger call -m release create-github-release \
   --src ./my-project \
   --version v1.3.0 \
-  --github-token env:GITHUB_TOKEN \
+  --github-token env://GITHUB_TOKEN \
   --repository stuttgart-things/my-project
 ```
 
@@ -95,7 +95,7 @@ dagger call -m release changelog-since \
 dagger call -m release create-github-release \
   --src ./project \
   --version v1.3.0 \
-  --github-token env:GITHUB_TOKEN \
+  --github-token env://GITHUB_TOKEN \
   --repository owner/repo \
   --release-notes ./CHANGELOG-latest.md \
   --asset ./dist/binary-linux-amd64 \
@@ -105,7 +105,7 @@ dagger call -m release create-github-release \
 dagger call -m release create-gitlab-release \
   --src ./project \
   --version v1.3.0 \
-  --gitlab-token env:GITLAB_TOKEN \
+  --gitlab-token env://GITLAB_TOKEN \
   --project-id 12345
 ```
 

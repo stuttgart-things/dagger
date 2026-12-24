@@ -81,14 +81,14 @@ dagger call -m python build-image \
 dagger call -m python build-and-push-image \
   --src tests/python/ \
   --image-ref ttl.sh/stuttgart-things/python-test:1h \
-  --token env:GITHUB_TOKEN \
+  --token env://GITHUB_TOKEN \
   --progress plain
 
 # Build and push to GitHub Container Registry (with auth)
 dagger call -m python build-and-push-image \
   --src tests/python/ \
   --image-ref ghcr.io/stuttgart-things/python-test:1.0.0 \
-  --token env:GITHUB_TOKEN \
+  --token env://GITHUB_TOKEN \
   --username patrick-hermann-sva \
   --registry-url ghcr.io \
   --progress plain
@@ -171,8 +171,8 @@ dagger call -m python build-image \
 dagger call -m python build-and-push-image \
   --src "." \
   --image-ref ghcr.io/org/image:tag \
-  --token env:REGISTRY_TOKEN \
-  --username env:REGISTRY_USER \
+  --token env://REGISTRY_TOKEN \
+  --username env://REGISTRY_USER \
   --registry-url ghcr.io \
   --progress plain
 ```

@@ -15,14 +15,14 @@ export GITHUB_TOKEN="ghp_your_token_here"
 ```bash
 dagger call -m git clone-github \
 --repository stuttgart-things/stuttgart-things \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 export --path=/tmp/cloned-repo
 
 # Clone specific branch
 dagger call -m git clone-github \
 --repository stuttgart-things/stuttgart-things \
 --ref feature-branch \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 export --path=/tmp/cloned-repo
 ```
 
@@ -33,7 +33,7 @@ dagger call -m git create-github-branch \
 --repository stuttgart-things/dagger \
 --new-branch feature-branch \
 --base-branch main \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 ```
 
 ### Delete GitHub Branch
@@ -42,7 +42,7 @@ dagger call -m git create-github-branch \
 dagger call -m git delete-github-branch \
 --repository stuttgart-things/dagger \
 --branch feature-branch \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 ```
 
 ### Add File to GitHub Branch
@@ -53,7 +53,7 @@ dagger call -m git add-file-to-github-branch \
 --repository stuttgart-things/dagger \
 --branch feature-branch \
 --commit-message "Update README" \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --source-file ./README.md \
 --destination-path "README-updated.md"
 ```
@@ -65,7 +65,7 @@ dagger call -m git add-folder-to-github-branch \
 --repository stuttgart-things/dagger \
 --branch feature-branch \
 --commit-message "Update docs" \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --source-dir ./docs \
 --destination-path "docs/"
 ```
@@ -77,7 +77,7 @@ dagger call -m git add-files-to-github-branch \
 --repository stuttgart-things/dagger \
 --branch feature-branch \
 --commit-message "Add config files" \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --source-dir ./k8s-configs \
 --destination-path "deploy/kubernetes/"
 ```
@@ -93,7 +93,7 @@ dagger call -m git create-github-pull-request \
 --labels enhancement \
 --labels documentation \
 --reviewers patrick-hermann-sva \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 ```
 
 ### Create GitHub Issue
@@ -101,7 +101,7 @@ dagger call -m git create-github-pull-request \
 ```bash
 dagger call -m git create-github-issue \
 --repository stuttgart-things/stuttgart-things \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --title "Bug: Application crashes on startup" \
 --body "The application crashes when started with empty config" \
 --label bug \
@@ -114,12 +114,12 @@ dagger call -m git create-github-issue \
 # List all runs
 dagger call -m git list-github-workflow-runs \
 --repository stuttgart-things/dagger \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 
 # Filter by branch, status, and limit
 dagger call -m git list-github-workflow-runs \
 --repository stuttgart-things/dagger \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --branch main \
 --status completed \
 --limit 5
@@ -127,7 +127,7 @@ dagger call -m git list-github-workflow-runs \
 # Filter by workflow name
 dagger call -m git list-github-workflow-runs \
 --repository stuttgart-things/dagger \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --workflow ci.yaml
 ```
 
@@ -145,7 +145,7 @@ ID          WORKFLOW          STATUS     CONCLUSION  BRANCH  EVENT  TITLE       
 dagger call -m git wait-for-github-workflow-run \
 --repository stuttgart-things/dagger \
 --run-id 1234567890 \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 ```
 
 ## Complete Workflow Example
@@ -158,14 +158,14 @@ dagger call -m git create-github-branch \
 --repository stuttgart-things/stuttgart-things \
 --new-branch feat/new-config \
 --base-branch main \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 
 # 2. Add rendered config files
 dagger call -m git add-folder-to-github-branch \
 --repository stuttgart-things/stuttgart-things \
 --branch feat/new-config \
 --commit-message "feat: add rendered config" \
---token env:GITHUB_TOKEN \
+--token env://GITHUB_TOKEN \
 --source-dir ./rendered-output \
 --destination-path "config/"
 
@@ -175,7 +175,7 @@ dagger call -m git create-github-pull-request \
 --head-branch feat/new-config \
 --title "feat: add rendered config" \
 --body "This PR adds rendered configuration files" \
---token env:GITHUB_TOKEN
+--token env://GITHUB_TOKEN
 ```
 
 ## Notes

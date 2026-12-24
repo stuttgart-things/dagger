@@ -103,8 +103,8 @@ dagger call -m kcl convert-crd \
 dagger call -m kcl push-module \
 --src /home/sthings/projects/kcl/models/flux-source \
 --module-name flux-source  \
---user env:GITHUB_USER  \
---password env:GITHUB_TOKEN  \
+--user env://GITHUB_USER  \
+--password env://GITHUB_TOKEN  \
 --address oci://ghcr.io/stuttgart-things
 -vv
 ```
@@ -148,8 +148,8 @@ dagger call -m kcl push-kustomize-base \
   --parameters-file ./tests/kcl-deploy-profile.yaml \
   --address ghcr.io/stuttgart-things/my-app-kustomize \
   --tag v1.0.0 \
-  --user env:GITHUB_USER \
-  --password env:GITHUB_TOKEN
+  --user env://GITHUB_USER \
+  --password env://GITHUB_TOKEN
 
 # Push to ttl.sh for testing (no auth needed)
 dagger call -m kcl push-kustomize-base \
@@ -229,8 +229,8 @@ dagger call -m kcl push-kustomize-base \
   --subpath backstage-template-execution/deploy \
   --address ghcr.io/stuttgart-things/backstage-template-execution-kustomize \
   --tag v0.0.1 \
-  --user env:GITHUB_USER \
-  --password env:GITHUB_TOKEN
+  --user env://GITHUB_USER \
+  --password env://GITHUB_TOKEN
 ```
 
 Omit `--subpath` for self-contained packages — behavior is unchanged.

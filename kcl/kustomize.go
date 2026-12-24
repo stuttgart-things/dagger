@@ -198,8 +198,8 @@ func (m *Kcl) RenderInstallYAML(
 //	  --parameters-file ./tests/kcl-deploy-profile.yaml \
 //	  --address ghcr.io/stuttgart-things/my-app-kustomize \
 //	  --tag v1.0.0 \
-//	  --user env:GITHUB_USER \
-//	  --password env:GITHUB_TOKEN
+//	  --user env://GITHUB_USER \
+//	  --password env://GITHUB_TOKEN
 func (m *Kcl) PushKustomizeBase(
 	ctx context.Context,
 	// Local source directory (optional if using OCI source)

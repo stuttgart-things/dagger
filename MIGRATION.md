@@ -8,7 +8,10 @@ Docs: <https://docs.dagger.io/migrate-to-v1>
 
 - `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin.
 - Im Migrationsbranch arbeiten alle mit CLI 1.0.0, in `main` mit 0.21.9.
-- Ein PR migriert ein Modul oder eine zusammenhängende Gruppe. Keine fachlichen Änderungen im selben PR.
+- Jedes Modul bekommt zwei PRs nach `feature/dagger-1.0`, Modul für Modul:
+  1. Reine Migration auf 1.0, ohne fachliche Änderungen. Zusammenhängende Module dürfen sich einen PR teilen.
+  2. Inhaltliches Update: Versionen der verwendeten Tools, Funktionen optimieren, ergänzen oder entfernen, README, Examples und Tests.
+- Vor dem Entfernen oder Umbenennen einer Funktion die Aufrufer in `blueprints` und `github-workflow-templates` suchen und im PR nennen.
 - Generierter Code wird erzeugt, committet und nie von Hand geändert.
 - Vorerst bleibt es bei `package main` und dem globalen `dag`-Client. Der Umstieg auf `dagger.io/dagger/core` ist optional und kein Teil dieser Migration.
 - Jedes Repo bekommt nach Abschluss ein Major-Release. Alte Tags bleiben für 0.21-Nutzer bestehen.
@@ -71,14 +74,15 @@ Fertig ist ein Modul, wenn:
 
 ### Vorarbeiten
 
-- [ ] `linting/secrets.go`: `AutoFixSecrets` entfernen, samt Abschnitt in `linting/README.md`. Die Funktion nutzt `dag.Env`, `WithEnv` und `work.Env()`, die es nicht mehr gibt. Entschieden am 23.12.2026. Der Ausbau kommt in `feature/dagger-1.0`, nicht in `main`.
-- [ ] `this-test-modules.yaml`: `DAGGER_VERSION` auf 1.0.0, `dagger develop` durch `dagger generate` ersetzen.
-- [ ] `this-test-modules.yaml`: `detect-modules` sucht nur `dagger.json`. Auf beide Dateinamen erweitern, sonst werden migrierte Module still übersprungen.
-- [ ] `this-test-modules.yaml`: Der `engineVersion`-Check liest nur `*/dagger.json` per `jq`. Auch TOML auswerten.
+- [x] `linting/secrets.go`: `AutoFixSecrets` entfernen, samt Abschnitt in `linting/README.md`. Die Funktion nutzt `dag.Env`, `WithEnv` und `work.Env()`, die es nicht mehr gibt. Entschieden am 23.12.2026. Der Ausbau kommt in `feature/dagger-1.0`, nicht in `main`.
+- [x] `this-test-modules.yaml`: `DAGGER_VERSION` auf 1.0.0, `dagger develop` durch `dagger generate` ersetzen.
+- [x] `this-test-modules.yaml`: `detect-modules` sucht nur `dagger.json`. Auf beide Dateinamen erweitern, sonst werden migrierte Module still übersprungen.
+- [x] `this-test-modules.yaml`: Der `engineVersion`-Check liest nur `*/dagger.json` per `jq`. Auch TOML auswerten.
 - [ ] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
-- [ ] `Taskfile.yaml`: `create` auf `dagger module init` umbauen, `install-cli` mit fester Version.
-- [ ] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
-- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben. CLI 1.0 lehnt die Kurzform ab, 0.21.9 versteht beide. Betrifft `Taskfile.yaml`, `tests/smoke/cosign.sh`, `tests/smoke/sops.sh` und die READMEs.
+- [x] `Taskfile.yaml`: `install-cli` auf 1.0.0.
+- [ ] `Taskfile.yaml` und `README.md`: `create` und die Entwickler-Beispiele auf `dagger module init` umbauen. Braucht die `dagger.toml` und kommt deshalb mit dem Piloten.
+- [x] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
+- [x] Secrets als `env://NAME` und `file://PFAD` statt `env:NAME` und `file:PFAD` übergeben. CLI 1.0 lehnt die Kurzform ab, 0.21.9 versteht beide. Betrifft `Taskfile.yaml`, `tests/smoke/cosign.sh`, `tests/smoke/sops.sh` und die READMEs.
 
 ### Gruppen
 
@@ -96,7 +100,7 @@ Startet erst, wenn das Major-Release von `dagger` getaggt ist. Heute zeigen die 
 - [ ] `repository-linting` (`analyze.go`, `issue.go`): nutzt ebenfalls `dag.Env`. Es hängt außerdem an `linting`.
 - [ ] `repository-linting/secrets.go`: ruft `dag.Linting().AutoFixSecrets` auf. Die Funktion samt Abschnitt in `repository-linting/README.md` entfernen, sobald `blueprints` auf das neue `dagger`-Release geht, sonst kompiliert das Modul nicht mehr.
 - [ ] `kubernetes-microservice` (`config.go`, `helmfile.go`): nutzt ebenfalls `dag.Env`.
-- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben: `Taskfile.yaml`, `tests/configuration/vm-ansible.yaml` prüfen, READMEs und `docs/`.
+- [ ] Secrets als `env://NAME` und `file://PFAD` statt `env:NAME` und `file:PFAD` übergeben: `Taskfile.yaml`, `tests/configuration/vm-ansible.yaml` prüfen, READMEs und `docs/`.
 - [ ] `this-test-modules.yaml`: `dagger develop`, `dagger install` und `DAGGER_VERSION` anpassen, Modulerkennung prüfen.
 
 Reihenfolge nach lokalen Abhängigkeiten:

@@ -39,7 +39,7 @@ tasks:
         curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION={{ .DAGGER_VERSION }} BIN_DIR={{ .BIN_DIR }} sudo -E sh
     vars:
       # keep in step with DAGGER_VERSION in .github/workflows/this-test-modules.yaml
-      DAGGER_VERSION: 0.21.9
+      DAGGER_VERSION: 1.0.0
       BIN_DIR:
         sh: gum choose "/usr/bin" "/usr/local/bin"
 
@@ -198,7 +198,7 @@ tasks:
           --build-path {{ .TEST_VARS_TEMPLATE }} \
           --vars-file {{ .TEST_VARS_FILE }} \
           --sops-file {{ .TEST_SOPS_FILE }} \
-          --sops-age-key env:SOPS_AGE_KEY \
+          --sops-age-key env://SOPS_AGE_KEY \
           --vars "{{ .TEST_VARS_OVERRIDE }}" \
           --progress plain
         else
@@ -682,7 +682,7 @@ tasks:
       - dagger call -m ./{{ .MODULE }} init-package --name test --progress plain export --path={{ .OUTPUT_DIR }}
       - dagger call -m ./{{ .MODULE }} package --src {{ .TEST_PACKAGE }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
       #- dagger call -m ./{{ .MODULE }} init-custom-package --name {{ .NEW_MODULE_KIND }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
-      - dagger call -m ./{{ .MODULE }} push --src {{ .TEST_PACKAGE }} --progress plain --username stuttgart-things --password=env:GITHUB_TOKEN --registry {{ .PACKAGE_REGISTRY }} --destination {{ .DESTINATION }}/{{ .PACKAGE_NAME }}:{{ .TAG }}
+      - dagger call -m ./{{ .MODULE }} push --src {{ .TEST_PACKAGE }} --progress plain --username stuttgart-things --password=env://GITHUB_TOKEN --registry {{ .PACKAGE_REGISTRY }} --destination {{ .DESTINATION }}/{{ .PACKAGE_NAME }}:{{ .TAG }}
     vars:
       MODULE: crossplane
       TEST_PACKAGE: tests/registry
@@ -699,7 +699,7 @@ tasks:
     cmds:
       - dagger call -m ./{{ .MODULE }} lint --src {{ .TEST_GO_CODE }} --timeout 300s --progress plain || true
       - dagger call -m ./{{ .MODULE }} build-binary --src {{ .TEST_GO_CODE }} --goMainFile main.go --binName calc --progress plain export --path={{ .OUTPUT_DIR }} && ls -lta {{ .OUTPUT_DIR }} && rm -rf {{ .OUTPUT_DIR }}
-      - dagger call -m ./{{ .MODULE }} ko-build --src {{ .TEST_GO_CODE }} --token=env:GITHUB_TOKEN --repo "{{ .KO_REPO }}" --ko-version {{ .KO_VERSION }} --push true --progress plain
+      - dagger call -m ./{{ .MODULE }} ko-build --src {{ .TEST_GO_CODE }} --token=env://GITHUB_TOKEN --repo "{{ .KO_REPO }}" --ko-version {{ .KO_VERSION }} --push true --progress plain
       - dagger call -m ./{{ .MODULE }} security-scan --src {{ .TEST_GO_CODE }} --progress plain
       - |
         # happy path: a dependency-free tree has nothing reachable, so the
@@ -736,7 +736,7 @@ tasks:
       - |
         dagger call -m github.com/stuttgart-things/daggerverse/go@{{ .MODULE_VERSION }} ko-build \
         --src {{ .SRC }} \
-        --token env:GITHUB_TOKEN \
+        --token env://GITHUB_TOKEN \
         --repo {{ .REPO }} \
         --progress plain -vv
     vars:
@@ -784,7 +784,7 @@ tasks:
         --registry {{ .PACKAGE_REGISTRY }} \
         --repository {{ .REPOSITORY }} \
         --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
+        --password env://GITHUB_TOKEN \
         -vv --progress plain \
       - |
         dagger call -m {{ .MODULE }} \
@@ -793,7 +793,7 @@ tasks:
         --registry {{ .PACKAGE_REGISTRY }} \
         --repository {{ .REPOSITORY }} \
         --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
+        --password env://GITHUB_TOKEN \
         -vv --progress plain \
       - |
         dagger call -m {{ .MODULE }} \
@@ -834,11 +834,11 @@ tasks:
         dagger call -m {{ .MODULE }} list-projects \
         --server {{ .gitlab_server }} \
         --group-path {{ .gitlab_group_escaped }} \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --progress plain
       - |
         dagger call -m {{ .MODULE }} get-project-id \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --server {{ .gitlab_server }} \
         --project-name "{{ .gitlab_project }}" \
         --group-path "{{ .gitlab_group}}" \

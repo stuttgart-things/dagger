@@ -93,17 +93,6 @@ The module's `test-linting` task exercises local happy + regression fixtures;
 `test-linting-schemas SCHEMAS_SRC=/path/to/tree` runs the same function against
 an external source tree (defaults to `../argocd`).
 
-### AI-Powered Secret Auto-Fix
-
-Use the AI agent to automatically add `pragma: allowlist secret` comments to flagged lines:
-```bash
-dagger call -m linting auto-fix-secrets --src . export --path=/tmp/fixed/
-```
-
-- Analyzes detect-secrets findings and adds inline pragma comments
-- Uses correct comment syntax per file type (`//` for Go, `#` for YAML/Python/Shell/Terraform)
-- Skips `.json` files and lines that already have the pragma
-
 ## 📂 Test Data
 
 Example test data can be found in:

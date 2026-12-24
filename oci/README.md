@@ -75,7 +75,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ### Push with Source and Revision Metadata
@@ -86,7 +86,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN \
+  --password=env://GITHUB_TOKEN \
   --source="https://github.com/myorg/my-repo" \
   --revision="main@sha1:abc123def456"
 ```
@@ -116,7 +116,7 @@ dagger call -m oci push-artifacts \
   --tag="v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 This pushes three artifacts:
@@ -133,7 +133,7 @@ dagger call -m oci --base-image="cgr.dev/chainguard/wolfi-base:latest" \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ## Registry-Specific Examples
@@ -147,7 +147,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:latest" \
   --registry="ghcr.io" \
   --username="USERNAME" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ```bash
@@ -157,7 +157,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/stuttgart-things/flux-apps:latest" \
   --registry="ghcr.io" \
   --username="USERNAME" \
-  --password=env:GITHUB_TOKEN \
+  --password=env://GITHUB_TOKEN \
   --source="https://github.com/stuttgart-things/flux" \
   --progress plain -vv
 ```
@@ -170,7 +170,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://harbor.example.com/project/manifests:v1.0.0" \
   --registry="harbor.example.com" \
   --username="admin" \
-  --password=env:HARBOR_PASSWORD
+  --password=env://HARBOR_PASSWORD
 ```
 
 ### Docker Hub
@@ -181,7 +181,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://docker.io/myorg/manifests:v1.0.0" \
   --registry="docker.io" \
   --username="USERNAME" \
-  --password=env:DOCKER_PASSWORD
+  --password=env://DOCKER_PASSWORD
 ```
 
 ### RegistryService

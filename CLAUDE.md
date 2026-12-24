@@ -4,7 +4,7 @@ Repo-specific guidance for Claude Code. Keep terse.
 
 ## Repo shape
 
-Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `ansible/`, `terraform/`, …). Each module is a self-contained Go package with its own `dagger.json` and generated `internal/` client. Touch only the module(s) relevant to the task; don't modify generated files under `*/internal/`.
+Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `ansible/`, `terraform/`, …). Each module is a self-contained Go package with its own `dagger-module.toml` (migrated to 1.0) or `dagger.json` (not yet migrated) and generated `internal/` client. Touch only the module(s) relevant to the task; don't modify generated files under `*/internal/`.
 
 ## Dagger 1.0 migration
 
@@ -56,7 +56,7 @@ Requires `GITHUB_TOKEN` in env. `--no-ci` bypasses the CI-env guard; semantic-re
 
 - **Flag names are per-module, not per-function.** Two exported functions in the same module cannot both declare a parameter named `workdir`, even with different Go types (`string` vs `*dagger.Directory`). The CLI fails at flag registration with `flag already exists: <name>` *before* dispatch, so every call into the module breaks — not just the colliding one. When adding a parameter, grep the whole module for the name first.
 - **Renaming an existing exported parameter is a breaking change** for anyone calling the module by version. If only one of the colliding names is new/unreleased, rename that one.
-- **Generated code under `*/internal/` is not hand-edited.** Regenerate via `dagger develop` in the module directory if signatures change.
+- **Generated code under `*/internal/` is not hand-edited.** Regenerate via `dagger generate -y` in the repo root if signatures change, and commit the result.
 
 ## Testing a module change end-to-end
 

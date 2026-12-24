@@ -24,7 +24,7 @@ This module provides Dagger functions for GitLab API operations including projec
 ```bash
 # Find project ID by name and group
 dagger call -m gitlab get-project-id \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --server gitlab.com \
   --project-name "docs" \
   --group-path "Lab/stuttgart-things/idp"
@@ -36,7 +36,7 @@ dagger call -m gitlab get-project-id \
 # List all projects in a group
 dagger call -m gitlab list-projects \
   --server gitlab.com \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --group-path "Lab%2Fstuttgart-things" \
   --progress plain
 ```
@@ -47,7 +47,7 @@ dagger call -m gitlab list-projects \
 # Clone GitLab repository
 dagger call -m gitlab clone \
   --repo-url https://gitlab.com/Lab/stuttgart-things/idp/docs.git \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --branch main \
   export --path /tmp/repo
 ```
@@ -66,7 +66,7 @@ task test-gitlab
 ```bash
 # Get project ID
 dagger call -m gitlab get-project-id \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --server gitlab.com \
   --project-name "myproject" \
   --group-path "mygroup/subgroup"
@@ -74,7 +74,7 @@ dagger call -m gitlab get-project-id \
 # List group projects
 dagger call -m gitlab list-projects \
   --server gitlab.com \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --group-path "mygroup%2Fsubgroup"
 ```
 
@@ -83,14 +83,14 @@ dagger call -m gitlab list-projects \
 ```bash
 # List merge requests
 dagger call -m gitlab list-merge-requests \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --server gitlab.com \
   --project-id 14160 \
   --progress plain
 
 # Get specific merge request ID
 dagger call -m gitlab get-merge-request-id \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --server gitlab.com \
   --project-id 14466 \
   --merge-request-title "Feature: Add new functionality" \
@@ -98,7 +98,7 @@ dagger call -m gitlab get-merge-request-id \
 
 # List changes in merge request
 dagger call -m gitlab list-merge-request-changes \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --server gitlab.com \
   --project-id 14466 \
   --merge-request-id 1 \
@@ -107,7 +107,7 @@ dagger call -m gitlab list-merge-request-changes \
 # Update merge request state
 dagger call -m gitlab update-merge-request-state \
   --server gitlab.com \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --merge-request-id 1 \
   --project-id 14466 \
   --action merge \
@@ -121,7 +121,7 @@ dagger call -m gitlab update-merge-request-state \
 dagger call -m gitlab print-merge-request-file-changes \
   --repo-url https://gitlab.com/group/project.git \
   --server gitlab.com \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --merge-request-id 1 \
   --project-id 14466 \
   --branch "feature-branch" \
@@ -133,7 +133,7 @@ dagger call -m gitlab print-merge-request-file-changes \
 ```bash
 dagger call -m gitlab clone \
   --repo-url https://gitlab.com/group/project.git \
-  --token env:GITLAB_TOKEN \
+  --token env://GITLAB_TOKEN \
   --branch main \
   export --path /tmp/repo
 ```
@@ -144,18 +144,18 @@ dagger call -m gitlab clone \
 # List pipelines for a project
 dagger call -m gitlab list-gitlab-pipelines \
   --repository="group/project" \
-  --token=env:GITLAB_TOKEN
+  --token=env://GITLAB_TOKEN
 
 # List pipelines on a custom GitLab instance
 dagger call -m gitlab list-gitlab-pipelines \
   --repository="group/subgroup/project" \
-  --token=env:GITLAB_TOKEN \
+  --token=env://GITLAB_TOKEN \
   --gitlab-host="gitlab.example.com"
 
 # Filter by branch and status
 dagger call -m gitlab list-gitlab-pipelines \
   --repository="group/project" \
-  --token=env:GITLAB_TOKEN \
+  --token=env://GITLAB_TOKEN \
   --ref="main" \
   --status="success"
 
@@ -163,13 +163,13 @@ dagger call -m gitlab list-gitlab-pipelines \
 dagger call -m gitlab wait-for-gitlab-pipeline \
   --repository="group/project" \
   --pipeline-id="123456" \
-  --token=env:GITLAB_TOKEN
+  --token=env://GITLAB_TOKEN
 
 # Wait with custom interval and timeout
 dagger call -m gitlab wait-for-gitlab-pipeline \
   --repository="group/project" \
   --pipeline-id="123456" \
-  --token=env:GITLAB_TOKEN \
+  --token=env://GITLAB_TOKEN \
   --gitlab-host="gitlab.example.com" \
   --interval=15 \
   --timeout=900

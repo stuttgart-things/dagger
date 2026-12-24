@@ -48,7 +48,7 @@ dagger call -m crossplane package \
 dagger call -m crossplane push \
   --src tests/registry \
   --username stuttgart-things \
-  --password env:GITHUB_TOKEN \
+  --password env://GITHUB_TOKEN \
   --registry ghcr.io \
   --destination ghcr.io/stuttgart-things/xplane-registry \
   --progress plain
@@ -191,7 +191,7 @@ dagger call -m crossplane package \
 dagger call -m crossplane push \
   --src ./crossplane-package \
   --username myuser \
-  --password env:REGISTRY_TOKEN \
+  --password env://REGISTRY_TOKEN \
   --registry ghcr.io \
   --destination ghcr.io/myorg/mypackage:v1.0.0 \
   --progress plain

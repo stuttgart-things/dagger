@@ -91,7 +91,7 @@ dagger call -m helm push \
   --registry ghcr.io \
   --repository stuttgart-things \
   --username patrick-hermann-sva \
-  --password env:GITHUB_TOKEN \
+  --password env://GITHUB_TOKEN \
   -vv --progress plain
 ```
 
@@ -137,7 +137,7 @@ dagger call -m helm push \
   --registry ghcr.io \
   --repository stuttgart-things \
   --username patrick-hermann-sva \
-  --password env:GITHUB_TOKEN
+  --password env://GITHUB_TOKEN
 ```
 
 ### Render Helmfile
@@ -223,9 +223,9 @@ dagger call -m helm version
 dagger call -m helm helmfile-operation \
   --operation destroy \
   --src tests/helm/ \
-  --vault-url env:VAULT_ADDR \
-  --vault-secret-id env:VAULT_SECRET_ID \
-  --vault-app-role-id env:VAULT_ROLE_ID \
+  --vault-url env://VAULT_ADDR \
+  --vault-secret-id env://VAULT_SECRET_ID \
+  --vault-app-role-id env://VAULT_ROLE_ID \
   --secret-path-kubeconfig kubeconfigs/test/kubeconfig \
   --progress plain
 ```
