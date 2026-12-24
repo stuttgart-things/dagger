@@ -54,8 +54,8 @@ dagger call -m ansible execute \
   --src . \
   --playbooks tests/ansible/hello.yaml,tests/ansible/hello2.yaml \
   --inventory /path/to/inventory \
-  --ssh-user env:SSH_USER \
-  --ssh-password env:SSH_PASSWORD \
+  --ssh-user env://SSH_USER \
+  --ssh-password env://SSH_PASSWORD \
   --parameters "send_to_homerun=false" \
   -vv --progress plain
 ```
@@ -73,7 +73,7 @@ dagger call -m ansible run-collection-build-pipeline \
 
 ```bash
 dagger call -m ansible github-release \
-  --token env:GITHUB_TOKEN \
+  --token env://GITHUB_TOKEN \
   --group stuttgart-things \
   --repo dagger \
   --files "tests/test-values.yaml,tests/registry/README.md" \

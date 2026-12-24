@@ -53,8 +53,8 @@ export REG_PW="mypassword"
 
 dagger call -m trivy scan-image \
   --image-ref nginx:latest \
-  --registry-user env:REG_USER \
-  --registry-password env:REG_PW \
+  --registry-user env://REG_USER \
+  --registry-password env://REG_PW \
   --progress plain \
   export --path=/tmp/image-nginx.json
 
@@ -88,8 +88,8 @@ dagger call -m trivy scan-image \
 # Private image scan with authentication
 dagger call -m trivy scan-image \
   --image-ref myregistry.com/private/image:tag \
-  --registry-user env:REGISTRY_USER \
-  --registry-password env:REGISTRY_PASSWORD \
+  --registry-user env://REGISTRY_USER \
+  --registry-password env://REGISTRY_PASSWORD \
   export --path=/tmp/private-scan.json
 ```
 

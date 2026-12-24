@@ -56,7 +56,7 @@ dagger call -m github.com/stuttgart-things/dagger/argocd add-cluster \
   --kube-config file://~/.kube/tpl-testvm \
   --argocd-server argocd.platform.example.com \
   --username admin \
-  --password env:ARGOCD_PASSWORD \
+  --password env://ARGOCD_PASSWORD \
   --cluster-name tpl-testvm \
   -vv --progress plain
 ```
@@ -67,7 +67,7 @@ dagger call -m github.com/stuttgart-things/dagger/argocd add-cluster \
   --kube-config file://~/.kube/tpl-testvm \
   --argocd-server argocd.platform.example.com \
   --username admin \
-  --password env:ARGOCD_PASSWORD \
+  --password env://ARGOCD_PASSWORD \
   --cluster-name tpl-testvm \
   --labels auto-project=true,env=dev
 ```
@@ -78,7 +78,7 @@ dagger call -m github.com/stuttgart-things/dagger/argocd add-cluster \
   --kube-config file://~/.kube/cicd-mgmt-1 \
   --argocd-server argocd.platform.example.com \
   --username admin \
-  --password env:ARGOCD_PASSWORD \
+  --password env://ARGOCD_PASSWORD \
   --cluster-name cicd-mgmt-1 \
   --source-context "" \
   --plaintext=false --insecure=false

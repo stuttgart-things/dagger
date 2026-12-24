@@ -116,8 +116,8 @@ dagger call -m terraform execute \
 # Apply with Vault secrets
 dagger call -m terraform execute \
   --terraform-dir /path/to/terraform \
-  --vault-secret-id env:VAULT_SECRET_ID \
-  --vault-role-id env:VAULT_ROLE_ID \
+  --vault-secret-id env://VAULT_SECRET_ID \
+  --vault-role-id env://VAULT_ROLE_ID \
   --variables "vault_addr=https://vault.example.com:8200" \
   --operation apply \
   export --path=/tmp/terraform/

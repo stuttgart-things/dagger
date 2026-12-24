@@ -62,12 +62,12 @@ check_flux_secret() {
   echo "OK: ${what} keeps apiVersion/kind/metadata readable, stringData encrypted"
 }
 
-call encrypt --age-key env:PUB1 --plaintext-file "${FIXTURE}" \
+call encrypt --age-key env://PUB1 --plaintext-file "${FIXTURE}" \
   --sops-config "${TMP}/flux.sops.yaml" \
   export --path "${TMP}/via-config.enc.yaml" >/dev/null
 check_flux_secret "${TMP}/via-config.enc.yaml" "encrypt --sops-config"
 
-call encrypt --age-key env:PUB1 --plaintext-file "${FIXTURE}" \
+call encrypt --age-key env://PUB1 --plaintext-file "${FIXTURE}" \
   --encrypted-regex '^(data|stringData)$' \
   export --path "${TMP}/via-regex.enc.yaml" >/dev/null
 check_flux_secret "${TMP}/via-regex.enc.yaml" "encrypt --encrypted-regex"
@@ -83,7 +83,7 @@ echo "OK: decrypt --extract"
 NEW_VALUE="rotated-$(date +%s)"
 export NEW_VALUE
 call set --encrypted-file "${TMP}/via-regex.enc.yaml" \
-  --path '["stringData"]["foo"]' --value env:NEW_VALUE \
+  --path '["stringData"]["foo"]' --value env://NEW_VALUE \
   --age-key "file:${TMP}/key1.txt" \
   export --path "${TMP}/set.enc.yaml" >/dev/null
 expect_plain "${TMP}/set.enc.yaml" "kind: Secret" "set"

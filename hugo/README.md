@@ -130,8 +130,8 @@ dagger call -m hugo sync-minio-bucket \
   --endpoint https://artifacts.automation.example.com \
   --bucket-name images \
   --insecure true \
-  --access-key env:MINIO_USER \
-  --secret-key env:MINIO_PASSWORD \
+  --access-key env://MINIO_USER \
+  --secret-key env://MINIO_PASSWORD \
   --alias-name artifacts \
   export --path /tmp/images
 
@@ -142,8 +142,8 @@ dagger call -m hugo build-sync-export \
   --content content/ \
   --endpoint https://artifacts.example.com \
   --bucket-name assets \
-  --access-key env:MINIO_USER \
-  --secret-key env:MINIO_PASSWORD \
+  --access-key env://MINIO_USER \
+  --secret-key env://MINIO_PASSWORD \
   --alias-name artifacts \
   export --path /tmp/site/
 ```

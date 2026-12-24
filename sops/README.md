@@ -44,7 +44,7 @@ dagger call -m sops generate-sops-config \
 # Encrypt file with age
 export AGE_PUB=$(grep "public key" age-key.txt | awk '{print $NF}')
 dagger call -m sops encrypt \
-  --age-key env:AGE_PUB \
+  --age-key env://AGE_PUB \
   --plaintext-file ./secrets.yaml \
   --file-extension yaml \
   export --path=./secrets.enc.yaml
@@ -141,7 +141,7 @@ cat /tmp/secrets.yaml
 # Encrypt and view the result
 AGE_PUBLIC_KEY="$AGE_PUBLIC_KEY" \
 dagger call -m ./sops encrypt \
-  --age-key="env:AGE_PUBLIC_KEY" \
+  --age-key="env://AGE_PUBLIC_KEY" \
   --plaintext-file="/tmp/secrets.yaml" \
   --file-extension="yaml" \
   contents
@@ -149,7 +149,7 @@ dagger call -m ./sops encrypt \
 # Export encrypted file
 AGE_PUBLIC_KEY="$AGE_PUBLIC_KEY" \
 dagger call -m ./sops encrypt \
-  --age-key="env:AGE_PUBLIC_KEY" \
+  --age-key="env://AGE_PUBLIC_KEY" \
   --plaintext-file="/tmp/secrets.yaml" \
   --file-extension="yaml" \
   export --path="/tmp/secrets.enc.yaml"
@@ -178,14 +178,14 @@ sops:
 # Decrypt and view the result
 AGE_PRIVATE_KEY="$AGE_PRIVATE_KEY" \
 dagger call -m ./sops decrypt \
-  --age-key="env:AGE_PRIVATE_KEY" \
+  --age-key="env://AGE_PRIVATE_KEY" \
   --encrypted-file="/tmp/secrets.enc.yaml" \
   contents
 
 # Export decrypted file
 AGE_PRIVATE_KEY="$AGE_PRIVATE_KEY" \
 dagger call -m ./sops decrypt \
-  --age-key="env:AGE_PRIVATE_KEY" \
+  --age-key="env://AGE_PRIVATE_KEY" \
   --encrypted-file="/tmp/secrets.enc.yaml" \
   export --path="/tmp/secrets.decrypted.yaml"
 ```
@@ -277,7 +277,7 @@ Encrypts a file. `--age-key` takes the public key(s). With `--sops-config` its c
 
 ```bash
 dagger call -m sops encrypt \
-  --age-key env:AGE_PUB \
+  --age-key env://AGE_PUB \
   --plaintext-file ./config.yaml \
   --file-extension yaml \
   export --path=./config.enc.yaml
@@ -319,7 +319,7 @@ export NEW_PASSWORD=...   # or file:./password.txt
 dagger call -m sops set \
   --encrypted-file ./secret.enc.yaml \
   --path '["stringData"]["password"]' \
-  --value env:NEW_PASSWORD \
+  --value env://NEW_PASSWORD \
   --age-key file:./age-key.txt \
   export --path=./secret.enc.yaml
 ```
@@ -358,7 +358,7 @@ stringData:
 EOF
 
 dagger call -m sops encrypt \
-  --age-key env:AGE_PUB \
+  --age-key env://AGE_PUB \
   --plaintext-file ./secret.yaml \
   --encrypted-regex '^(data|stringData)$' \
   export --path=./secret.enc.yaml

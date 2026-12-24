@@ -54,8 +54,8 @@ dagger call -m docker build-and-push \
   --repository-name stuttgart-things/test \
   --registry-url ghcr.io \
   --tag 1.2.3 \
-  --registry-username env:GITHUB_USER \
-  --registry-password env:GITHUB_TOKEN \
+  --registry-username env://GITHUB_USER \
+  --registry-password env://GITHUB_TOKEN \
   -vv --progress plain
 ```
 
@@ -131,8 +131,8 @@ dagger call -m docker build-and-push \
   --repository-name organization/image \
   --registry-url ghcr.io \
   --tag version \
-  --registry-username env:REGISTRY_USER \
-  --registry-password env:REGISTRY_TOKEN \
+  --registry-username env://REGISTRY_USER \
+  --registry-password env://REGISTRY_TOKEN \
   --progress plain
 ```
 

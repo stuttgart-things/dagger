@@ -171,7 +171,7 @@ func (m *Ansible) Execute(
 	// playbooks that resolve values with lookup('env', ...), which is evaluated
 	// on the controller, not on the target. Each entry is re-wrapped as its own
 	// secret, so values stay masked in logs.
-	// Example: --env-secrets env:ANSIBLE_ENV
+	// Example: --env-secrets env://ANSIBLE_ENV
 	// +optional
 	envSecrets *dagger.Secret,
 	// The Ansible version, defaults to defaultAnsibleVersion
@@ -219,7 +219,7 @@ func (m *Ansible) ExecuteAndExport(
 	// playbooks that resolve values with lookup('env', ...), which is evaluated
 	// on the controller, not on the target. Each entry is re-wrapped as its own
 	// secret, so values stay masked in logs.
-	// Example: --env-secrets env:ANSIBLE_ENV
+	// Example: --env-secrets env://ANSIBLE_ENV
 	// +optional
 	envSecrets *dagger.Secret,
 	// The Ansible version, defaults to defaultAnsibleVersion

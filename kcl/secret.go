@@ -14,8 +14,8 @@ import (
 //	dagger call -m kcl create-kubeconfig-secret \
 //	  --namespace crossplane-system \
 //	  --secret-name dev \
-//	  --kubeconfig-secret env:KUBECONFIG_SECRET \
-//	  --kube-config env:KUBECONFIG_SECRET
+//	  --kubeconfig-secret env://KUBECONFIG_SECRET \
+//	  --kube-config env://KUBECONFIG_SECRET
 //
 // Parameters:
 // - namespace: Kubernetes namespace where the secret will be created

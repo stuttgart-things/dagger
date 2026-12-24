@@ -49,7 +49,7 @@ dagger call -m go build-binary \
 # Build and push container with Ko
 dagger call -m go ko-build \
   --src tests/go/calculator/ \
-  --token env:GITHUB_TOKEN \
+  --token env://GITHUB_TOKEN \
   --repo ghcr.io/stuttgart-things/myapp \
   --progress plain -vv
 ```
@@ -69,7 +69,7 @@ dagger call -m go ko-build \
 # CHECK ONLY + EXPORT RELEASER LOG
 dagger call -m go release \
 --src ~/projects/k2n \
---token=env:GITHUB_TOKEN \
+--token=env://GITHUB_TOKEN \
 --check-only=true \
 --progress plain \
 -vv export \
@@ -80,7 +80,7 @@ dagger call -m go release \
 # RELEASE + EXPORT RELEASER LOG
 dagger call -m go release \
 --src ~/projects/k2n \
---token=env:GITHUB_TOKEN \
+--token=env://GITHUB_TOKEN \
 --progress plain \
 -vv export \
 --path=/tmp/goreleaser.log
@@ -135,7 +135,7 @@ dagger call -m go ko-build \
 # Build and push
 dagger call -m go ko-build \
   --src tests/go/calculator/ \
-  --token env:GITHUB_TOKEN \
+  --token env://GITHUB_TOKEN \
   --repo ghcr.io/stuttgart-things/myapp \
   --progress plain
 ```

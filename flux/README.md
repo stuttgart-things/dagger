@@ -67,7 +67,7 @@ dagger call -m flux push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ### Push with Source and Revision Metadata
@@ -79,7 +79,7 @@ dagger call -m flux push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN \
+  --password=env://GITHUB_TOKEN \
   --source="https://github.com/myorg/my-repo" \
   --revision="main@sha1:abc123def456"
 ```
@@ -109,7 +109,7 @@ dagger call -m flux push-artifacts \
   --tag="v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 This pushes three artifacts:
@@ -127,7 +127,7 @@ dagger call -m flux push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:latest" \
   --registry="ghcr.io" \
   --username="USERNAME" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ### Harbor
@@ -138,7 +138,7 @@ dagger call -m flux push-artifact \
   --artifact="oci://harbor.example.com/project/manifests:v1.0.0" \
   --registry="harbor.example.com" \
   --username="admin" \
-  --password=env:HARBOR_PASSWORD
+  --password=env://HARBOR_PASSWORD
 ```
 
 ### Docker Hub
@@ -149,7 +149,7 @@ dagger call -m flux push-artifact \
   --artifact="oci://docker.io/myorg/manifests:v1.0.0" \
   --registry="docker.io" \
   --username="USERNAME" \
-  --password=env:DOCKER_PASSWORD
+  --password=env://DOCKER_PASSWORD
 ```
 
 ## How It Works

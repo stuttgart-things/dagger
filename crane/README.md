@@ -94,7 +94,7 @@ dagger call -m crane copy \
   --source nginx:latest \
   --target ghcr.io/myorg/nginx:latest \
   --target-username myusername \
-  --target-password env:GITHUB_TOKEN
+  --target-password env://GITHUB_TOKEN
 ```
 
 ### Copy Between Private Registries
@@ -105,9 +105,9 @@ dagger call -m crane copy \
   --source harbor.internal.com/project/app:v1.0 \
   --target ghcr.io/myorg/app:v1.0 \
   --source-username admin \
-  --source-password env:HARBOR_PASSWORD \
+  --source-password env://HARBOR_PASSWORD \
   --target-username myusername \
-  --target-password env:GITHUB_TOKEN
+  --target-password env://GITHUB_TOKEN
 ```
 
 ### Copy with Platform Selection
@@ -118,7 +118,7 @@ dagger call -m crane copy \
   --source nginx:latest \
   --target ghcr.io/myorg/nginx:latest-arm64 \
   --target-username myusername \
-  --target-password env:GITHUB_TOKEN \
+  --target-password env://GITHUB_TOKEN \
   --platform linux/arm64
 ```
 
@@ -130,7 +130,7 @@ dagger call -m crane copy \
   --source my-internal-registry:5000/app:latest \
   --target ghcr.io/myorg/app:latest \
   --target-username myusername \
-  --target-password env:GITHUB_TOKEN \
+  --target-password env://GITHUB_TOKEN \
   --insecure
 ```
 
@@ -153,7 +153,7 @@ dagger call -m crane copy \
   --source nginx:latest \
   --target ghcr.io/USERNAME/nginx:latest \
   --target-username USERNAME \
-  --target-password env:GITHUB_TOKEN
+  --target-password env://GITHUB_TOKEN
 ```
 
 ### Docker Hub
@@ -163,7 +163,7 @@ dagger call -m crane copy \
   --source alpine:latest \
   --target docker.io/USERNAME/alpine:latest \
   --target-username USERNAME \
-  --target-password env:DOCKER_PASSWORD
+  --target-password env://DOCKER_PASSWORD
 ```
 
 ### Harbor
@@ -173,7 +173,7 @@ dagger call -m crane copy \
   --source nginx:latest \
   --target harbor.example.com/library/nginx:latest \
   --target-username admin \
-  --target-password env:HARBOR_PASSWORD
+  --target-password env://HARBOR_PASSWORD
 ```
 
 ### ttl.sh (Ephemeral Registry)
@@ -184,7 +184,7 @@ dagger call -m crane copy \
   --source ttl.sh/my-temp-image:1h \
   --target ghcr.io/myorg/my-image:latest \
   --target-username myusername \
-  --target-password env:GITHUB_TOKEN
+  --target-password env://GITHUB_TOKEN
 ```
 
 ## How It Works

@@ -177,19 +177,19 @@ expect_fail "verify-attestation: a type that is not attested fails" \
 # --- sign / attest refusals, before anything is signed
 expect_fail "sign: a tag is refused" \
   "not pinned to a digest" \
-  sign --ref alpine:3.20 --identity-token env:COSIGN_SMOKE_TOKEN
+  sign --ref alpine:3.20 --identity-token env://COSIGN_SMOKE_TOKEN
 expect_fail "attest: a tag is refused" \
   "not pinned to a digest" \
   attest --ref alpine:3.20 --predicate "${predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
+  --identity-token env://COSIGN_SMOKE_TOKEN
 expect_fail "attest: an empty predicate is refused" \
   "is empty" \
   attest --ref "${UNSIGNED}" --predicate "${empty_predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
+  --identity-token env://COSIGN_SMOKE_TOKEN
 
 # --- the token reaches cosign, and nothing dagger prints carries it
 if out=$(dagger --progress plain call -m "./${MODULE}" \
-  sign --ref "${UNSIGNED}" --identity-token env:COSIGN_SMOKE_TOKEN 2>&1); then
+  sign --ref "${UNSIGNED}" --identity-token env://COSIGN_SMOKE_TOKEN 2>&1); then
   echo "FAIL: sign: a token that is not a JWT signed something"
   echo "${out}"
   fail=1
