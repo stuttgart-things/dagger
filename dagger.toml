@@ -6,3 +6,21 @@ module = "dagger-go-sdk"
 
 [sdks.go.scopes.kyverno]
 is-module = true
+
+[sdks.go.scopes.ansible]
+is-module = true
+
+[sdks.go.scopes.cosign]
+is-module = true
+
+[sdks.go.scopes.crossplane]
+is-module = true
+
+[sdks.go.scopes.sops]
+is-module = true
+
+[sdks.go.scopes.techdocs]
+is-module = true
+
+[sdks.go.scopes.terraform]
+is-module = true

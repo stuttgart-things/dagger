@@ -2,7 +2,7 @@
 # Smoke test for the cosign module.
 #
 # WHY THIS EXISTS. The module's CI (this-test-modules.yaml) runs `dagger
-# functions`, `dagger develop` and golangci-lint -- all of which pass whether or
+# functions`, `dagger generate` and golangci-lint -- all of which pass whether or
 # not the cosign in the container is the pinned one, and whether or not the
 # verification functions can tell a signature by the right identity from one by
 # any other. Those are runtime properties:
@@ -67,17 +67,12 @@ echo '{"bomFormat":"CycloneDX"}' > "${predicate}"
 
 fail=0
 
-# --- unit tests (retry loop, predicate parsing), which need the generated
-# client: CI runs `dagger develop` before this script, locally run it once.
-if [ -d "${MODULE}/internal/dagger" ]; then
-  if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
-    echo "OK: unit tests"
-  else
-    echo "FAIL: unit tests"
-    fail=1
-  fi
+# --- unit tests (retry loop, predicate parsing) --------------------------
+if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
+  echo "OK: unit tests"
 else
-  echo "SKIP: unit tests (no generated client; run dagger develop -m ./${MODULE})"
+  echo "FAIL: unit tests"
+  fail=1
 fi
 
 # expect_pass <description> <needle> <function and args...>

@@ -224,8 +224,7 @@ jobs:
 task test-cosign   # runs tests/smoke/cosign.sh, including the unit tests
 ```
 
-The unit tests (retry loop, predicate parsing) need the generated client, so
-run `dagger develop -m ./cosign` once before running them on their own:
+The unit tests (retry loop, predicate parsing) also run on their own:
 
 ```bash
 cd cosign && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test ./...
