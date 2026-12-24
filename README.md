@@ -842,7 +842,7 @@ dagger functions -m ${MODULE}/
 
 ```bash
 MODULE=example #example
-dagger init --sdk=go --source=./${MODULE} --name=${MODULE}
+dagger module init go --path=./${MODULE} --name=${MODULE} -y
 ```
 
 </details>
@@ -850,7 +850,8 @@ dagger init --sdk=go --source=./${MODULE} --name=${MODULE}
 <details><summary><b>INSTALL EXTERNAL DAGGER MODULE</b></summary>
 
 ```bash
-dagger install github.com/purpleclay/daggerverse/golang@v0.5.0
+cd docker  # your module directory
+dagger module client add github.com/purpleclay/daggerverse/golang@v0.5.0 --sdk=go -y
 
 
 https://github.com/disaster37/dagger-library-go@v0.0.24
@@ -861,17 +862,11 @@ https://github.com/disaster37/dagger-library-go@v0.0.24
 <details><summary><b>UPDATE MODULE DEPS</b></summary>
 
 ```bash
-cd docker  # your module directory
+# Refresh the pinned SDK version and image digests in dagger.lock
+dagger lock update
 
-# Remove the cached module files
-rm -rf dagger.gen.go go.sum
-
-# Update the go.mod dependency
-go get dagger.io/dagger@v0.19.2
-go mod tidy
-
-# Regenerate the Dagger SDK files
-dagger develop
+# Regenerate the Dagger SDK files of all migrated modules and commit them
+dagger generate -y
 ```
 
 </details>
