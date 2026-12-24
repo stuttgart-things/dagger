@@ -55,7 +55,7 @@ dagger call -m sops encrypt \
 ```bash
 # Decrypt with age key (file: keeps the private key out of your environment)
 dagger call -m sops decrypt \
-  --age-key file:./age-key.txt \
+  --age-key file://./age-key.txt \
   --encrypted-file ./secrets.enc.yaml \
   export --path=./secrets.dec.yaml
 ```
@@ -245,7 +245,7 @@ dagger call -m sops generate-age-key export --path=./age-key.txt
 Derives the public key (`age1...`) from a private key (`age-keygen -y`).
 
 ```bash
-dagger call -m sops age-public-key --age-key file:./age-key.txt
+dagger call -m sops age-public-key --age-key file://./age-key.txt
 ```
 
 ### generate-sops-config
@@ -297,7 +297,7 @@ Decrypts a file, or with `--extract` returns a single value.
 
 ```bash
 dagger call -m sops decrypt \
-  --age-key file:./age-key.txt \
+  --age-key file://./age-key.txt \
   --encrypted-file ./secret.enc.yaml \
   --extract '["stringData"]["password"]' \
   contents
@@ -315,12 +315,12 @@ dagger call -m sops decrypt \
 Changes one value in an encrypted file without writing the rest out in plaintext (`sops set`). The value is a Secret and is passed to sops through a file, not the command line. Without `--json-value` it is set as a string.
 
 ```bash
-export NEW_PASSWORD=...   # or file:./password.txt
+export NEW_PASSWORD=...   # or file://./password.txt
 dagger call -m sops set \
   --encrypted-file ./secret.enc.yaml \
   --path '["stringData"]["password"]' \
   --value env://NEW_PASSWORD \
-  --age-key file:./age-key.txt \
+  --age-key file://./age-key.txt \
   export --path=./secret.enc.yaml
 ```
 
@@ -337,7 +337,7 @@ dagger call -m sops generate-sops-config \
 dagger call -m sops update-keys \
   --encrypted-file ./secret.enc.yaml \
   --sops-config ./.sops.yaml \
-  --age-key file:./age-key.txt \
+  --age-key file://./age-key.txt \
   export --path=./secret.enc.yaml
 ```
 

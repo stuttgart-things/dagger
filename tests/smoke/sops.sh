@@ -32,8 +32,8 @@ chmod 600 "${TMP}"/key*.txt
 cmp -s "${TMP}/key1.txt" "${TMP}/key2.txt" && fail "generate-age-key returned the same key twice"
 echo "OK: generate-age-key returns a fresh key per call"
 
-PUB1=$(call age-public-key --age-key "file:${TMP}/key1.txt")
-PUB2=$(call age-public-key --age-key "file:${TMP}/key2.txt")
+PUB1=$(call age-public-key --age-key "file://${TMP}/key1.txt")
+PUB2=$(call age-public-key --age-key "file://${TMP}/key2.txt")
 [[ "${PUB1}" == age1* && "${PUB2}" == age1* ]] || fail "age-public-key did not return age1... keys"
 # The derived key must match the one age-keygen wrote into the key file.
 grep -q "# public key: ${PUB1}$" "${TMP}/key1.txt" || fail "age-public-key does not match the key file"
@@ -73,7 +73,7 @@ call encrypt --age-key env://PUB1 --plaintext-file "${FIXTURE}" \
 check_flux_secret "${TMP}/via-regex.enc.yaml" "encrypt --encrypted-regex"
 
 # --- decrypt --extract ---------------------------------------------------
-got=$(call decrypt --age-key "file:${TMP}/key1.txt" \
+got=$(call decrypt --age-key "file://${TMP}/key1.txt" \
   --encrypted-file "${TMP}/via-regex.enc.yaml" \
   --extract '["stringData"]["foo"]' contents)
 [ "${got}" = "bar" ] || fail "decrypt --extract: unexpected value"
@@ -84,20 +84,20 @@ NEW_VALUE="rotated-$(date +%s)"
 export NEW_VALUE
 call set --encrypted-file "${TMP}/via-regex.enc.yaml" \
   --path '["stringData"]["foo"]' --value env://NEW_VALUE \
-  --age-key "file:${TMP}/key1.txt" \
+  --age-key "file://${TMP}/key1.txt" \
   export --path "${TMP}/set.enc.yaml" >/dev/null
 expect_plain "${TMP}/set.enc.yaml" "kind: Secret" "set"
 expect_enc "${TMP}/set.enc.yaml" "    foo:" "set"
 grep -q "${NEW_VALUE}" "${TMP}/set.enc.yaml" && fail "set: the new value is in the file in plaintext"
 
-call decrypt --age-key "file:${TMP}/key1.txt" --encrypted-file "${TMP}/set.enc.yaml" \
+call decrypt --age-key "file://${TMP}/key1.txt" --encrypted-file "${TMP}/set.enc.yaml" \
   export --path "${TMP}/set.dec.yaml" >/dev/null
 grep -q "^    foo: ${NEW_VALUE}$" "${TMP}/set.dec.yaml" || fail "set: decrypted value is not the new one"
 grep -q "^    other: unchanged$" "${TMP}/set.dec.yaml" || fail "set: other values changed"
 echo "OK: encrypt -> set -> decrypt"
 
 # --- update-keys: add a second recipient ---------------------------------
-if call decrypt --age-key "file:${TMP}/key2.txt" --encrypted-file "${TMP}/via-config.enc.yaml" \
+if call decrypt --age-key "file://${TMP}/key2.txt" --encrypted-file "${TMP}/via-config.enc.yaml" \
   contents >/dev/null 2>&1; then
   fail "update-keys: key2 can decrypt before it was added"
 fi
@@ -107,11 +107,11 @@ call generate-sops-config --age-public-key "${PUB1},${PUB2}" \
   export --path "${TMP}/two.sops.yaml" >/dev/null
 
 call update-keys --encrypted-file "${TMP}/via-config.enc.yaml" \
-  --sops-config "${TMP}/two.sops.yaml" --age-key "file:${TMP}/key1.txt" \
+  --sops-config "${TMP}/two.sops.yaml" --age-key "file://${TMP}/key1.txt" \
   export --path "${TMP}/two.enc.yaml" >/dev/null
 [ "$(grep -c 'recipient: age1' "${TMP}/two.enc.yaml")" -eq 2 ] || fail "update-keys: expected two recipients"
 
-got=$(call decrypt --age-key "file:${TMP}/key2.txt" --encrypted-file "${TMP}/two.enc.yaml" \
+got=$(call decrypt --age-key "file://${TMP}/key2.txt" --encrypted-file "${TMP}/two.enc.yaml" \
   --extract '["stringData"]["foo"]' contents)
 [ "${got}" = "bar" ] || fail "update-keys: key2 cannot decrypt after update"
 echo "OK: update-keys adds a second recipient"
@@ -125,7 +125,7 @@ call encrypt --plaintext-file "${FIXTURE}" --sops-config "${TMP}/two.sops.yaml" 
 [ "$(grep -c 'recipient: age1' "${TMP}/config-only.enc.yaml")" -eq 2 ] \
   || fail "encrypt --sops-config: expected both recipients from the config"
 for k in key1 key2; do
-  got=$(call decrypt --age-key "file:${TMP}/${k}.txt" --encrypted-file "${TMP}/config-only.enc.yaml" \
+  got=$(call decrypt --age-key "file://${TMP}/${k}.txt" --encrypted-file "${TMP}/config-only.enc.yaml" \
     --extract '["stringData"]["foo"]' contents)
   [ "${got}" = "bar" ] || fail "encrypt --sops-config: ${k} cannot decrypt"
 done

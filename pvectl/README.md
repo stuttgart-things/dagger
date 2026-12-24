@@ -70,5 +70,5 @@ sops exec-env $E "dagger call -m github.com/stuttgart-things/dagger/pvectl \
 sops exec-env $E "dagger call ... template-promote --vmid 290 --apply" | jq .plan.repins
 ```
 
-With the cluster CA instead of a fingerprint: `--ca-cert file:./pve-root-ca.pem`
+With the cluster CA instead of a fingerprint: `--ca-cert file://./pve-root-ca.pem`
 (or `env://PVE_CA_CERT`).

@@ -298,7 +298,7 @@ The fingerprint is the one of `ul-pve01.labul.sva.de` until 2028-01-28.
 export PVE_URL=https://pve.example.com:8006
 export PVE_TOKEN_ID='automation@pam!dagger'   # single quotes: ! triggers bash history expansion
 export PVE_TOKEN_SECRET=<uuid>
-export PVE_FP=AB:CD:...                       # or --proxmox-ca-cert file:./pve-root-ca.pem
+export PVE_FP=AB:CD:...                       # or --proxmox-ca-cert file://./pve-root-ca.pem
 PVE="--proxmox-url env://PVE_URL --token-id env://PVE_TOKEN_ID --token-secret env://PVE_TOKEN_SECRET --proxmox-fingerprint $PVE_FP"
 
 # Migrate VM 9001 from pve1 → pve2 (offline)

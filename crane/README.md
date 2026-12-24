@@ -141,7 +141,7 @@ dagger call -m crane copy \
 dagger call -m crane copy \
   --source private-registry.com/app:latest \
   --target ghcr.io/myorg/app:latest \
-  --docker-config-secret file:~/.docker/config.json
+  --docker-config-secret file://~/.docker/config.json
 ```
 
 ## Registry-Specific Examples
