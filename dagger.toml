@@ -24,3 +24,26 @@ is-module = true
 
 [sdks.go.scopes.terraform]
 is-module = true
+
+[sdks.go.scopes.helm]
+is-module = true
+
+[sdks.go.scopes.linting]
+is-module = true
+
+[sdks.go.scopes.go]
+clients = ["github.com/sagikazarmark/daggerverse/golangci-lint@b45dbd7448bb967aca4a538af9ce7f042abf0316"]
+is-module = true
+
+[sdks.go.scopes.homerun]
+is-module = true
+
+[sdks.go.scopes.hugo]
+is-module = true
+
+[sdks.go.scopes.oci]
+is-module = true
+
+[sdks.go.scopes.argocd]
+clients = ["./helm", "./linting"]
+is-module = true
