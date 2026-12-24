@@ -12,29 +12,16 @@ import (
 type Kyverno struct { // kyverno (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage *string
-	id        *ID
-	test      *string
-	validate  *Void
-	version   *string
+	id       *ID
+	test     *string
+	validate *string
+	version  *string
 }
 
 func (r *Kyverno) WithGraphQLQuery(q *querybuilder.Selection) *Kyverno {
 	return &Kyverno{
 		query: q,
 	}
-}
-
-func (r *Kyverno) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // A unique identifier for this Kyverno.
@@ -94,10 +81,11 @@ type KyvernoTestOpts struct {
 	Path string
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
 	//
-	// Default: "1.19.1"
+	// Default: "1.20.0"
 	KyvernoVersion string
 	// Fail on deprecation warnings, such as the one every kyverno.io/v1
-	// ClusterPolicy draws from 1.19 on. Needs a CLI of 1.19 or later.
+	// ClusterPolicy draws from CLI 1.19. Needs a CLI of 1.19 or later; 1.20
+	// refuses those policies outright.
 	WarningsAsErrors bool
 }
 
@@ -148,20 +136,32 @@ func (r *Kyverno) Test(ctx context.Context, src *Directory, opts ...KyvernoTestO
 
 // KyvernoValidateOpts contains options for Kyverno.Validate
 type KyvernoValidateOpts struct {
+	// File holding PolicyExceptions to take into account; several can share it
+	// as separate YAML documents
+	Exceptions *File
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
 	//
-	// Default: "1.19.1"
+	// Default: "1.20.0"
 	KyvernoVersion string
 }
 
-func (r *Kyverno) Validate(ctx context.Context, policy *Directory, resource *Directory, opts ...KyvernoValidateOpts) error {
+// Validate runs `kyverno apply` over a directory of policies and a directory of
+// resources and returns the result table.
+//
+// A resource that violates a policy is an error, and the error carries the
+// table, so the caller sees which policy refused what.
+func (r *Kyverno) Validate(ctx context.Context, policy *Directory, resource *Directory, opts ...KyvernoValidateOpts) (string, error) {
 	assertNotNil("policy", policy)
 	assertNotNil("resource", resource)
 	if r.validate != nil {
-		return nil
+		return *r.validate, nil
 	}
 	q := r.query.Select("validate")
 	for i := len(opts) - 1; i >= 0; i-- {
+		// `exceptions` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Exceptions) {
+			q = q.Arg("exceptions", opts[i].Exceptions)
+		}
 		// `kyvernoVersion` optional argument
 		if !querybuilder.IsZeroValue(opts[i].KyvernoVersion) {
 			q = q.Arg("kyvernoVersion", opts[i].KyvernoVersion)
@@ -170,17 +170,21 @@ func (r *Kyverno) Validate(ctx context.Context, policy *Directory, resource *Dir
 	q = q.Arg("policy", policy)
 	q = q.Arg("resource", resource)
 
-	return q.Execute(ctx)
+	var response string
+
+	q = q.Bind(&response)
+	return response, q.Execute(ctx)
 }
 
 // KyvernoVersionOpts contains options for Kyverno.Version
 type KyvernoVersionOpts struct {
 	// Kyverno CLI release
 	//
-	// Default: "1.19.1"
+	// Default: "1.20.0"
 	KyvernoVersion string
 }
 
+// Version returns the output of `kyverno version`.
 func (r *Kyverno) Version(ctx context.Context, opts ...KyvernoVersionOpts) (string, error) {
 	if r.version != nil {
 		return *r.version, nil

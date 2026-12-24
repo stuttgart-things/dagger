@@ -10,46 +10,44 @@ import (
 	"time"
 )
 
-type Kyverno struct {
-	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-}
+type Kyverno struct{}
 
 // defaultKyvernoVersion is the CLI release used when kyvernoVersion is empty.
 // Keep it in step with the +default annotations below, which have to be
 // literals.
-const defaultKyvernoVersion = "1.19.1"
+const defaultKyvernoVersion = "1.20.0"
 
+// Validate runs `kyverno apply` over a directory of policies and a directory of
+// resources and returns the result table.
+//
+// A resource that violates a policy is an error, and the error carries the
+// table, so the caller sees which policy refused what.
 func (m *Kyverno) Validate(
 	ctx context.Context,
+	// Directory holding the policies
 	policy *dagger.Directory,
+	// Directory holding the resources to check
 	resource *dagger.Directory,
+	// File holding PolicyExceptions to take into account; several can share it
+	// as separate YAML documents
+	// +optional
+	exceptions *dagger.File,
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
 	// +optional
-	// +default="1.19.1"
+	// +default="1.20.0"
 	kyvernoVersion string,
-) error {
-	kyverno := m.container(kyvernoVersion).
+) (string, error) {
+	ctr := m.container(kyvernoVersion).
 		WithMountedDirectory("/policy", policy).
-		WithMountedDirectory("/resource", resource).
-		WithWorkdir("/")
+		WithMountedDirectory("/resource", resource)
 
-	result, err := kyverno.
-		WithExec([]string{
-			"kubectl-kyverno",
-			"apply",
-			"/policy",
-			"--resource",
-			"/resource"}).
-		Stdout(ctx)
-
-	if err != nil {
-		return fmt.Errorf("failed to validate: %w", err)
+	cmd := []string{"apply", "/policy", "--resource", "/resource", "--table", "--remove-color"}
+	if exceptions != nil {
+		ctr = ctr.WithMountedFile("/exceptions.yaml", exceptions)
+		cmd = append(cmd, "--exceptions", "/exceptions.yaml")
 	}
 
-	fmt.Println(result)
-	return nil
+	return run(ctx, ctr, "apply", cmd)
 }
 
 // Test runs `kyverno test` over a directory holding kyverno-test.yaml files and
@@ -80,79 +78,64 @@ func (m *Kyverno) Test(
 	path string,
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
 	// +optional
-	// +default="1.19.1"
+	// +default="1.20.0"
 	kyvernoVersion string,
 	// Fail on deprecation warnings, such as the one every kyverno.io/v1
-	// ClusterPolicy draws from 1.19 on. Needs a CLI of 1.19 or later.
+	// ClusterPolicy draws from CLI 1.19. Needs a CLI of 1.19 or later; 1.20
+	// refuses those policies outright.
 	// +optional
 	// +default=false
 	warningsAsErrors bool,
 ) (string, error) {
-	cmd := []string{"kubectl-kyverno", "test", path, "--require-tests", "--remove-color"}
+	cmd := []string{"test", path, "--require-tests", "--remove-color"}
 	if warningsAsErrors {
 		cmd = append(cmd, "--warnings-as-errors")
 	}
 
-	out, err := m.container(kyvernoVersion).
+	ctr := m.container(kyvernoVersion).
 		WithMountedDirectory("/src", src).
 		WithWorkdir("/src").
 		// CACHE_BUSTER forces a fresh run: a verdict on an image signature
 		// is only as current as the registry state it was checked against.
-		WithEnvVariable("CACHE_BUSTER", strconv.FormatInt(time.Now().UnixNano(), 10)).
-		WithExec(cmd).
+		WithEnvVariable("CACHE_BUSTER", strconv.FormatInt(time.Now().UnixNano(), 10))
+
+	return run(ctx, ctr, "test", cmd)
+}
+
+// Version returns the output of `kyverno version`.
+func (m *Kyverno) Version(
+	ctx context.Context,
+	// Kyverno CLI release
+	// +optional
+	// +default="1.20.0"
+	kyvernoVersion string,
+) (string, error) {
+	return run(ctx, m.container(kyvernoVersion), "version", []string{"version"})
+}
+
+// run executes a Kyverno CLI command. On failure the error carries both
+// streams, because the CLI prints its result table to stdout.
+func run(ctx context.Context, ctr *dagger.Container, name string, cmd []string) (string, error) {
+	out, err := ctr.
+		WithExec(cmd, dagger.ContainerWithExecOpts{UseEntrypoint: true}).
 		Stdout(ctx)
 	if err != nil {
 		var execErr *dagger.ExecError
 		if errors.As(err, &execErr) {
-			return "", fmt.Errorf("kyverno test failed: %s\n%s",
-				strings.TrimSpace(execErr.Stderr), execErr.Stdout)
+			return "", fmt.Errorf("kyverno %s failed: %s\n%s",
+				name, strings.TrimSpace(execErr.Stderr), execErr.Stdout)
 		}
-		return "", fmt.Errorf("kyverno test failed: %w", err)
+		return "", fmt.Errorf("kyverno %s failed: %w", name, err)
 	}
 
 	return out, nil
 }
 
-func (m *Kyverno) Version(
-	ctx context.Context,
-	// Kyverno CLI release
-	// +optional
-	// +default="1.19.1"
-	kyvernoVersion string,
-) (version string) {
-	kyverno := m.container(kyvernoVersion)
-
-	cmd := []string{"kubectl-kyverno", "version"}
-
-	version, err := kyverno.WithExec(cmd).Stdout(ctx)
-	if err != nil {
-		fmt.Println("Error running kyverno version: ", err)
-		return
-	}
-	fmt.Println("Kyverno version: ", version)
-
-	return version
-}
-
-// container returns BaseImage with the Kyverno CLI of the given release.
-//
-// The binary is copied out of Kyverno's own release image rather than
-// installed with apk. Wolfi ships one current CLI, so the version used to be
-// whatever it carried on the day the container was built -- and 1.19 refuses
-// policies that earlier releases accepted. Every release has an image; not
-// every release is in Wolfi.
+// container returns Kyverno's own release image, which holds nothing but the
+// CLI and the CA certificates. Every release has one, so any version can be
+// pinned.
 func (m *Kyverno) container(kyvernoVersion string) *dagger.Container {
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
-	}
-
-	cli := dag.Container().
-		From(kyvernoImage(kyvernoVersion)).
-		File("/ko-app/kubectl-kyverno")
-
-	return dag.Container().From(m.BaseImage).
-		WithFile("/usr/bin/kubectl-kyverno", cli, dagger.ContainerWithFileOpts{Permissions: 0o755}).
-		WithEntrypoint([]string{"kubectl-kyverno"})
+	return dag.Container().From(kyvernoImage(kyvernoVersion))
 }
 
 // kyvernoImage returns the image of a Kyverno CLI release. Its tags are
