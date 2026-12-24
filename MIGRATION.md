@@ -78,6 +78,7 @@ Fertig ist ein Modul, wenn:
 - [ ] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
 - [ ] `Taskfile.yaml`: `create` auf `dagger module init` umbauen, `install-cli` mit fester Version.
 - [ ] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
+- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben. CLI 1.0 lehnt die Kurzform ab, 0.21.9 versteht beide. Betrifft `Taskfile.yaml`, `tests/smoke/cosign.sh`, `tests/smoke/sops.sh` und die READMEs.
 
 ### Gruppen
 
@@ -94,6 +95,8 @@ Startet erst, wenn das Major-Release von `dagger` getaggt ist. Heute zeigen die 
 
 - [ ] `repository-linting` (`analyze.go`, `issue.go`): nutzt ebenfalls `dag.Env`. Es hängt außerdem an `linting`.
 - [ ] `repository-linting/secrets.go`: ruft `dag.Linting().AutoFixSecrets` auf. Die Funktion samt Abschnitt in `repository-linting/README.md` entfernen, sobald `blueprints` auf das neue `dagger`-Release geht, sonst kompiliert das Modul nicht mehr.
+- [ ] `kubernetes-microservice` (`config.go`, `helmfile.go`): nutzt ebenfalls `dag.Env`.
+- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben: `Taskfile.yaml`, `tests/configuration/vm-ansible.yaml` prüfen, READMEs und `docs/`.
 - [ ] `this-test-modules.yaml`: `dagger develop`, `dagger install` und `DAGGER_VERSION` anpassen, Modulerkennung prüfen.
 
 Reihenfolge nach lokalen Abhängigkeiten:
@@ -108,6 +111,8 @@ Reihenfolge nach lokalen Abhängigkeiten:
 - [ ] Prüfen, dass `dagger-version` zur Modulversion passt, und sonst mit klarer Meldung abbrechen. An einzelnen Stellen gibt es das schon.
 - [ ] Fest eingetragene Modul-Tags (v0.141.1) suchen und anheben.
 - [ ] Prüfen, ob die gepinnte `dagger-for-github`-Action mit CLI 1.0 läuft.
+- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben (13 Workflows), bevor der CLI-Default auf 1.0 geht.
+- [ ] Renovate-PR #278 (CLI-Default 0.21.12 auf 1.0.0) nicht einzeln mergen, sondern erst mit den Modulversionen.
 - [ ] Major-Release mit Hinweis: Wer `dagger-version` selbst auf 0.21 setzt, muss den Override entfernen.
 
 ## Offene Fragen
