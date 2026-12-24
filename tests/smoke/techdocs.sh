@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test for the techdocs module.
 #
-# `dagger functions` and `dagger develop` pass whether or not the container can
+# `dagger functions` and `dagger generate` pass whether or not the container can
 # actually build docs: node is downloaded and checked against SHASUMS256.txt,
 # and mkdocs-techdocs-core and @techdocs/cli are installed at pinned versions,
 # all at runtime. This builds the fixture under tests/techdocs and reads its

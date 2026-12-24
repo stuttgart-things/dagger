@@ -2,7 +2,7 @@
 # Smoke test for the crossplane module.
 #
 # WHY THIS EXISTS. The module's CI (this-test-modules.yaml) runs `dagger
-# functions`, `dagger develop` and golangci-lint — all of which pass whether or
+# functions`, `dagger generate` and golangci-lint — all of which pass whether or
 # not the container can actually be built and whether or not the binaries
 # inside it work. Everything this module does at runtime hinges on two
 # downloads, and both of them changed under us:

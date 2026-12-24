@@ -76,7 +76,6 @@ repos:
         # `--exclude-files` is argparse action='append', so repeating the flag
         # accumulates. Each value is a regex matched against the path.
         args: ["--exclude-files", "git/dagger.json",
-               "--exclude-files", "ansible/dagger.json",
                "--exclude-files", "argocd/dagger.json",
                "--exclude-files", "go/dagger.json",
                "--exclude-files", "hugo/dagger.json",

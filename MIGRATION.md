@@ -8,9 +8,9 @@ Docs: <https://docs.dagger.io/migrate-to-v1>
 
 - `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin.
 - Im Migrationsbranch arbeiten alle mit CLI 1.0.0, in `main` mit 0.21.9.
-- Jedes Modul bekommt zwei PRs nach `feature/dagger-1.0`, Modul für Modul:
-  1. Reine Migration auf 1.0, ohne fachliche Änderungen. Zusammenhängende Module dürfen sich einen PR teilen.
-  2. Inhaltliches Update: Versionen der verwendeten Tools, Funktionen optimieren, ergänzen oder entfernen, README, Examples und Tests.
+- Erst alle Module migrieren, dann inhaltlich aktualisieren (entschieden am 24.12.2026):
+  1. Reine Migration auf 1.0, ohne fachliche Änderungen, gebündelt in wenigen PRs nach `feature/dagger-1.0`.
+  2. Inhaltliches Update als eigener PR pro Modul: Versionen der verwendeten Tools, Funktionen optimieren, ergänzen oder entfernen, README, Examples und Tests.
 - Vor dem Entfernen oder Umbenennen einer Funktion die Aufrufer in `blueprints` und `github-workflow-templates` suchen und im PR nennen.
 - Generierter Code wird erzeugt, committet und nie von Hand geändert.
 - Vorerst bleibt es bei `package main` und dem globalen `dag`-Client. Der Umstieg auf `dagger.io/dagger/core` ist optional und kein Teil dieser Migration.
@@ -98,12 +98,12 @@ Fertig ist ein Modul, wenn:
 
 ### Gruppen
 
+Ein PR pro Gruppe:
+
 1. Pilot: kyverno (migriert)
-2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform
-3. Zusammenhängend: helm, linting, dann argocd
-4. Externe Abhängigkeit: go (bindet `sagikazarmark/daggerverse/golangci-lint` ein)
-5. Mit Services: homerun, hugo, oci
-6. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault
+2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform (migriert)
+3. Abhängigkeiten und Services: helm, linting, argocd, go (bindet `sagikazarmark/daggerverse/golangci-lint` ein), homerun, hugo, oci
+4. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault
 
 ## Repo `blueprints` (14 Module)
 
