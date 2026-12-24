@@ -412,7 +412,7 @@ kcl/                             # Main KCL Dagger module
 ├── crd_convert.go               # CRD to KCL conversion
 ├── secret.go                    # Kubernetes secret management
 ├── validate.go                  # Basic testing
-├── dagger.json                  # Dagger module configuration
+├── dagger-module.toml           # Dagger module configuration
 └── internal/                    # Generated Dagger types
 
 tests/kcl/                       # Test files and examples

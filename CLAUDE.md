@@ -4,7 +4,7 @@ Repo-specific guidance for Claude Code. Keep terse.
 
 ## Repo shape
 
-Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `ansible/`, `terraform/`, …). Each module is a self-contained Go package with its own `dagger-module.toml` (migrated to 1.0) or `dagger.json` (not yet migrated) and generated `internal/` client. Touch only the module(s) relevant to the task; don't modify generated files under `*/internal/`.
+Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `ansible/`, `terraform/`, …). Each module is a self-contained Go package with its own `dagger-module.toml` and committed, generated `internal/` client. Touch only the module(s) relevant to the task; don't modify generated files under `*/internal/`.
 
 ## Dagger 1.0 migration
 

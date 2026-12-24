@@ -45,10 +45,7 @@ repos:
     hooks:
       - id: check-github-workflows
 
-  # Per-module Go lint. Requires the dagger-generated SDK (dagger.gen.go,
-  # internal/dagger, ...) to be present in each touched module — run
-  # `dagger develop` in the module first. Gated to the `manual` stage so
-  # default `pre-commit run` doesn't fail on a fresh clone; invoke with:
+  # Per-module Go lint, gated to the `manual` stage; invoke with:
   #   pre-commit run --hook-stage manual golangci-lint --files <module>/...
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.12.2
@@ -75,8 +72,7 @@ repos:
         #
         # `--exclude-files` is argparse action='append', so repeating the flag
         # accumulates. Each value is a regex matched against the path.
-        args: ["--exclude-files", "git/dagger.json",
-               "--exclude-files", "go/dagger-module.toml",
+        args: ["--exclude-files", "go/dagger-module.toml",
                "--exclude-files", "^dagger\\.(toml|lock)$",
                "--exclude-files", "tests/sops/tfvars.json",
                "--exclude-files", "hugo/dagger.gen.go"

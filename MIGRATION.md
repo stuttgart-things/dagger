@@ -105,7 +105,7 @@ Ein PR pro Gruppe:
 1. Pilot: kyverno (migriert)
 2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform (migriert)
 3. Abhängigkeiten und Services: helm, linting, argocd, go (bindet `sagikazarmark/daggerverse/golangci-lint` ein), homerun, hugo, oci (migriert)
-4. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault
+4. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault (migriert)
 
 ## Repo `blueprints` (14 Module)
 

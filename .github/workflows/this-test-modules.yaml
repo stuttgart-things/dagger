@@ -176,12 +176,9 @@ jobs:
       - name: dagger api functions -m ./${{ matrix.module }}
         run: dagger api functions -m "./${{ matrix.module }}"
 
-      # Migrated modules commit their generated code, so regenerating must not
-      # change anything. Modules still on dagger.json have no committed code
-      # and Dagger 1.0 has no command that writes it for them, so this step and
-      # golangci-lint only cover migrated modules. See MIGRATION.md.
+      # Modules commit their generated code, so regenerating must not change
+      # anything.
       - name: generated code of ${{ matrix.module }} is up to date
-        if: hashFiles(format('{0}/dagger-module.toml', matrix.module)) != ''
         run: |
           set -euo pipefail
           dagger generate -y
@@ -192,7 +189,6 @@ jobs:
           fi
 
       - name: golangci-lint
-        if: hashFiles(format('{0}/dagger-module.toml', matrix.module)) != ''
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.14.0

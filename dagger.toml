@@ -47,3 +47,54 @@ is-module = true
 [sdks.go.scopes.argocd]
 clients = ["./helm", "./linting"]
 is-module = true
+
+[sdks.go.scopes.clusterbook]
+is-module = true
+
+[sdks.go.scopes.crane]
+is-module = true
+
+[sdks.go.scopes.dependencies]
+is-module = true
+
+[sdks.go.scopes.docker]
+is-module = true
+
+[sdks.go.scopes.flux]
+is-module = true
+
+[sdks.go.scopes.git]
+is-module = true
+
+[sdks.go.scopes.gitlab]
+is-module = true
+
+[sdks.go.scopes.kcl]
+is-module = true
+
+[sdks.go.scopes.kubernetes]
+is-module = true
+
+[sdks.go.scopes.packer]
+is-module = true
+
+[sdks.go.scopes.pvectl]
+is-module = true
+
+[sdks.go.scopes.python]
+is-module = true
+
+[sdks.go.scopes.release]
+is-module = true
+
+[sdks.go.scopes.slidev]
+is-module = true
+
+[sdks.go.scopes.templating]
+is-module = true
+
+[sdks.go.scopes.trivy]
+is-module = true
+
+[sdks.go.scopes.vault]
+is-module = true
