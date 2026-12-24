@@ -1,166 +1,94 @@
 # Kyverno Dagger Module
 
-This module provides Dagger functions for Kyverno policy validation and Kubernetes security policy management.
+Runs the [Kyverno CLI](https://kyverno.io/docs/kyverno-cli/) against policies
+and resources, without a cluster. Needs a Dagger 1.0 CLI and engine.
 
-## Features
+| Function | Answers | Fails when |
+| --- | --- | --- |
+| `validate` | Do these resources pass these policies? | a resource violates a policy |
+| `test` | Does the policy still refuse what it must refuse, and admit what it must admit? | a result does not match its expectation, or there is no test at all |
+| `version` | Which CLI does the module run? | the release does not exist |
 
-- ✅ Policy validation against Kubernetes resources
-- ✅ Kyverno CLI version checking
-- ✅ Resource compliance testing
-- ✅ Multi-policy validation support
-- ✅ Detailed validation reporting
-- ✅ GitOps workflow integration
+All functions return the CLI output. On failure the error carries the result
+table.
 
-## Prerequisites
-
-- Dagger CLI installed
-- Docker runtime available
-- Kyverno policy files
-- Kubernetes resource manifests
-
-## Quick Start
-
-### Validate Resources
+## Validate resources
 
 ```bash
-# Validate resources against policies
 dagger call -m kyverno validate \
   --policy tests/kyverno/policies/ \
-  --resource tests/kyverno/resource-good/ \
-  --progress plain
+  --resource tests/kyverno/resource-good/
 ```
 
-### Test Policies
-
-`validate` answers "do these resources pass these policies?". `test` answers
-the question a policy change raises: does the policy still refuse what it must
-refuse, and still admit what it must admit? It runs `kyverno test` over every
-`kyverno-test.yaml` below `--path` and fails on any result that does not match
-its expectation — and on a path without a single test.
+With a file of PolicyExceptions (several can share it as separate YAML
+documents):
 
 ```bash
-dagger call -m kyverno test \
-  --src tests/kyverno/test \
-  --progress plain
+dagger call -m kyverno validate \
+  --policy tests/kyverno/policies/ \
+  --resource tests/kyverno/resource-bad/ \
+  --exceptions tests/kyverno/exceptions/allow-bad-pod.yaml
+```
+
+## Test policies
+
+Runs `kyverno test` over every `kyverno-test.yaml` below `--path` (default `.`):
+
+```bash
+dagger call -m kyverno test --src tests/kyverno/test
 ```
 
 `tests/kyverno/test/kyverno-test.yaml` is a minimal example covering both a
 refusal and an admission.
 
-Add `--warnings-as-errors` (CLI 1.19 or later) to fail on deprecations, such as
-the warning every `kyverno.io/v1` ClusterPolicy draws from 1.19 on.
-
 Policies that verify image signatures reach the registry and Rekor during the
 test, so a signed fixture image has to stay in its registry. `test` is never
 served from Dagger's cache for that reason.
 
-### Check Version
+## CLI version
 
-```bash
-# Get Kyverno CLI version
-dagger call -m kyverno version \
-  --progress plain
-```
+Every function takes `--kyverno-version` (default `1.20.0`) and runs Kyverno's
+own release image, `ghcr.io/kyverno/kyverno-cli:v<version>`. Match it to the
+Kyverno running on the cluster.
 
-## CLI Version
-
-Every function takes `--kyverno-version` (default `1.19.1`). Match it to the
-Kyverno running on the cluster: 1.19 refuses policies earlier releases accepted.
-The CLI is copied out of `ghcr.io/kyverno/kyverno-cli:v<version>` into
-`--base-image`, so any release can be pinned and the result does not depend on
-the day the container is built.
+Kyverno 1.20 no longer runs the legacy `kyverno.io/v1` policies such as
+`ClusterPolicy`. Until yours are
+[migrated](https://kyverno.io/docs/guides/migration-to-cel/), pin 1.19:
 
 ```bash
 dagger call -m kyverno test \
   --src ./policy-tests \
-  --kyverno-version 1.18.1
+  --kyverno-version 1.19.2
 ```
 
-### Test Module
+With 1.19, `test --warnings-as-errors` fails on every policy that still needs
+migrating.
 
-```bash
-# Run comprehensive tests
-task test-kyverno
-```
+## Example policy
 
-## API Reference
-
-### Policy Validation
-
-```bash
-# Validate single resource against policies
-dagger call -m kyverno validate \
-  --policy ./policies/ \
-  --resource ./resources/ \
-  --progress plain
-```
-
-### Version Information
-
-```bash
-dagger call -m kyverno version \
-  --progress plain
-```
-
-## Policy Structure Example
-
-**policies/require-labels.yaml:**
 ```yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
-  name: require-labels
+  name: require-pod-label
 spec:
-  validationFailureAction: enforce
-  background: false
-  rules:
-  - name: check-team-label
-    match:
-      any:
-      - resources:
-          kinds:
-          - Pod
-    validate:
-      message: "label 'team' is required"
-      pattern:
-        metadata:
-          labels:
-            team: "?*"
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.metadata.?labels.?app.orValue('') != ''"
+      message: "Pods must have the label 'app'."
 ```
 
-**resources/pod.yaml:**
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: test-pod
-  labels:
-    team: "backend"
-spec:
-  containers:
-  - name: nginx
-    image: nginx:1.21
-```
+More under `tests/kyverno/`.
 
-## Validation Results
-
-The validation provides detailed feedback:
-- ✅ **Pass**: Resource complies with all policies
-- ❌ **Fail**: Resource violates one or more policies
-- ⚠️ **Warning**: Resource has potential issues
-
-## Examples
-
-See the [main README](../README.md#kyverno) for detailed usage examples.
-
-## Testing
+## Development
 
 ```bash
-task test-kyverno
+dagger generate -y   # after changing a function signature, from the repo root
+task test-kyverno    # smoke test, same script as in CI
 ```
-
-## Resources
-
-- [Kyverno Documentation](https://kyverno.io/docs/)
-- [Kyverno Policies](https://kyverno.io/policies/)
-- [Policy Examples](https://github.com/kyverno/policies)

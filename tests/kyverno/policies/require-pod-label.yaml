@@ -1,19 +1,16 @@
 # policies/require-pod-label.yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-pod-label
 spec:
-  validationFailureAction: enforce
-  rules:
-    - name: check-for-required-label
-      match:
-        resources:
-          kinds:
-            - Pod
-      validate:
-        message: "Pods must have the label 'app'."
-        pattern:
-          metadata:
-            labels:
-              app: "?*"
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.metadata.?labels.?app.orValue('') != ''"
+      message: "Pods must have the label 'app'."
