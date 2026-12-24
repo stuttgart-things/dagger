@@ -1,6 +1,6 @@
 # Migration auf Dagger 1.0
 
-Stand der Analyse: 23.12.2026, geprüft gegen die Migrationsdocs und den Quellcode von Dagger v0.21.9 und v1.0.0. Noch nichts davon ist mit einer laufenden 1.0-Engine getestet.
+Stand der Analyse: 23.12.2026, geprüft gegen die Migrationsdocs und den Quellcode von Dagger v0.21.9 und v1.0.0. Seit dem 24.12.2026 mit `kyverno` als Pilot auf Engine 1.0.0 getestet, siehe [Erfahrungen aus dem Piloten](#erfahrungen-aus-dem-piloten).
 
 Docs: <https://docs.dagger.io/migrate-to-v1>
 
@@ -34,10 +34,10 @@ Alte und neue Module dürfen im Branch nebeneinander liegen.
 
 ## Vorgehen pro Modul
 
-Einmalig pro Repo, im Root:
+Einmalig pro Repo, im Root (in `dagger` erledigt):
 
 ```shell
-dagger init
+dagger init -y
 ```
 
 Dann je Modul:
@@ -70,6 +70,18 @@ Fertig ist ein Modul, wenn:
 | `dagger call` | `dagger api call` | alter Name läuft noch |
 | `dagger functions` | `dagger api functions` | alter Name läuft noch |
 
+## Erfahrungen aus dem Piloten
+
+`kyverno` ließ sich ohne Änderung am eigenen Go-Code migrieren. Migration und Codegenerierung dauern unter einer Minute, alle 9 Smoke-Tests sind vorher und nachher grün.
+
+- **Generierter Code:** pro Modul rund 16.000 Zeilen, die im Review nicht gelesen werden müssen. Die CI prüft, dass er aktuell ist.
+- **Go-Version:** Das SDK hebt `go.mod` auf Go 1.27 und aktualisiert die OpenTelemetry-Pakete.
+- **API-Stand:** `migrate` lässt `engineVersion = "v0.21.9"` stehen. Das Modul läuft damit auf 1.0 gegen die alte API. So bleibt der `engineVersion`-Check grün, solange alte und neue Module nebeneinander liegen. Vorschlag: am Ende für alle Module gemeinsam auf `v1.0.0` anheben.
+- **`dagger.toml` und `dagger.lock`** liegen im Root und werden committet. Jede Migration trägt ihr Modul in `dagger.toml` ein, parallele PRs treffen sich also in dieser Datei.
+- **Lockfile:** Jeder Aufruf kann `dagger.lock` ändern, auch ein Smoke-Test. Er schreibt die Digests der benutzten Images hinein, auch für `latest`. Das passiert auch in Git-Repos, die ein Modul nur aufrufen; wer die Datei dort committet, friert `latest` ein. Solche Änderungen nicht nebenbei mitcommitten.
+- **Alte Module:** `dagger generate` erzeugt für Module mit `dagger.json` keinen Code. `golangci-lint` und die Unit-Tests von `cosign` laufen im Branch deshalb erst nach der Migration des Moduls.
+- **Neue Module:** `dagger module init go` legt das neue Layout an (`dagger.io/dagger/core`, `[entrypoint]`), nicht `package main` wie bei den migrierten.
+
 ## Repo `dagger` (31 Module)
 
 ### Vorarbeiten
@@ -80,13 +92,13 @@ Fertig ist ein Modul, wenn:
 - [x] `this-test-modules.yaml`: Der `engineVersion`-Check liest nur `*/dagger.json` per `jq`. Auch TOML auswerten.
 - [ ] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
 - [x] `Taskfile.yaml`: `install-cli` auf 1.0.0.
-- [ ] `Taskfile.yaml` und `README.md`: `create` und die Entwickler-Beispiele auf `dagger module init` umbauen. Braucht die `dagger.toml` und kommt deshalb mit dem Piloten.
+- [x] `Taskfile.yaml` und `README.md`: `create` und die Entwickler-Beispiele auf `dagger module init` umbauen.
 - [x] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
 - [x] Secrets als `env://NAME` und `file://PFAD` statt `env:NAME` und `file:PFAD` übergeben. CLI 1.0 lehnt die Kurzform ab, 0.21.9 versteht beide. Betrifft `Taskfile.yaml`, `tests/smoke/cosign.sh`, `tests/smoke/sops.sh` und die READMEs.
 
 ### Gruppen
 
-1. Pilot: kyverno
+1. Pilot: kyverno (migriert)
 2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform
 3. Zusammenhängend: helm, linting, dann argocd
 4. Externe Abhängigkeit: go (bindet `sagikazarmark/daggerverse/golangci-lint` ein)

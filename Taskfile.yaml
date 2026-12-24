@@ -15,14 +15,11 @@ tasks:
   create:
     desc: Create new dagger module
     cmds:
-      - dagger init --sdk={{ .SDK }} --source=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }}
-      - jq '.source = "."' dagger.json > tmp.json && mv tmp.json dagger.json
-      - mv dagger.json ./{{ .MODULE_NAME }}/dagger.json
+      # go is the only SDK installed in dagger.toml
+      - dagger module init go --path=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }} -y
     vars:
       MODULE_NAME:
         sh: gum input --placeholder "Module name"
-      SDK:
-        sh: gum choose "go" "python"
 
   test:
     desc: Select test to run
