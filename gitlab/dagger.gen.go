@@ -180,7 +180,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg repoURL", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -194,14 +194,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg branch", err))
 				}
 			}
-			return (*Gitlab).CloneWithToken(&parent, ctx, repoUrl, token, branch)
+			return (*Gitlab).CloneWithToken(&parent, repoUrl, token, branch), nil
 		case "GetMergeRequestID":
 			var parent Gitlab
 			err = json.Unmarshal(parentJSON, &parent)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -243,7 +243,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -306,7 +306,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg status", err))
 				}
 			}
-			return (*Gitlab).ListGitlabPipelines(&parent, ctx, repository, token, gitlabHost, ref, status)
+			var limit int
+			if inputArgs["limit"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["limit"]), &limit)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg limit", err))
+				}
+			}
+			return (*Gitlab).ListGitlabPipelines(&parent, ctx, repository, token, gitlabHost, ref, status, limit)
 		case "ListMergeRequestChanges":
 			var parent Gitlab
 			err = json.Unmarshal(parentJSON, &parent)
@@ -320,7 +327,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -355,7 +362,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -369,7 +376,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg projectID", err))
 				}
 			}
-			return (*Gitlab).ListMergeRequests(&parent, ctx, server, token, projectId)
+			var state string
+			if inputArgs["state"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["state"]), &state)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg state", err))
+				}
+			}
+			return (*Gitlab).ListMergeRequests(&parent, ctx, server, token, projectId, state)
 		case "ListProjects":
 			var parent Gitlab
 			err = json.Unmarshal(parentJSON, &parent)
@@ -383,7 +397,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -418,7 +432,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -446,7 +460,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg branch", err))
 				}
 			}
-			return nil, (*Gitlab).PrintMergeRequestFileChanges(&parent, ctx, repoUrl, server, token, projectId, mergeRequestId, branch)
+			return (*Gitlab).PrintMergeRequestFileChanges(&parent, ctx, repoUrl, server, token, projectId, mergeRequestId, branch)
 		case "UpdateMergeRequestState":
 			var parent Gitlab
 			err = json.Unmarshal(parentJSON, &parent)
@@ -460,7 +474,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
 				}
 			}
-			var token dagger.Secret
+			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
 				if err != nil {
@@ -543,100 +557,114 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
+			WithDescription("Gitlab works with projects, merge requests, pipelines and repositories on\ngitlab.com or a self-managed GitLab instance.\n\nEverything but cloning talks to the GitLab REST API directly. All functions\nread or change remote state, so their results are never cached.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Gitlab", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 3, 6)}).
+				dag.TypeDef().WithObject("Gitlab", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("CloneWithToken",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("CloneWithToken clones a git repo using a container and returns the Directory").
-							WithSourceMap(dag.SourceMap("clone.go", 18, 1)).
-							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 20, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 21, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 22, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("clone.go", 19, 1)).
+							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "HTTPS URL of the repository", SourceMap: dag.SourceMap("clone.go", 21, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_repository)", SourceMap: dag.SourceMap("clone.go", 23, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch or tag to check out", SourceMap: dag.SourceMap("clone.go", 25, 2)})).
 					WithFunction(
 						dag.Function("GetMergeRequestID",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("GetMergeRequestID finds the MR ID (IID) by title").
+							WithDescription("GetMergeRequestID finds the MR ID (IID) by its exact title. If several\nmerge requests share the title, the newest one wins.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
 							WithSourceMap(dag.SourceMap("mr.go", 32, 1)).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 34, 2)}).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 35, 2)}).
-							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 36, 2)}).
-							WithArg("mergeRequestTitle", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 37, 2)})).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_api)", SourceMap: dag.SourceMap("mr.go", 35, 2)}).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("mr.go", 37, 2)}).
+							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Project ID or path", SourceMap: dag.SourceMap("mr.go", 39, 2)}).
+							WithArg("mergeRequestTitle", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Title of the merge request", SourceMap: dag.SourceMap("mr.go", 41, 2)})).
 					WithFunction(
 						dag.Function("GetProjectID",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("GetProjectID looks up a project ID by its name and group path").
-							WithSourceMap(dag.SourceMap("projects.go", 21, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("projects.go", 23, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("projects.go", 24, 2)}).
-							WithArg("projectName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "e.g., \"resource-engines\"", SourceMap: dag.SourceMap("projects.go", 25, 2)}).
-							WithArg("groupPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "e.g., \"Lab/stuttgart-things/idp\"", SourceMap: dag.SourceMap("projects.go", 26, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("projects.go", 19, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("projects.go", 22, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_api)", SourceMap: dag.SourceMap("projects.go", 24, 2)}).
+							WithArg("projectName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Display name of the project, e.g. \"resource-engines\"", SourceMap: dag.SourceMap("projects.go", 26, 2)}).
+							WithArg("groupPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Group of the project, e.g. \"Lab/stuttgart-things/idp\"", SourceMap: dag.SourceMap("projects.go", 28, 2)})).
 					WithFunction(
 						dag.Function("ListGitlabPipelines",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ListGitlabPipelines lists CI/CD pipelines for a GitLab project using the glab CLI.\nReturns the pipeline list as JSON.").
-							WithSourceMap(dag.SourceMap("pipeline.go", 13, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab project path in format \"group/project\" or \"group/subgroup/project\"", SourceMap: dag.SourceMap("pipeline.go", 16, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token for authentication", SourceMap: dag.SourceMap("pipeline.go", 18, 2)}).
-							WithArg("gitlabHost", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitLab host (e.g., \"gitlab.com\" or custom instance)", SourceMap: dag.SourceMap("pipeline.go", 22, 2), DefaultValue: dagger.JSON("\"gitlab.com\"")}).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by branch or ref", SourceMap: dag.SourceMap("pipeline.go", 25, 2)}).
-							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by pipeline status (running, pending, success, failed, canceled, skipped, created, manual)", SourceMap: dag.SourceMap("pipeline.go", 28, 2)})).
+							WithDescription("ListGitlabPipelines lists the latest CI/CD pipelines of a GitLab project as\na JSON array, newest first.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("pipeline.go", 17, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab project path in format \"group/project\" or \"group/subgroup/project\"", SourceMap: dag.SourceMap("pipeline.go", 20, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token for authentication", SourceMap: dag.SourceMap("pipeline.go", 22, 2)}).
+							WithArg("gitlabHost", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitLab host (e.g., \"gitlab.com\" or custom instance)", SourceMap: dag.SourceMap("pipeline.go", 26, 2), DefaultValue: dagger.JSON("\"gitlab.com\"")}).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by branch or ref", SourceMap: dag.SourceMap("pipeline.go", 29, 2)}).
+							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by pipeline status (running, pending, success, failed, canceled, skipped, created, manual)", SourceMap: dag.SourceMap("pipeline.go", 32, 2)}).
+							WithArg("limit", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Number of pipelines to return, at most 100", SourceMap: dag.SourceMap("pipeline.go", 36, 2), DefaultValue: dagger.JSON("30")})).
 					WithFunction(
 						dag.Function("ListMergeRequestChanges",
 							dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind))).
-							WithDescription("ListMergeRequestChanges lists changed files between MR source and target branch").
-							WithSourceMap(dag.SourceMap("mr.go", 59, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 61, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 62, 2)}).
-							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 63, 2)}).
-							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 64, 2)})).
+							WithDescription("ListMergeRequestChanges lists changed files between MR source and target\nbranch. Deleted files are listed with their old path.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("mr.go", 70, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("mr.go", 73, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_api)", SourceMap: dag.SourceMap("mr.go", 75, 2)}).
+							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Project ID or path", SourceMap: dag.SourceMap("mr.go", 77, 2)}).
+							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Number of the merge request in the project (IID)", SourceMap: dag.SourceMap("mr.go", 79, 2)})).
 					WithFunction(
 						dag.Function("ListMergeRequests",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ListMergeRequests fetches all MRs for a given project").
-							WithSourceMap(dag.SourceMap("mr.go", 110, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 112, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 113, 2)}).
-							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 114, 2)})).
+							WithDescription("ListMergeRequests lists all MRs of a project as a JSON array, newest first").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("mr.go", 117, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("mr.go", 120, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_api)", SourceMap: dag.SourceMap("mr.go", 122, 2)}).
+							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Project ID or path", SourceMap: dag.SourceMap("mr.go", 124, 2)}).
+							WithArg("state", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Only merge requests in this state: opened, closed, locked, merged or all", SourceMap: dag.SourceMap("mr.go", 128, 2), DefaultValue: dagger.JSON("\"all\"")})).
 					WithFunction(
 						dag.Function("ListProjects",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ListProjects lists all projects in a given group (with pagination)").
-							WithSourceMap(dag.SourceMap("projects.go", 58, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("projects.go", 60, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("projects.go", 61, 2)}).
-							WithArg("groupPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "already escaped: \"Lab%2Fstuttgart-things%2Fidp\"", SourceMap: dag.SourceMap("projects.go", 62, 2)})).
+							WithDescription("ListProjects lists all projects in a given group as a JSON array").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("projects.go", 59, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("projects.go", 62, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope read_api)", SourceMap: dag.SourceMap("projects.go", 64, 2)}).
+							WithArg("groupPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Group, e.g. \"Lab/stuttgart-things/idp\", escaped or not", SourceMap: dag.SourceMap("projects.go", 66, 2)})).
 					WithFunction(
 						dag.Function("PrintMergeRequestFileChanges",
-							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
-							WithSourceMap(dag.SourceMap("mr.go", 149, 1)).
-							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 151, 2)}).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 152, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 153, 2)}).
-							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 154, 2)}).
-							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 155, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 156, 2)})).
+							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
+							WithDescription("PrintMergeRequestFileChanges returns the content of all files an MR changes,\nas they are on the given branch").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("mr.go", 141, 1)).
+							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "HTTPS URL of the repository", SourceMap: dag.SourceMap("mr.go", 144, 2)}).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("mr.go", 146, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scopes read_api and read_repository)", SourceMap: dag.SourceMap("mr.go", 148, 2)}).
+							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Project ID or path", SourceMap: dag.SourceMap("mr.go", 150, 2)}).
+							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Number of the merge request in the project (IID)", SourceMap: dag.SourceMap("mr.go", 152, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch to read the files from, usually the source branch", SourceMap: dag.SourceMap("mr.go", 154, 2)})).
 					WithFunction(
 						dag.Function("UpdateMergeRequestState",
 							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
 							WithDescription("UpdateMergeRequestState updates the state of a Merge Request (e.g., merge, close)").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
 							WithSourceMap(dag.SourceMap("mr.go", 187, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 189, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 190, 2)}).
-							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 191, 2)}).
-							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("mr.go", 192, 2)}).
-							WithArg("action", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "\"merge\" or \"close\"", SourceMap: dag.SourceMap("mr.go", 193, 2)})).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab host, e.g. gitlab.com", SourceMap: dag.SourceMap("mr.go", 190, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token (scope api)", SourceMap: dag.SourceMap("mr.go", 192, 2)}).
+							WithArg("projectID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Project ID or path", SourceMap: dag.SourceMap("mr.go", 194, 2)}).
+							WithArg("mergeRequestID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Number of the merge request in the project (IID)", SourceMap: dag.SourceMap("mr.go", 196, 2)}).
+							WithArg("action", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "\"merge\" or \"close\"", SourceMap: dag.SourceMap("mr.go", 198, 2)})).
 					WithFunction(
 						dag.Function("WaitForGitlabPipeline",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("WaitForGitlabPipeline waits for a GitLab pipeline to reach a terminal state\n(success, failed, canceled, or skipped) by polling the GitLab API.\nReturns the full pipeline JSON response once the pipeline completes.").
-							WithSourceMap(dag.SourceMap("pipeline.go", 65, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab project path in format \"group/project\" or \"group/subgroup/project\"", SourceMap: dag.SourceMap("pipeline.go", 68, 2)}).
-							WithArg("pipelineID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pipeline ID to wait for", SourceMap: dag.SourceMap("pipeline.go", 70, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token for authentication", SourceMap: dag.SourceMap("pipeline.go", 72, 2)}).
-							WithArg("gitlabHost", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitLab host (e.g., \"gitlab.com\" or custom instance)", SourceMap: dag.SourceMap("pipeline.go", 76, 2), DefaultValue: dagger.JSON("\"gitlab.com\"")}).
-							WithArg("interval", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Polling interval in seconds", SourceMap: dag.SourceMap("pipeline.go", 80, 2), DefaultValue: dagger.JSON("10")}).
-							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Timeout in seconds", SourceMap: dag.SourceMap("pipeline.go", 84, 2), DefaultValue: dagger.JSON("600")}))), nil
+							WithDescription("WaitForGitlabPipeline waits for a GitLab pipeline to finish (success,\nfailed, canceled or skipped) or to stop at a manual job. Returns the full\npipeline JSON; a failed pipeline is not an error of this function.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("pipeline.go", 63, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "GitLab project path in format \"group/project\" or \"group/subgroup/project\"", SourceMap: dag.SourceMap("pipeline.go", 66, 2)}).
+							WithArg("pipelineID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pipeline ID to wait for", SourceMap: dag.SourceMap("pipeline.go", 68, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitLab token for authentication", SourceMap: dag.SourceMap("pipeline.go", 70, 2)}).
+							WithArg("gitlabHost", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitLab host (e.g., \"gitlab.com\" or custom instance)", SourceMap: dag.SourceMap("pipeline.go", 74, 2), DefaultValue: dagger.JSON("\"gitlab.com\"")}).
+							WithArg("interval", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Polling interval in seconds", SourceMap: dag.SourceMap("pipeline.go", 78, 2), DefaultValue: dagger.JSON("10")}).
+							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Timeout in seconds", SourceMap: dag.SourceMap("pipeline.go", 82, 2), DefaultValue: dagger.JSON("600")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

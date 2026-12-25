@@ -421,7 +421,7 @@ dagger call -m gitlab list-merge-request-changes \
 
 ```bash
 # CLONE A REPO
-dagger call -m gitlab clone \
+dagger call -m gitlab clone-with-token \
 --repo-url https://gitlab.com/Lab/stuttgart-things/idp/resource-engines.git \
 --token env://GITLAB_TOKEN \
 --branch=main \
@@ -789,7 +789,8 @@ task: Available tasks for this project:
 * test-ansible:          Test ansible functions
 * test-crossplane:       Test crossplane functions
 * test-docker:           Test docker module
-* test-gitlab:           Test gitlab functions
+* test-gitlab:           Test gitlab
+* test-gitlab-instance:  Test gitlab against your own instance
 * test-go:               Test go functions
 * test-helm:             Test helm functions
 * test-hugo:             Test hugo

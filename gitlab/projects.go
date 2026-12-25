@@ -1,14 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"dagger/gitlab/internal/dagger"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
+	"strconv"
 )
 
 type Project struct {
@@ -18,16 +15,19 @@ type Project struct {
 }
 
 // GetProjectID looks up a project ID by its name and group path
+// +cache="never"
 func (g *Gitlab) GetProjectID(
 	ctx context.Context,
+	// GitLab host, e.g. gitlab.com
 	server string,
-	token dagger.Secret,
-	projectName string, // e.g., "resource-engines"
-	groupPath string, // e.g., "Lab/stuttgart-things/idp"
+	// GitLab token (scope read_api)
+	token *dagger.Secret,
+	// Display name of the project, e.g. "resource-engines"
+	projectName string,
+	// Group of the project, e.g. "Lab/stuttgart-things/idp"
+	groupPath string,
 ) (string, error) {
-	escapedGroup := url.PathEscape(groupPath)
-
-	projectsJSON, err := g.ListProjects(ctx, server, token, escapedGroup)
+	projectsJSON, err := g.ListProjects(ctx, server, token, groupPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to list projects: %w", err)
 	}
@@ -51,70 +51,24 @@ func (g *Gitlab) GetProjectID(
 		return "", fmt.Errorf("multiple projects named %q found in group %q", projectName, groupPath)
 	}
 
-	return fmt.Sprintf("%d", matches[0].ID), nil
+	return strconv.Itoa(matches[0].ID), nil
 }
 
-// ListProjects lists all projects in a given group (with pagination)
+// ListProjects lists all projects in a given group as a JSON array
+// +cache="never"
 func (g *Gitlab) ListProjects(
 	ctx context.Context,
+	// GitLab host, e.g. gitlab.com
 	server string,
-	token dagger.Secret,
-	groupPath string, // already escaped: "Lab%2Fstuttgart-things%2Fidp"
+	// GitLab token (scope read_api)
+	token *dagger.Secret,
+	// Group, e.g. "Lab/stuttgart-things/idp", escaped or not
+	groupPath string,
 ) (string, error) {
-	tok, err := token.Plaintext(ctx)
+	c, err := newClient(ctx, server, token)
 	if err != nil {
-		return "", fmt.Errorf("failed to read secret: %w", err)
+		return "", err
 	}
 
-	var allProjects []byte
-	page := 1
-
-	for {
-		url := fmt.Sprintf(
-			"https://%s/api/v4/groups/%s/projects?per_page=100&page=%d",
-			server, groupPath, page,
-		)
-
-		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-		if err != nil {
-			return "", fmt.Errorf("failed to create request: %w", err)
-		}
-		req.Header.Set("PRIVATE-TOKEN", tok)
-
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return "", fmt.Errorf("failed to send request: %w", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
-			return "", fmt.Errorf("unexpected status: %d - %s", resp.StatusCode, body)
-		}
-
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return "", fmt.Errorf("failed to read response: %w", err)
-		}
-
-		body = bytes.TrimPrefix(body, []byte("["))
-		body = bytes.TrimSuffix(body, []byte("]"))
-
-		if len(body) > 0 {
-			if len(allProjects) > 0 {
-				allProjects = append(allProjects, ',')
-			}
-			allProjects = append(allProjects, body...)
-		}
-
-		if resp.Header.Get("X-Next-Page") == "" {
-			break
-		}
-		page++
-	}
-
-	allProjects = append([]byte("["), allProjects...)
-	allProjects = append(allProjects, ']')
-
-	return string(allProjects), nil
+	return c.listJSON(ctx, "groups/"+escapePath(groupPath)+"/projects", nil)
 }

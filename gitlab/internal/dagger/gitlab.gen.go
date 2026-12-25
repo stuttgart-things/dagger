@@ -11,5 +11,8 @@ type Gitlab = core.Gitlab
 // GitlabListGitlabPipelinesOpts contains options for Gitlab.ListGitlabPipelines
 type GitlabListGitlabPipelinesOpts = core.GitlabListGitlabPipelinesOpts
 
+// GitlabListMergeRequestsOpts contains options for Gitlab.ListMergeRequests
+type GitlabListMergeRequestsOpts = core.GitlabListMergeRequestsOpts
+
 // GitlabWaitForGitlabPipelineOpts contains options for Gitlab.WaitForGitlabPipeline
 type GitlabWaitForGitlabPipelineOpts = core.GitlabWaitForGitlabPipelineOpts

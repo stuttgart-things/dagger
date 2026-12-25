@@ -15,7 +15,16 @@ This module provides Dagger functions for GitLab API operations including projec
 
 - Dagger CLI installed
 - Docker runtime available
-- GitLab API token
+- GitLab API token: scope `read_api` for reading, `read_repository` for
+  cloning, `api` for `update-merge-request-state`. For public projects an empty
+  value is enough (`GITLAB_TOKEN= dagger call …`).
+
+`--project-id`, `--repository` and `--group-path` take a path
+(`group/project`); `--project-id` also takes the numeric ID.
+
+`list-merge-request-changes` needs GitLab 15.7 or later.
+
+Results are never cached: every call asks GitLab again.
 
 ## Quick Start
 
@@ -37,7 +46,7 @@ dagger call -m gitlab get-project-id \
 dagger call -m gitlab list-projects \
   --server gitlab.com \
   --token env://GITLAB_TOKEN \
-  --group-path "Lab%2Fstuttgart-things" \
+  --group-path "Lab/stuttgart-things" \
   --progress plain
 ```
 
@@ -56,7 +65,8 @@ dagger call -m gitlab clone-with-token \
 
 ```bash
 # Run comprehensive tests
-task test-gitlab
+task test-gitlab            # runs tests/smoke/gitlab.sh
+task test-gitlab-instance   # reads projects from your own instance
 ```
 
 ## API Reference
@@ -75,7 +85,7 @@ dagger call -m gitlab get-project-id \
 dagger call -m gitlab list-projects \
   --server gitlab.com \
   --token env://GITLAB_TOKEN \
-  --group-path "mygroup%2Fsubgroup"
+  --group-path "mygroup/subgroup"
 ```
 
 ### Merge Request Operations
@@ -87,6 +97,13 @@ dagger call -m gitlab list-merge-requests \
   --server gitlab.com \
   --project-id 14160 \
   --progress plain
+
+# Only open merge requests
+dagger call -m gitlab list-merge-requests \
+  --token env://GITLAB_TOKEN \
+  --server gitlab.com \
+  --project-id group/project \
+  --state opened
 
 # Get specific merge request ID
 dagger call -m gitlab get-merge-request-id \
@@ -117,7 +134,7 @@ dagger call -m gitlab update-merge-request-state \
 ### File Analysis
 
 ```bash
-# Print files changed by merge request
+# Return the content of all files a merge request changes; deleted files are only named
 dagger call -m gitlab print-merge-request-file-changes \
   --repo-url https://gitlab.com/group/project.git \
   --server gitlab.com \
@@ -152,14 +169,15 @@ dagger call -m gitlab list-gitlab-pipelines \
   --token=env://GITLAB_TOKEN \
   --gitlab-host="gitlab.example.com"
 
-# Filter by branch and status
+# Filter by branch and status, newest 5 (default 30, at most 100)
 dagger call -m gitlab list-gitlab-pipelines \
   --repository="group/project" \
   --token=env://GITLAB_TOKEN \
   --ref="main" \
-  --status="success"
+  --status="success" \
+  --limit=5
 
-# Wait for a pipeline to complete
+# Wait for a pipeline to complete. A failed pipeline is no error: check "status"
 dagger call -m gitlab wait-for-gitlab-pipeline \
   --repository="group/project" \
   --pipeline-id="123456" \
@@ -182,7 +200,8 @@ See the [main README](../README.md#gitlab) for detailed usage examples.
 ## Testing
 
 ```bash
-task test-gitlab
+task test-gitlab            # runs tests/smoke/gitlab.sh
+task test-gitlab-instance   # reads projects from your own instance
 ```
 
 ## Resources
