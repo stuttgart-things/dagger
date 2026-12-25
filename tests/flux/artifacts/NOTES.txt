@@ -1,1 +1,0 @@
-A file next to the subdirectories: push-artifacts has to ignore it.

@@ -60,9 +60,6 @@ is-module = true
 [sdks.go.scopes.docker]
 is-module = true
 
-[sdks.go.scopes.flux]
-is-module = true
-
 [sdks.go.scopes.git]
 is-module = true
 
