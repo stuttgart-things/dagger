@@ -9,10 +9,10 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
+// Kubernetes runs kubectl against a cluster
 type Kubernetes struct { // kubernetes (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage              *string
 	checkResourceStatus    *bool
 	command                *string
 	createKubeconfigSecret *string
@@ -26,18 +26,8 @@ func (r *Kubernetes) WithGraphQLQuery(q *querybuilder.Selection) *Kubernetes {
 	}
 }
 
-func (r *Kubernetes) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
+// CheckResourceStatus returns whether a resource exists. It is an error if the
+// cluster cannot answer, e.g. because it is down or does not know the kind.
 func (r *Kubernetes) CheckResourceStatus(ctx context.Context, kind string, name string, namespace string, kubeConfig *Secret) (bool, error) {
 	assertNotNil("kubeConfig", kubeConfig)
 	if r.checkResourceStatus != nil {
@@ -57,23 +47,27 @@ func (r *Kubernetes) CheckResourceStatus(ctx context.Context, kind string, name 
 
 // KubernetesCommandOpts contains options for Kubernetes.Command
 type KubernetesCommandOpts struct {
-	// src *dagger.Directory,
-	//
+
 	// Default: "get"
 	Operation string
-
+	// Kind and further arguments, e.g. "secret my-secret -o json". Read by a
+	// shell, so quote special characters
+	//
 	// Default: "pods"
 	ResourceKind string
-
+	// Namespace, ALL for all namespaces, or empty for cluster-wide resources
 	Namespace string
-
+	// Kubeconfig for the cluster (required)
 	KubeConfig *Secret
-
+	// Shell command that filters the output, e.g. "grep ingress". No match is
+	// not an error
 	AdditionalCommand string
-
+	// Return the output and the error messages instead of failing
 	IgnoreErrors bool
 }
 
+// Command runs a kubectl operation, e.g. get, describe or delete, and returns
+// its output. It fails if kubectl fails, see ignoreErrors.
 func (r *Kubernetes) Command(ctx context.Context, opts ...KubernetesCommandOpts) (string, error) {
 	if r.command != nil {
 		return *r.command, nil
@@ -122,28 +116,12 @@ type KubernetesCreateKubeconfigSecretOpts struct {
 	//
 	// Default: "kubeconfig"
 	SecretName string
-	// Kubeconfig secret for kubectl authentication
+	// Kubeconfig for the cluster (required)
 	KubeConfigCluster *Secret
 }
 
-// CreateKubeconfigSecret creates or updates a Kubernetes secret from a kubeconfig file
-// This is an idempotent operation using kubectl apply
-//
-// Example usage:
-//
-//	dagger call -m kcl create-kubeconfig-secret \
-//	  --namespace crossplane-system \
-//	  --secret-name dev \
-//	  --kubeconfig-file ./kubeconfig.yaml \
-//	  --kube-config file:///home/user/.kube/config
-//
-// Parameters:
-// - namespace: Kubernetes namespace where the secret will be created
-// - secretName: Name of the secret to create
-// - kubeconfigFile: kubeconfig file to use as secret data
-// - kubeConfig: kubeconfig for authentication (file:// or contents)
-//
-// Returns the secret creation status
+// CreateKubeconfigSecret creates or updates a secret that holds a kubeconfig
+// under the key "config".
 func (r *Kubernetes) CreateKubeconfigSecret(ctx context.Context, toBeCreatedKubeconfigSecret *Secret, opts ...KubernetesCreateKubeconfigSecretOpts) (string, error) {
 	assertNotNil("toBeCreatedKubeconfigSecret", toBeCreatedKubeconfigSecret)
 	if r.createKubeconfigSecret != nil {
@@ -235,7 +213,7 @@ type KubernetesKubectlOpts struct {
 	KustomizeSource string
 	// Namespace for the operation
 	Namespace string
-	// Kubeconfig secret for authentication
+	// Kubeconfig for the cluster (required)
 	KubeConfig *Secret
 	// Use server-side apply (only valid with apply operation)
 	ServerSide bool
@@ -243,7 +221,7 @@ type KubernetesKubectlOpts struct {
 	AdditionalFlags string
 }
 
-// Kubectl applies or manages Kubernetes manifests from files or URLs
+// Kubectl applies or manages Kubernetes manifests from files or URLs.
 func (r *Kubernetes) Kubectl(ctx context.Context, opts ...KubernetesKubectlOpts) (string, error) {
 	if r.kubectl != nil {
 		return *r.kubectl, nil
@@ -290,8 +268,24 @@ func (r *Kubernetes) Kubectl(ctx context.Context, opts ...KubernetesKubectlOpts)
 	return response, q.Execute(ctx)
 }
 
-func (r *Query) Kubernetes() *Kubernetes { // kubernetes (../../../../:0:0)
+// KubernetesOpts contains options for Query.Kubernetes
+type KubernetesOpts struct {
+	// Version of kubectl, a tag of alpine/k8s. Supported are clusters that are
+	// at most one minor version older or newer
+	// renovate: datasource=docker depName=alpine/k8s
+	//
+	// Default: "1.36.8"
+	KubectlVersion string
+}
+
+func (r *Query) Kubernetes(opts ...KubernetesOpts) *Kubernetes { // kubernetes (../../../../:0:0)
 	q := r.query.Select("kubernetes")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `kubectlVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].KubectlVersion) {
+			q = q.Arg("kubectlVersion", opts[i].KubectlVersion)
+		}
+	}
 
 	return &Kubernetes{
 		query: q,

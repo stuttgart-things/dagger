@@ -1,21 +1,20 @@
-// A generated module for Kubernetes functions
-//
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
+// Run kubectl against a cluster: query, apply and delete resources.
 
 package main
 
+// Kubernetes runs kubectl against a cluster
 type Kubernetes struct {
+	// +private
+	KubectlVersion string
+}
+
+func New(
+	// Version of kubectl, a tag of alpine/k8s. Supported are clusters that are
+	// at most one minor version older or newer
 	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
+	// renovate: datasource=docker depName=alpine/k8s
+	// +default="1.36.8"
+	kubectlVersion string,
+) *Kubernetes {
+	return &Kubernetes{KubectlVersion: kubectlVersion}
 }
