@@ -504,7 +504,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							dag.TypeDef().WithObject("Docker")).
 							WithSourceMap(dag.SourceMap("main.go", 34, 1)).
 							WithArg("baseHadolintContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "base hadolint container\nIt need contain hadolint", SourceMap: dag.SourceMap("main.go", 38, 2)}).
-							WithArg("buildContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The external build of container\nUsefull when need build args", SourceMap: dag.SourceMap("main.go", 42, 2)}))).
+							WithArg("buildContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The external build of container\nUseful when need build args", SourceMap: dag.SourceMap("main.go", 42, 2)}))).
 			WithObject(
 				dag.TypeDef().WithObject("ImageBuild", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("push.go", 13, 6)}).
 					WithFunction(

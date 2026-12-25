@@ -363,7 +363,7 @@ type DockerOpts struct {
 	// It need contain hadolint
 	BaseHadolintContainer *Container
 	// The external build of container
-	// Usefull when need build args
+	// Useful when need build args
 	BuildContainer *Container
 }
 

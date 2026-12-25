@@ -106,12 +106,3 @@ func filterOTLPErrors(output string) string {
 
 	return strings.Join(filtered, "\n")
 }
-
-// Helper to get last N lines
-func getLastLines(text string, n int) string {
-	lines := strings.Split(text, "\n")
-	if len(lines) <= n {
-		return text
-	}
-	return strings.Join(lines[len(lines)-n:], "\n")
-}

@@ -32,6 +32,9 @@ func (m *Go) Test(
 			"-v",
 			testArg}).
 		Stdout(ctx)
+	if err != nil {
+		return "", fmt.Errorf("error running tests: %w", err)
+	}
 
 	// RUN GO TESTS WITH COVERAGE
 	coverageOutput, err := container.
