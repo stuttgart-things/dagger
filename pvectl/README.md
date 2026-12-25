@@ -57,18 +57,18 @@ sops exec-env $E "dagger call -m github.com/stuttgart-things/dagger/pvectl \
 # templates
 sops exec-env $E "dagger call -m github.com/stuttgart-things/dagger/pvectl \
   --url \$PVE_API_URL --fingerprint $FP \
-  --token-id env:PVE_API_TOKEN_ID --token-secret env:PVE_API_TOKEN_SECRET \
+  --token-id env://PVE_API_TOKEN_ID --token-secret env://PVE_API_TOKEN_SECRET \
   vms --templates"
 
 # promote plan, with the current repins from a checkout
 sops exec-env $E "dagger call -m github.com/stuttgart-things/dagger/pvectl \
   --url \$PVE_API_URL --fingerprint $FP \
-  --token-id env:PVE_API_TOKEN_ID --token-secret env:PVE_API_TOKEN_SECRET \
+  --token-id env://PVE_API_TOKEN_ID --token-secret env://PVE_API_TOKEN_SECRET \
   template-promote --vmid 290 --repo ~/projects/stuttgart-things" | jq .plan
 
 # carry it out (after review)
 sops exec-env $E "dagger call ... template-promote --vmid 290 --apply" | jq .plan.repins
 ```
 
-With the cluster CA instead of a fingerprint: `--ca-cert file:./pve-root-ca.pem`
-(or `env:PVE_CA_CERT`).
+With the cluster CA instead of a fingerprint: `--ca-cert file://./pve-root-ca.pem`
+(or `env://PVE_CA_CERT`).

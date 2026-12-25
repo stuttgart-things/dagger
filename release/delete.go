@@ -69,7 +69,7 @@ func (m *Release) DeleteTag(
 		return nil, err
 	}
 
-	gitContainer, err = gitContainer.
+	_, err = gitContainer.
 		WithExec([]string{"git", "fetch", "--tags"}).
 		Sync(ctx)
 	if err != nil {

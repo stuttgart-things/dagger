@@ -15,14 +15,11 @@ tasks:
   create:
     desc: Create new dagger module
     cmds:
-      - dagger init --sdk={{ .SDK }} --source=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }}
-      - jq '.source = "."' dagger.json > tmp.json && mv tmp.json dagger.json
-      - mv dagger.json ./{{ .MODULE_NAME }}/dagger.json
+      # go is the only SDK installed in dagger.toml
+      - dagger module init go --path=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }} -y
     vars:
       MODULE_NAME:
         sh: gum input --placeholder "Module name"
-      SDK:
-        sh: gum choose "go" "python"
 
   test:
     desc: Select test to run
@@ -39,7 +36,7 @@ tasks:
         curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION={{ .DAGGER_VERSION }} BIN_DIR={{ .BIN_DIR }} sudo -E sh
     vars:
       # keep in step with DAGGER_VERSION in .github/workflows/this-test-modules.yaml
-      DAGGER_VERSION: 0.21.9
+      DAGGER_VERSION: 1.0.0
       BIN_DIR:
         sh: gum choose "/usr/bin" "/usr/local/bin"
 
@@ -198,7 +195,7 @@ tasks:
           --build-path {{ .TEST_VARS_TEMPLATE }} \
           --vars-file {{ .TEST_VARS_FILE }} \
           --sops-file {{ .TEST_SOPS_FILE }} \
-          --sops-age-key env:SOPS_AGE_KEY \
+          --sops-age-key env://SOPS_AGE_KEY \
           --vars "{{ .TEST_VARS_OVERRIDE }}" \
           --progress plain
         else
@@ -475,101 +472,12 @@ tasks:
   test-hugo:
     desc: Test hugo
     cmds:
-      - |
-        # CLEANUP OUTPUT FOLDER
-        rm -rf {{ .OUTPUT_HUGO_FOLDER }} || true
-
-        # INIT SITE
-        dagger call -m {{ .MODULE }} \
-        init-site --name {{ .NAME }} \
-        --config {{ .TEST_HUGO_CONFIG }} \
-        --content {{ .TEST_HUGO_CONTENT }} \
-        export \
-        --path {{ .OUTPUT_HUGO_FOLDER }} -vvv
-      - |
-        # CLEANUP STATIC CONTENT
-        rm -rf {{ .OUTPUT_HUGO_STATIC_CONTENT }} || true
-
-        # INIT SITE & EXPORT STAIC CONTENT
-        dagger call -m {{ .MODULE }} \
-        build-and-export \
-        --name {{ .NAME }} \
-        --config {{ .TEST_HUGO_CONFIG }} \
-        --content {{ .TEST_HUGO_CONTENT }} \
-        export \
-        --path {{ .OUTPUT_HUGO_STATIC_CONTENT }}  -vvv
-      - |
-        # TEST MARKDOWN MERGE
-        dagger call -m {{ .MODULE }} \
-        merge-markdowns \
-        --src={{ .TEST_HUGO_MERGE_DIR }} \
-        --presentation-file={{ .TEST_HUGO_MERGE_PRESENTATION }} \
-        export --path={{ .OUTPUT_HUGO_MERGE }}
-        echo "✅ Merged markdown: {{ .OUTPUT_HUGO_MERGE }}"
-        cat {{ .OUTPUT_HUGO_MERGE }}
-    vars:
-      NAME: presentation
-      MODULE: hugo
-      TEST_HUGO_CONFIG: tests/hugo/hugo.toml
-      TEST_HUGO_CONTENT: tests/hugo/content
-      TEST_HUGO_MERGE_DIR: tests/hugo/merge
-      TEST_HUGO_MERGE_PRESENTATION: tests/hugo/merge/presentation.yaml
-      OUTPUT_HUGO_FOLDER: /tmp/dagger/hugo
-      OUTPUT_HUGO_STATIC_CONTENT: /tmp/dagger/hugo/{{ .NAME }}/static
-      OUTPUT_HUGO_MERGE: /tmp/merged.md
+      - ./tests/smoke/hugo.sh
 
   test-slidev:
     desc: Test slidev
     cmds:
-      - |
-        # CLEANUP DECK FOLDER
-        rm -rf {{ .OUTPUT_SLIDEV_DECK }} || true
-
-        # INIT DECK
-        dagger call -m {{ .MODULE }} \
-        init-deck \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        export \
-        --path {{ .OUTPUT_SLIDEV_DECK }} -vvv
-      - |
-        # CLEANUP STATIC CONTENT
-        rm -rf {{ .OUTPUT_SLIDEV_DIST }} || true
-
-        # BUILD STATIC DIST
-        dagger call -m {{ .MODULE }} \
-        build \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        export \
-        --path {{ .OUTPUT_SLIDEV_DIST }} -vvv
-        echo "✅ Static dist: {{ .OUTPUT_SLIDEV_DIST }}"
-        ls {{ .OUTPUT_SLIDEV_DIST }}
-      - |
-        # CLEANUP EXPORT FOLDER
-        rm -rf {{ .OUTPUT_SLIDEV_EXPORT }} || true
-
-        # EXPORT PRINTABLE PDF
-        dagger call -m {{ .MODULE }} \
-        export \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        --format pdf \
-        export \
-        --path {{ .OUTPUT_SLIDEV_EXPORT }} -vvv
-        echo "✅ Printable export: {{ .OUTPUT_SLIDEV_EXPORT }}"
-        ls {{ .OUTPUT_SLIDEV_EXPORT }}
-    vars:
-      MODULE: slidev
-      TEST_SLIDEV_SLIDES: tests/slidev/slides.md
-      TEST_SLIDEV_STYLE: tests/slidev/style.css
-      TEST_SLIDEV_EXTRAS: tests/slidev
-      OUTPUT_SLIDEV_DECK: /tmp/dagger/slidev/deck
-      OUTPUT_SLIDEV_DIST: /tmp/dagger/slidev/dist
-      OUTPUT_SLIDEV_EXPORT: /tmp/dagger/slidev/out
+      - ./tests/smoke/slidev.sh
 
   test-slidev-export:
     desc: Test slidev export (PDF / PPTX / PNG) — set FORMAT=pdf|pptx|png
@@ -656,20 +564,9 @@ tasks:
       SBOM_PATH: /tmp/trivy-sbom.cdx.json
 
   test-oci:
-    desc: Test OCI functions (uses local zot registry, no credentials needed)
+    desc: Test oci
     cmds:
-      - |
-        echo "Testing push-artifact with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifact \
-        --progress plain
-      - |
-        echo "Testing push-artifacts with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifacts \
-        --progress plain
-    vars:
-      MODULE: oci
+      - ./tests/smoke/oci.sh
 
   test-crossplane-smoke:
     desc: Smoke-test the crossplane container (no secrets needed; this is what CI runs)
@@ -682,7 +579,7 @@ tasks:
       - dagger call -m ./{{ .MODULE }} init-package --name test --progress plain export --path={{ .OUTPUT_DIR }}
       - dagger call -m ./{{ .MODULE }} package --src {{ .TEST_PACKAGE }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
       #- dagger call -m ./{{ .MODULE }} init-custom-package --name {{ .NEW_MODULE_KIND }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
-      - dagger call -m ./{{ .MODULE }} push --src {{ .TEST_PACKAGE }} --progress plain --username stuttgart-things --password=env:GITHUB_TOKEN --registry {{ .PACKAGE_REGISTRY }} --destination {{ .DESTINATION }}/{{ .PACKAGE_NAME }}:{{ .TAG }}
+      - dagger call -m ./{{ .MODULE }} push --src {{ .TEST_PACKAGE }} --progress plain --username stuttgart-things --password=env://GITHUB_TOKEN --registry {{ .PACKAGE_REGISTRY }} --destination {{ .DESTINATION }}/{{ .PACKAGE_NAME }}:{{ .TAG }}
     vars:
       MODULE: crossplane
       TEST_PACKAGE: tests/registry
@@ -699,7 +596,7 @@ tasks:
     cmds:
       - dagger call -m ./{{ .MODULE }} lint --src {{ .TEST_GO_CODE }} --timeout 300s --progress plain || true
       - dagger call -m ./{{ .MODULE }} build-binary --src {{ .TEST_GO_CODE }} --goMainFile main.go --binName calc --progress plain export --path={{ .OUTPUT_DIR }} && ls -lta {{ .OUTPUT_DIR }} && rm -rf {{ .OUTPUT_DIR }}
-      - dagger call -m ./{{ .MODULE }} ko-build --src {{ .TEST_GO_CODE }} --token=env:GITHUB_TOKEN --repo "{{ .KO_REPO }}" --ko-version {{ .KO_VERSION }} --push true --progress plain
+      - dagger call -m ./{{ .MODULE }} ko-build --src {{ .TEST_GO_CODE }} --token=env://GITHUB_TOKEN --repo "{{ .KO_REPO }}" --ko-version {{ .KO_VERSION }} --push true --progress plain
       - dagger call -m ./{{ .MODULE }} security-scan --src {{ .TEST_GO_CODE }} --progress plain
       - |
         # happy path: a dependency-free tree has nothing reachable, so the
@@ -736,7 +633,7 @@ tasks:
       - |
         dagger call -m github.com/stuttgart-things/daggerverse/go@{{ .MODULE_VERSION }} ko-build \
         --src {{ .SRC }} \
-        --token env:GITHUB_TOKEN \
+        --token env://GITHUB_TOKEN \
         --repo {{ .REPO }} \
         --progress plain -vv
     vars:
@@ -748,97 +645,39 @@ tasks:
         sh: gum input --placeholder "Container repository (e.g., ghcr.io/stuttgart-things/myapp)" --value "ghcr.io/stuttgart-things/myapp"
 
   test-helm:
-    desc: Test helm functions
+    desc: Test helm
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        version \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        lint \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render \
-        --src {{ .TEST_CHART }} \
-        --valuesFile {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render-helmfile \
-        --src {{ .TEST_HELMFILE_DIR }} \
-        --helmfile-name helmfile.yaml \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        package \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        validate-chart \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT_POLARIS }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        kubeconform \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        conftest \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        --policy-dir {{ .TEST_POLICY }} \
-        -vv --progress plain
-    vars:
-      MODULE: helm
-      TEST_CHART: tests/{{ .MODULE }}/test-chart/
-      TEST_HELMFILE_DIR: tests/{{ .MODULE }}/
-      TEST_PACKAGE: tests/{{ .MODULE }}/chart.tgz
-      TEST_VALUES: tests/{{ .MODULE }}/test-values.yaml
-      TEST_POLICY: tests/{{ .MODULE }}/test-policy/
-      TEST_EXPORT: /tmp/{{ .MODULE }}
-      TEST_EXPORT_POLARIS: "/tmp/polaris.json"
-      PACKAGE_REGISTRY: ghcr.io
-      REPOSITORY: stuttgart-things
-      USERNAME: patrick-hermann-sva
+      - ./tests/smoke/helm.sh
+
+  test-git:
+    desc: Test git. Writes to GIT_TEST_REPO (owner/repo), needs GITHUB_TOKEN
+    requires:
+      vars: [GIT_TEST_REPO]
+    cmds:
+      - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
+
+  test-kubernetes:
+    desc: Test kubernetes
+    cmds:
+      - ./tests/smoke/kubernetes.sh
 
   test-gitlab:
-    desc: Test gitlab functions
+    desc: Test gitlab
+    cmds:
+      - ./tests/smoke/gitlab.sh
+
+  test-gitlab-instance:
+    desc: Test gitlab against your own instance (GITLAB_TOKEN and .env, see README)
     cmds:
       - |
         dagger call -m {{ .MODULE }} list-projects \
         --server {{ .gitlab_server }} \
         --group-path {{ .gitlab_group_escaped }} \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --progress plain
       - |
         dagger call -m {{ .MODULE }} get-project-id \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --server {{ .gitlab_server }} \
         --project-name "{{ .gitlab_project }}" \
         --group-path "{{ .gitlab_group}}" \

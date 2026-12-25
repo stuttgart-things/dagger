@@ -2,7 +2,7 @@
 # Smoke test for the cosign module.
 #
 # WHY THIS EXISTS. The module's CI (this-test-modules.yaml) runs `dagger
-# functions`, `dagger develop` and golangci-lint -- all of which pass whether or
+# functions`, `dagger generate` and golangci-lint -- all of which pass whether or
 # not the cosign in the container is the pinned one, and whether or not the
 # verification functions can tell a signature by the right identity from one by
 # any other. Those are runtime properties:
@@ -67,17 +67,12 @@ echo '{"bomFormat":"CycloneDX"}' > "${predicate}"
 
 fail=0
 
-# --- unit tests (retry loop, predicate parsing), which need the generated
-# client: CI runs `dagger develop` before this script, locally run it once.
-if [ -d "${MODULE}/internal/dagger" ]; then
-  if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
-    echo "OK: unit tests"
-  else
-    echo "FAIL: unit tests"
-    fail=1
-  fi
+# --- unit tests (retry loop, predicate parsing) --------------------------
+if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
+  echo "OK: unit tests"
 else
-  echo "SKIP: unit tests (no generated client; run dagger develop -m ./${MODULE})"
+  echo "FAIL: unit tests"
+  fail=1
 fi
 
 # expect_pass <description> <needle> <function and args...>
@@ -177,19 +172,19 @@ expect_fail "verify-attestation: a type that is not attested fails" \
 # --- sign / attest refusals, before anything is signed
 expect_fail "sign: a tag is refused" \
   "not pinned to a digest" \
-  sign --ref alpine:3.20 --identity-token env:COSIGN_SMOKE_TOKEN
+  sign --ref alpine:3.20 --identity-token env://COSIGN_SMOKE_TOKEN
 expect_fail "attest: a tag is refused" \
   "not pinned to a digest" \
   attest --ref alpine:3.20 --predicate "${predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
+  --identity-token env://COSIGN_SMOKE_TOKEN
 expect_fail "attest: an empty predicate is refused" \
   "is empty" \
   attest --ref "${UNSIGNED}" --predicate "${empty_predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
+  --identity-token env://COSIGN_SMOKE_TOKEN
 
 # --- the token reaches cosign, and nothing dagger prints carries it
 if out=$(dagger --progress plain call -m "./${MODULE}" \
-  sign --ref "${UNSIGNED}" --identity-token env:COSIGN_SMOKE_TOKEN 2>&1); then
+  sign --ref "${UNSIGNED}" --identity-token env://COSIGN_SMOKE_TOKEN 2>&1); then
   echo "FAIL: sign: a token that is not a JWT signed something"
   echo "${out}"
   fail=1

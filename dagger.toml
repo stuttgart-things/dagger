@@ -1,0 +1,97 @@
+[modules.dagger-go-sdk]
+source = "github.com/dagger/go-sdk"
+
+[sdks.go]
+module = "dagger-go-sdk"
+
+[sdks.go.scopes.kyverno]
+is-module = true
+
+[sdks.go.scopes.ansible]
+is-module = true
+
+[sdks.go.scopes.cosign]
+is-module = true
+
+[sdks.go.scopes.crossplane]
+is-module = true
+
+[sdks.go.scopes.sops]
+is-module = true
+
+[sdks.go.scopes.techdocs]
+is-module = true
+
+[sdks.go.scopes.terraform]
+is-module = true
+
+[sdks.go.scopes.helm]
+is-module = true
+
+[sdks.go.scopes.linting]
+is-module = true
+
+[sdks.go.scopes.go]
+clients = ["github.com/sagikazarmark/daggerverse/golangci-lint@b45dbd7448bb967aca4a538af9ce7f042abf0316"]
+is-module = true
+
+[sdks.go.scopes.homerun]
+is-module = true
+
+[sdks.go.scopes.hugo]
+is-module = true
+
+[sdks.go.scopes.oci]
+is-module = true
+
+[sdks.go.scopes.argocd]
+clients = ["./helm", "./linting"]
+is-module = true
+
+[sdks.go.scopes.clusterbook]
+is-module = true
+
+[sdks.go.scopes.crane]
+is-module = true
+
+[sdks.go.scopes.dependencies]
+is-module = true
+
+[sdks.go.scopes.docker]
+is-module = true
+
+[sdks.go.scopes.git]
+is-module = true
+
+[sdks.go.scopes.gitlab]
+is-module = true
+
+[sdks.go.scopes.kcl]
+is-module = true
+
+[sdks.go.scopes.kubernetes]
+is-module = true
+
+[sdks.go.scopes.packer]
+is-module = true
+
+[sdks.go.scopes.pvectl]
+is-module = true
+
+[sdks.go.scopes.python]
+is-module = true
+
+[sdks.go.scopes.release]
+is-module = true
+
+[sdks.go.scopes.slidev]
+is-module = true
+
+[sdks.go.scopes.templating]
+is-module = true
+
+[sdks.go.scopes.trivy]
+is-module = true
+
+[sdks.go.scopes.vault]
+is-module = true

@@ -37,8 +37,8 @@ dagger call -m github.com/stuttgart-things/dagger/techdocs@<version> \
   --src . \
   --bucket techdocs \
   --endpoint https://minio.example.com \
-  --access-key env:TECHDOCS_S3_ACCESS_KEY \
-  --secret-key env:TECHDOCS_S3_SECRET_KEY \
+  --access-key env://TECHDOCS_S3_ACCESS_KEY \
+  --secret-key env://TECHDOCS_S3_SECRET_KEY \
   --ca-cert ./ca.crt   # only for an endpoint signed by a private CA
 ```
 

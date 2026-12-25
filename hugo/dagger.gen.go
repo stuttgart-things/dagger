@@ -14,7 +14,7 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/resource"
-	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 
 	"dagger/hugo/internal/dagger"
@@ -61,21 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Hugo) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
+		HugoVersion string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.HugoVersion = r.HugoVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Hugo) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
+		HugoVersion string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.HugoVersion = concrete.HugoVersion
 	return nil
 }
 
@@ -149,37 +149,12 @@ func dispatch(ctx context.Context) (rerr error) {
 		}
 	}()
 
-	parentName, err := fnCall.ParentName(ctx)
+	parentName, fnName, parentJson, inputArgs, err := fnCall.DispatchInputs(ctx)
 	if err != nil {
-		return fmt.Errorf("get parent name: %w", err)
-	}
-	fnName, err := fnCall.Name(ctx)
-	if err != nil {
-		return fmt.Errorf("get fn name: %w", err)
-	}
-	parentJson, err := fnCall.Parent(ctx)
-	if err != nil {
-		return fmt.Errorf("get fn parent: %w", err)
-	}
-	fnArgs, err := fnCall.InputArgs(ctx)
-	if err != nil {
-		return fmt.Errorf("get fn args: %w", err)
+		return fmt.Errorf("get fn call: %w", err)
 	}
 
-	inputArgs := map[string][]byte{}
-	for _, fnArg := range fnArgs {
-		argName, err := fnArg.Name(ctx)
-		if err != nil {
-			return fmt.Errorf("get fn arg name: %w", err)
-		}
-		argValue, err := fnArg.Value(ctx)
-		if err != nil {
-			return fmt.Errorf("get fn arg value: %w", err)
-		}
-		inputArgs[argName] = []byte(argValue)
-	}
-
-	result, err := invoke(ctx, []byte(parentJson), parentName, fnName, inputArgs)
+	result, err := invoke(ctx, parentJson, parentName, fnName, inputArgs)
 	if err != nil {
 		return err
 	}
@@ -232,7 +207,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg theme", err))
 				}
 			}
-			return (*Hugo).BuildAndExport(&parent, ctx, name, config, content, theme)
+			return (*Hugo).BuildAndExport(&parent, name, config, content, theme), nil
 		case "BuildSyncExport":
 			var parent Hugo
 			err = json.Unmarshal(parentJSON, &parent)
@@ -309,7 +284,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg insecure", err))
 				}
 			}
-			return (*Hugo).BuildSyncExport(&parent, ctx, name, config, content, theme, endpoint, accessKey, secretKey, bucketName, aliasName, insecure)
+			return (*Hugo).BuildSyncExport(&parent, name, config, content, theme, endpoint, accessKey, secretKey, bucketName, aliasName, insecure), nil
 		case "ExportStaticContent":
 			var parent Hugo
 			err = json.Unmarshal(parentJSON, &parent)
@@ -330,7 +305,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg theme", err))
 				}
 			}
-			return (*Hugo).ExportStaticContent(&parent, ctx, siteDir, theme)
+			return (*Hugo).ExportStaticContent(&parent, siteDir, theme), nil
 		case "InitSite":
 			var parent Hugo
 			err = json.Unmarshal(parentJSON, &parent)
@@ -365,7 +340,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg theme", err))
 				}
 			}
-			return (*Hugo).InitSite(&parent, ctx, name, config, content, theme)
+			return (*Hugo).InitSite(&parent, name, config, content, theme), nil
 		case "MergeMarkdowns":
 			var parent Hugo
 			err = json.Unmarshal(parentJSON, &parent)
@@ -435,7 +410,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg theme", err))
 				}
 			}
-			return (*Hugo).Serve(&parent, ctx, config, content, name, baseUrl, port, theme)
+			return (*Hugo).Serve(&parent, config, content, name, baseUrl, port, theme)
 		case "SyncMinioBucket":
 			var parent Hugo
 			err = json.Unmarshal(parentJSON, &parent)
@@ -484,10 +459,105 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg insecure", err))
 				}
 			}
-			return (*Hugo).SyncMinioBucket(&parent, ctx, endpoint, accessKey, secretKey, bucketName, aliasName, insecure)
+			return (*Hugo).SyncMinioBucket(&parent, endpoint, accessKey, secretKey, bucketName, aliasName, insecure), nil
+		case "":
+			var parent Hugo
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var hugoVersion string
+			if inputArgs["hugoVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["hugoVersion"]), &hugoVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg hugoVersion", err))
+				}
+			}
+			return New(hugoVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
+	case "":
+		return dag.Module().
+			WithDescription("Hugo builds, serves and exports Hugo sites, by default reveal.js\npresentations with the reveal-hugo theme.\n\nHugo and the default theme are pinned, because Hugo removes deprecated\nfunctions in minor releases and the theme does not always keep up. What the\ntheme still gets wrong for the pinned Hugo is patched after vendoring, see\ntheme.go.\n").
+			WithObject(
+				dag.TypeDef().WithObject("Hugo", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 20, 6)}).
+					WithFunction(
+						dag.Function("BuildAndExport",
+							dag.TypeDef().WithObject("Directory")).
+							WithDescription("BuildAndExport creates a site, builds it and returns the static content").
+							WithSourceMap(dag.SourceMap("export.go", 44, 1)).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the site and of its Hugo module", SourceMap: dag.SourceMap("export.go", 46, 2)}).
+							WithArg("config", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Hugo configuration (hugo.toml)", SourceMap: dag.SourceMap("export.go", 48, 2)}).
+							WithArg("content", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Content directory", SourceMap: dag.SourceMap("export.go", 50, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Theme to use, as a Hugo module path with an optional @version", SourceMap: dag.SourceMap("export.go", 54, 2), DefaultValue: dagger.JSON("\"github.com/joshed-io/reveal-hugo\"")})).
+					WithFunction(
+						dag.Function("BuildSyncExport",
+							dag.TypeDef().WithObject("Directory")).
+							WithDescription("BuildSyncExport builds a site, copies a bucket to images/ and points links\nto that bucket at the local copies").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("export.go", 62, 1)).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the site and of its Hugo module", SourceMap: dag.SourceMap("export.go", 64, 2)}).
+							WithArg("config", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Hugo configuration (hugo.toml)", SourceMap: dag.SourceMap("export.go", 66, 2)}).
+							WithArg("content", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Content directory", SourceMap: dag.SourceMap("export.go", 68, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Theme to use, as a Hugo module path with an optional @version", SourceMap: dag.SourceMap("export.go", 72, 2), DefaultValue: dagger.JSON("\"github.com/joshed-io/reveal-hugo\"")}).
+							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint as used in the links, e.g. https://minio.example.com", SourceMap: dag.SourceMap("export.go", 74, 2)}).
+							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key", SourceMap: dag.SourceMap("export.go", 76, 2)}).
+							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("export.go", 78, 2)}).
+							WithArg("bucketName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket to copy", SourceMap: dag.SourceMap("export.go", 80, 2)}).
+							WithArg("aliasName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Not used anymore, kept for existing callers", SourceMap: dag.SourceMap("export.go", 83, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip TLS verification of the endpoint", SourceMap: dag.SourceMap("export.go", 86, 2)})).
+					WithFunction(
+						dag.Function("ExportStaticContent",
+							dag.TypeDef().WithObject("Directory")).
+							WithDescription("ExportStaticContent builds an existing site and returns the static content.\nThe theme is vendored if the site does not bring it.").
+							WithSourceMap(dag.SourceMap("export.go", 16, 1)).
+							WithArg("siteDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Site directory, e.g. from init-site", SourceMap: dag.SourceMap("export.go", 18, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Theme to use, as a Hugo module path with an optional @version", SourceMap: dag.SourceMap("export.go", 22, 2), DefaultValue: dagger.JSON("\"github.com/joshed-io/reveal-hugo\"")})).
+					WithFunction(
+						dag.Function("InitSite",
+							dag.TypeDef().WithObject("Directory")).
+							WithDescription("InitSite creates a site with config, content and the vendored theme").
+							WithSourceMap(dag.SourceMap("init.go", 8, 1)).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the site and of its Hugo module", SourceMap: dag.SourceMap("init.go", 10, 2)}).
+							WithArg("config", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Hugo configuration (hugo.toml)", SourceMap: dag.SourceMap("init.go", 12, 2)}).
+							WithArg("content", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Content directory", SourceMap: dag.SourceMap("init.go", 14, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Theme to use, as a Hugo module path with an optional @version", SourceMap: dag.SourceMap("init.go", 18, 2), DefaultValue: dagger.JSON("\"github.com/joshed-io/reveal-hugo\"")})).
+					WithFunction(
+						dag.Function("MergeMarkdowns",
+							dag.TypeDef().WithObject("File")).
+							WithDescription("MergeMarkdowns reads a presentation YAML file, fetches all referenced markdowns\n(either from src directory or via HTTP), sorts them by order, and returns a merged markdown file").
+							WithSourceMap(dag.SourceMap("merge.go", 28, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("merge.go", 30, 2)}).
+							WithArg("presentationFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("merge.go", 31, 2)})).
+					WithFunction(
+						dag.Function("Serve",
+							dag.TypeDef().WithObject("Service")).
+							WithDescription("Serve runs the Hugo development server for a site").
+							WithSourceMap(dag.SourceMap("serve.go", 10, 1)).
+							WithArg("config", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Hugo configuration (hugo.toml)", SourceMap: dag.SourceMap("serve.go", 12, 2)}).
+							WithArg("content", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Content directory", SourceMap: dag.SourceMap("serve.go", 14, 2)}).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The project name", SourceMap: dag.SourceMap("serve.go", 18, 2), DefaultValue: dagger.JSON("\"hugo\"")}).
+							WithArg("baseURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The base url to use", SourceMap: dag.SourceMap("serve.go", 22, 2), DefaultValue: dagger.JSON("\"0.0.0.0\"")}).
+							WithArg("port", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Port to use", SourceMap: dag.SourceMap("serve.go", 26, 2), DefaultValue: dagger.JSON("\"1313\"")}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Theme to use, as a Hugo module path with an optional @version", SourceMap: dag.SourceMap("serve.go", 30, 2), DefaultValue: dagger.JSON("\"github.com/joshed-io/reveal-hugo\"")})).
+					WithFunction(
+						dag.Function("SyncMinioBucket",
+							dag.TypeDef().WithObject("Directory")).
+							WithDescription("SyncMinioBucket returns the content of a bucket on MinIO or another S3\ncompatible storage").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("export.go", 106, 1)).
+							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint; https is assumed when it has no scheme", SourceMap: dag.SourceMap("export.go", 108, 2)}).
+							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key", SourceMap: dag.SourceMap("export.go", 110, 2)}).
+							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("export.go", 112, 2)}).
+							WithArg("bucketName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket to copy", SourceMap: dag.SourceMap("export.go", 114, 2)}).
+							WithArg("aliasName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Not used anymore, kept for existing callers", SourceMap: dag.SourceMap("export.go", 117, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip TLS verification of the endpoint", SourceMap: dag.SourceMap("export.go", 120, 2)})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Hugo")).
+							WithSourceMap(dag.SourceMap("main.go", 25, 1)).
+							WithArg("hugoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Hugo version, a tag of ghcr.io/gohugoio/hugo without the leading v.\n0.156.0 is the oldest one the patched default theme supports\nrenovate: datasource=github-releases depName=gohugoio/hugo extractVersion=^v(?<version>.*)$", SourceMap: dag.SourceMap("main.go", 31, 2), DefaultValue: dagger.JSON("\"0.173.1\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

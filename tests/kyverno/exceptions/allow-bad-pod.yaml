@@ -1,0 +1,17 @@
+# Exempts bad-pod from every policy under tests/kyverno/policies.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: allow-bad-pod
+  namespace: default
+spec:
+  policyRefs:
+    - name: disallow-latest-tag
+      kind: ValidatingPolicy
+    - name: require-pod-label
+      kind: ValidatingPolicy
+    - name: restrict-privileged
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: only-bad-pod
+      expression: "object.metadata.name == 'bad-pod'"

@@ -1,41 +1,35 @@
 package main
 
 import (
-	"context"
-	"fmt"
+	"time"
 
 	"dagger/git/internal/dagger"
 )
 
-var (
-	workDir = "/src"
-)
+// gitImageVersion is the tag of the alpine/git image. It has to be explicit:
+// Dagger 1.0 does not resolve an image without a tag to "latest".
+//
+// renovate: datasource=docker depName=alpine/git
+const gitImageVersion = "2.56.1"
 
-func (m *Git) container(
-	ctx context.Context) (*dagger.Container, error) {
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
-	}
+// renovate: datasource=github-releases depName=cli/cli extractVersion=^v(?<version>.*)$
+const ghVersion = "2.108.0"
 
-	ghVersion := "2.82.1"
-	ghURL := "https://github.com/cli/cli/releases/download/v" + ghVersion + "/gh_" + ghVersion + "_linux_amd64.tar.gz"
+const workDir = "/src"
 
-	// Combine multiple shell commands into a single script for efficiency
-	// This reduces container layer overhead and speeds up container creation
-	installGhScript := fmt.Sprintf(`
-wget -O /tmp/gh.tar.gz %s && \
-tar -xzf /tmp/gh.tar.gz -C /tmp && \
-mkdir -p /usr/local/bin && \
-cp /tmp/gh_%s_linux_amd64/bin/gh /usr/local/bin/gh && \
-chmod +x /usr/local/bin/gh && \
-rm -rf /tmp/gh.tar.gz /tmp/gh_%s_linux_amd64
-`, ghURL, ghVersion, ghVersion)
+// container returns a container with git and gh, logged in with token. Git uses
+// gh for authentication, so the token never ends up in a repository's config.
+func (m *Git) container(token *dagger.Secret) *dagger.Container {
+	name := "gh_" + ghVersion + "_linux_amd64"
+	release := dag.HTTP("https://github.com/cli/cli/releases/download/v" + ghVersion + "/" + name + ".tar.gz")
 
-	ctr := dag.Container().
-		From(m.BaseImage).
-		WithExec([]string{"apk", "add", "--no-cache", "git", "wget"}).
-		WithExec([]string{"sh", "-c", installGhScript}).
-		WithEntrypoint([]string{"git"})
-
-	return ctr, nil
+	return dag.Container(dagger.ContainerOpts{Platform: "linux/amd64"}).
+		From("alpine/git:"+gitImageVersion).
+		WithMountedFile("/tmp/gh.tar.gz", release).
+		WithExec([]string{"tar", "-xzf", "/tmp/gh.tar.gz", "-C", "/usr/local/bin", "--strip-components=2", name + "/bin/gh"}).
+		WithoutMount("/tmp/gh.tar.gz").
+		WithExec([]string{"git", "config", "--global", "credential.https://github.com.helper", "!gh auth git-credential"}).
+		WithSecretVariable("GH_TOKEN", token).
+		// Everything after this line runs on every call.
+		WithEnvVariable("CACHE_BUSTER", time.Now().UTC().Format(time.RFC3339Nano))
 }

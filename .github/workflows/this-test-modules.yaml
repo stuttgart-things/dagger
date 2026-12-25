@@ -10,7 +10,7 @@ on:
       - feature/*
       - fix/*
 
-# Run `dagger functions -m ./<module>` against every module touched
+# Run `dagger api functions -m ./<module>` against every module touched
 # in the PR/push so schema or flag regressions (e.g. flag-name
 # collisions inside a module) surface before release. Tracked in
 # https://github.com/stuttgart-things/dagger/issues/262 (P2.1).
@@ -42,29 +42,36 @@ jobs:
         run: |
           set -euo pipefail
 
-          versions=$(jq -r '.engineVersion // "<missing>"' */dagger.json | sort -u)
+          # "<module> <engineVersion>" for both config formats: dagger.json
+          # (0.21) and dagger-module.toml (1.0). See MIGRATION.md.
+          declared=$(python3 - <<'EOF'
+          import glob, json, os, tomllib
+
+          for path in sorted(glob.glob("*/dagger.json") + glob.glob("*/dagger-module.toml")):
+              with open(path, "rb") as f:
+                  cfg = json.load(f) if path.endswith(".json") else tomllib.load(f)
+              print(os.path.dirname(path), cfg.get("engineVersion") or "<missing>")
+          EOF
+          )
+
+          versions=$(awk '{print $2}' <<<"$declared" | sort -u)
           count=$(printf '%s\n' "$versions" | wc -l)
 
           if [[ "$count" -eq 1 ]]; then
-            echo "OK: all $(ls -d */dagger.json | wc -l) modules on ${versions}"
+            echo "OK: all $(wc -l <<<"$declared") modules on ${versions}"
             exit 0
           fi
 
-          echo "::error::engineVersion drift: ${count} distinct values across */dagger.json"
+          echo "::error::engineVersion drift: ${count} distinct values across all modules"
           echo
           echo "Declared versions and the modules declaring them:"
           for v in $versions; do
             echo "  $v"
-            for f in */dagger.json; do
-              [[ "$(jq -r '.engineVersion // "<missing>"' "$f")" == "$v" ]] \
-                && echo "    - ${f%/dagger.json}"
-            done
+            awk -v v="$v" '$2 == v {print "    - " $1}' <<<"$declared"
           done
           echo
-          echo "Pick one version and set it in every */dagger.json."
-          echo "Note that 'dagger develop' rewrites engineVersion to the version"
-          echo "of the CLI that runs it, so a develop on an outdated CLI is a"
-          echo "common way for a single module to drift."
+          echo "Pick one version and set it in every */dagger.json and"
+          echo "*/dagger-module.toml."
           exit 1
 
   detect-modules:
@@ -114,7 +121,7 @@ jobs:
             [[ -z "$path" ]] && continue
             top="${path%%/*}"
             [[ "$top" == "$path" ]] && continue  # top-level file, not a module dir
-            [[ -f "${top}/dagger.json" ]] || continue
+            [[ -f "${top}/dagger.json" || -f "${top}/dagger-module.toml" ]] || continue
             modules+=("$top")
           done < <(printf '%s\n' "$changed_files")
 
@@ -135,7 +142,7 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
 
   test-modules:
-    name: dagger functions (${{ matrix.module }})
+    name: dagger api functions (${{ matrix.module }})
     needs: detect-modules
     if: needs.detect-modules.outputs.count != '0'
     runs-on: ubuntu-latest
@@ -155,7 +162,7 @@ jobs:
 
       - name: Install Dagger CLI
         env:
-          DAGGER_VERSION: 0.21.9
+          DAGGER_VERSION: 1.0.0
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.local/bin"
@@ -164,11 +171,22 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/dagger" version
 
-      - name: dagger functions -m ./${{ matrix.module }}
-        run: dagger functions -m "./${{ matrix.module }}"
+      # Runs before `dagger generate` on purpose: it has to work with the
+      # generated code as committed, which is all a remote caller gets.
+      - name: dagger api functions -m ./${{ matrix.module }}
+        run: dagger api functions -m "./${{ matrix.module }}"
 
-      - name: dagger develop -m ./${{ matrix.module }}
-        run: dagger develop -m "./${{ matrix.module }}"
+      # Modules commit their generated code, so regenerating must not change
+      # anything.
+      - name: generated code of ${{ matrix.module }} is up to date
+        run: |
+          set -euo pipefail
+          dagger generate -y
+          git add --intent-to-add -- "${{ matrix.module }}"
+          if ! git diff --exit-code --stat -- "${{ matrix.module }}"; then
+            echo "::error::generated code is stale; run 'dagger generate -y' and commit the result"
+            exit 1
+          fi
 
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
@@ -188,5 +206,5 @@ jobs:
       # secrets (SOPS_AGE_KEY, registry creds) unavailable here. Add a module
       # once tests/smoke/<module>.sh exists and runs without secrets.
       - name: smoke test ${{ matrix.module }}
-        if: contains(fromJSON('["ansible", "cosign", "crossplane", "kyverno", "sops", "techdocs", "terraform"]'), matrix.module)
+        if: contains(fromJSON('["ansible", "cosign", "crossplane", "gitlab", "helm", "hugo", "kubernetes", "kyverno", "oci", "slidev", "sops", "techdocs", "terraform"]'), matrix.module)
         run: ./tests/smoke/${{ matrix.module }}.sh

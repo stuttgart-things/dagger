@@ -1,28 +1,43 @@
 # Hugo Dagger Module
 
-This module provides Dagger functions for Hugo static site generation including site initialization, building, and deployment to various targets.
+Builds, serves and exports [Hugo](https://gohugo.io/) sites, by default
+[reveal.js](https://revealjs.com/) presentations with the
+[reveal-hugo](https://github.com/joshed-io/reveal-hugo) theme.
 
-## Features
+## Versions
 
-- ✅ Hugo site initialization with themes
-- ✅ Static content generation and building
-- ✅ Local development server with live reload
-- ✅ MinIO bucket synchronization for assets
-- ✅ Multi-stage build and export workflows
-- ✅ Theme management and configuration
+| What | Version | Change it with |
+|------|---------|----------------|
+| Hugo | `0.173.1`, official image `ghcr.io/gohugoio/hugo` | `--hugo-version` (before the function name) |
+| reveal-hugo | commit `94e8660849de` | `--theme github.com/joshed-io/reveal-hugo@<version>` |
+| rclone (bucket sync) | `1.76.1` | |
 
-## Prerequisites
+Hugo removes deprecated functions in minor releases. The module replaces what
+reveal-hugo still uses of them (`.Site.AllPages`, `.Site.Author`, `.Site.Data`)
+in the vendored theme. The oldest Hugo version this works with is 0.156.0.
 
-- Dagger CLI installed
-- Docker runtime available
-- Hugo configuration files
+Your own `hugo.toml` is not changed. If the build fails with `project config key
+languageCode was deprecated`, rename the key:
 
-## Quick Start
+```toml
+locale = "en-us"   # was: languageCode = "en-us"
+```
 
-### Initialize Site
+## Functions
+
+| Function | Returns |
+|----------|---------|
+| `init-site` | site directory with config, content and vendored theme |
+| `build-and-export` | static content of a new site |
+| `export-static-content` | static content of an existing site directory |
+| `serve` | Hugo development server |
+| `merge-markdowns` | one markdown file from several slides |
+| `sync-minio-bucket` | content of a bucket |
+| `build-sync-export` | static content, with a bucket copied to `images/` |
+
+### Initialize a site
 
 ```bash
-# Initialize Hugo site structure
 dagger call -m hugo init-site \
   --name test \
   --config tests/hugo/hugo.toml \
@@ -30,64 +45,35 @@ dagger call -m hugo init-site \
   export --path /tmp/hugo/test
 ```
 
-### Build and Export
+### Build and export
 
 ```bash
-# Build and export static content
 dagger call -m hugo build-and-export \
   --name blog \
   --config tests/hugo/hugo.toml \
   --content tests/hugo/content \
   export --path /tmp/blog/static
+
+# With another Hugo version
+dagger call -m hugo --hugo-version 0.172.4 build-and-export \
+  --name blog \
+  --config tests/hugo/hugo.toml \
+  --content tests/hugo/content \
+  export --path /tmp/blog/static
+
+# From an existing site directory
+dagger call -m hugo export-static-content \
+  --site-dir /tmp/hugo/test \
+  export --path /tmp/blog/static
 ```
 
-### Local Development
+### Development server
 
 ```bash
-# Serve site locally with live reload
 dagger call -m hugo serve \
   --config tests/hugo/hugo.toml \
   --content tests/hugo/content \
   --port 4144 \
-  up --progress plain
-```
-
-### Test Module
-
-```bash
-# Run comprehensive tests
-task test-hugo
-```
-
-## API Reference
-
-### Site Initialization
-
-```bash
-dagger call -m hugo init-site \
-  --name mysite \
-  --config config/hugo.toml \
-  --content content/ \
-  export --path /tmp/hugo/
-```
-
-### Static Building
-
-```bash
-dagger call -m hugo build-and-export \
-  --name mysite \
-  --config config/hugo.toml \
-  --content content/ \
-  export --path /tmp/static/
-```
-
-### Development Server
-
-```bash
-dagger call -m hugo serve \
-  --config config/hugo.toml \
-  --content content/ \
-  --port 1313 \
   up --progress plain
 ```
 
@@ -122,31 +108,31 @@ Features:
 - Slides are automatically sorted by `order` field
 - Output is a single merged markdown file with `---` separators between slides
 
-### MinIO Integration
+### Buckets on MinIO or other S3 storage
 
 ```bash
-# Sync assets from MinIO bucket
+# Only copy the bucket
 dagger call -m hugo sync-minio-bucket \
-  --endpoint https://artifacts.automation.example.com \
+  --endpoint https://artifacts.example.com \
   --bucket-name images \
-  --insecure true \
-  --access-key env:MINIO_USER \
-  --secret-key env:MINIO_PASSWORD \
-  --alias-name artifacts \
+  --access-key env://MINIO_USER \
+  --secret-key env://MINIO_PASSWORD \
   export --path /tmp/images
 
-# Build with MinIO asset sync
+# Build, copy the bucket to images/ and rewrite links to it
 dagger call -m hugo build-sync-export \
   --name blog \
-  --config config/hugo.toml \
-  --content content/ \
+  --config tests/hugo/hugo.toml \
+  --content tests/hugo/content \
   --endpoint https://artifacts.example.com \
-  --bucket-name assets \
-  --access-key env:MINIO_USER \
-  --secret-key env:MINIO_PASSWORD \
-  --alias-name artifacts \
-  export --path /tmp/site/
+  --bucket-name images \
+  --access-key env://MINIO_USER \
+  --secret-key env://MINIO_PASSWORD \
+  export --path /tmp/site
 ```
+
+`--insecure` skips TLS verification. `--alias-name` is accepted but has no
+effect anymore. Both functions read the bucket again on every call.
 
 ## Serving Static Content
 
@@ -161,18 +147,14 @@ docker run --rm -p 8080:80 \
   -v "/tmp/blog/static:/usr/share/nginx/html" nginx
 ```
 
-## Examples
-
-See the [main README](../README.md#hugo) for detailed usage examples.
-
 ## Testing
 
 ```bash
-task test-hugo
+task test-hugo   # runs tests/smoke/hugo.sh
 ```
 
 ## Resources
 
 - [Hugo Documentation](https://gohugo.io/documentation/)
-- [Hugo Themes](https://themes.gohugo.io/)
-- [MinIO Documentation](https://min.io/docs/)
+- [reveal-hugo](https://github.com/joshed-io/reveal-hugo)
+- [rclone S3](https://rclone.org/s3/)

@@ -47,9 +47,9 @@ dagger call -m packer bake \
 --local-dir "/path/to/packer/builds/" \
 --build-path ubuntu24-base-os.pkr.hcl \
 --vault-addr https://vault.example.com:8200 \
---vault-role-id env:VAULT_ROLE_ID \
---vault-token env:VAULT_TOKEN \
---vault-secret-id env:VAULT_SECRET_ID \
+--vault-role-id env://VAULT_ROLE_ID \
+--vault-token env://VAULT_TOKEN \
+--vault-secret-id env://VAULT_SECRET_ID \
 --progress plain
 ```
 
@@ -92,7 +92,7 @@ dagger call -m packer bake \
   --build-path tests/packer/vars/template.pkr.hcl \
   --vars-file vars.yaml \
   --sops-file secrets.enc.yaml \
-  --sops-age-key env:SOPS_AGE_KEY \
+  --sops-age-key env://SOPS_AGE_KEY \
   --vars "environment=prod" \
   --progress plain
 ```
@@ -115,9 +115,9 @@ export VCENTER_PASSWORD=<password>
 
 dagger call -m packer vcenteroperation \
   --operation move \
-  --vcenter env:VCENTER_FQDN \
-  --username env:VCENTER_USER \
-  --password env:VCENTER_PASSWORD \
+  --vcenter env://VCENTER_FQDN \
+  --username env://VCENTER_USER \
+  --password env://VCENTER_PASSWORD \
   --source /Datacenter/vm/folder/vm-name \
   --target /Datacenter/vm/templates/ \
   --progress plain
@@ -125,9 +125,9 @@ dagger call -m packer vcenteroperation \
 # Rename VM template
 dagger call -m packer vcenteroperation \
   --operation rename \
-  --vcenter env:VCENTER_FQDN \
-  --username env:VCENTER_USER \
-  --password env:VCENTER_PASSWORD \
+  --vcenter env://VCENTER_FQDN \
+  --username env://VCENTER_USER \
+  --password env://VCENTER_PASSWORD \
   --source /Datacenter/vm/templates/old-name \
   --target new-name \
   --progress plain
@@ -137,9 +137,9 @@ dagger call -m packer vcenteroperation \
 # CHECK DATASTORES AND EXPORT TO FILE
 dagger call -m packer \
 check-datastores \
---vcenter env:VCENTER_FQDN \
---username env:VCENTER_USER \
---password env:VCENTER_PASSWORD \
+--vcenter env://VCENTER_FQDN \
+--username env://VCENTER_USER \
+--password env://VCENTER_PASSWORD \
 --datacenter="LabUL" \
 --progress plain -vv \
 export --path=./datastore-info.txt
@@ -149,9 +149,9 @@ export --path=./datastore-info.txt
 # CHECK NETORKS AND EXPORT TO FILE
 dagger call -m packer \
 check-netorks \
---vcenter env:VCENTER_FQDN \
---username env:VCENTER_USER \
---password env:VCENTER_PASSWORD \
+--vcenter env://VCENTER_FQDN \
+--username env://VCENTER_USER \
+--password env://VCENTER_PASSWORD \
 --datacenter="LabUL" \
 --progress plain -vv \
 export --path=./network-info.txt
@@ -179,9 +179,9 @@ dagger call -m packer bake \
   --local-dir ./packer-configs \
   --build-path image.pkr.hcl \
   --vault-addr https://vault.example.com:8200 \
-  --vault-role-id env:VAULT_ROLE_ID \
-  --vault-token env:VAULT_TOKEN \
-  --vault-secret-id env:VAULT_SECRET_ID
+  --vault-role-id env://VAULT_ROLE_ID \
+  --vault-token env://VAULT_TOKEN \
+  --vault-secret-id env://VAULT_SECRET_ID
 
 # Build with mixed variable sources
 dagger call -m packer bake \
@@ -189,7 +189,7 @@ dagger call -m packer bake \
   --build-path image.pkr.hcl \
   --vars-file vars.yaml \
   --sops-file secrets.enc.yaml \
-  --sops-age-key env:SOPS_AGE_KEY \
+  --sops-age-key env://SOPS_AGE_KEY \
   --vars "name=my-template,environment=prod"
 ```
 
@@ -216,8 +216,8 @@ dagger call -m packer bake \
 dagger call -m packer vcenteroperation \
   --operation move \
   --vcenter https://vcenter.example.com/sdk \
-  --username env:VCENTER_USER \
-  --password env:VCENTER_PASSWORD \
+  --username env://VCENTER_USER \
+  --password env://VCENTER_PASSWORD \
   --source /Datacenter/vm/source/path \
   --target /Datacenter/vm/target/path
 
@@ -225,8 +225,8 @@ dagger call -m packer vcenteroperation \
 dagger call -m packer vcenteroperation \
   --operation rename \
   --vcenter https://vcenter.example.com/sdk \
-  --username env:VCENTER_USER \
-  --password env:VCENTER_PASSWORD \
+  --username env://VCENTER_USER \
+  --password env://VCENTER_PASSWORD \
   --source /Datacenter/vm/templates/old-name \
   --target new-template-name
 ```
@@ -276,7 +276,7 @@ The token and URL live in the sops file `~/.secrets.d/labul/proxmox.env`
 E=~/.secrets.d/labul/proxmox.env
 M=github.com/stuttgart-things/dagger/packer
 FP=33:91:DF:48:E5:34:B2:BC:76:AD:5C:92:AE:DB:8E:7D:3B:17:6D:A1:45:41:2C:44:12:1F:C1:EB:9D:65:57:13
-PVE="--proxmox-url env:PVE_API_URL --token-id env:PVE_API_TOKEN_ID --token-secret env:PVE_API_TOKEN_SECRET --proxmox-fingerprint $FP"
+PVE="--proxmox-url env://PVE_API_URL --token-id env://PVE_API_TOKEN_ID --token-secret env://PVE_API_TOKEN_SECRET --proxmox-fingerprint $FP"
 
 # templates (VMID, node, name)
 sops exec-env $E "dagger call -m $M list-proxmox-resources $PVE --resource-type vm" \
@@ -298,8 +298,8 @@ The fingerprint is the one of `ul-pve01.labul.sva.de` until 2028-01-28.
 export PVE_URL=https://pve.example.com:8006
 export PVE_TOKEN_ID='automation@pam!dagger'   # single quotes: ! triggers bash history expansion
 export PVE_TOKEN_SECRET=<uuid>
-export PVE_FP=AB:CD:...                       # or --proxmox-ca-cert file:./pve-root-ca.pem
-PVE="--proxmox-url env:PVE_URL --token-id env:PVE_TOKEN_ID --token-secret env:PVE_TOKEN_SECRET --proxmox-fingerprint $PVE_FP"
+export PVE_FP=AB:CD:...                       # or --proxmox-ca-cert file://./pve-root-ca.pem
+PVE="--proxmox-url env://PVE_URL --token-id env://PVE_TOKEN_ID --token-secret env://PVE_TOKEN_SECRET --proxmox-fingerprint $PVE_FP"
 
 # Migrate VM 9001 from pve1 → pve2 (offline)
 dagger call -m packer proxmoxoperation $PVE --operation move --node pve1 --vmid 9001 --target pve2

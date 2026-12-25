@@ -37,7 +37,7 @@ func New(
 	// +optional
 	baseHadolintContainer *dagger.Container,
 	// The external build of container
-	// Usefull when need build args
+	// Useful when need build args
 	// +optional
 	buildContainer *dagger.Container,
 ) *Docker {

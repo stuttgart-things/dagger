@@ -1,0 +1,5 @@
+name = "dependencies"
+engineVersion = "v0.21.9"
+
+[runtime]
+source = "go"

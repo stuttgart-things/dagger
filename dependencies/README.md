@@ -5,7 +5,7 @@
 ```bash
 dagger call -m dependencies renovate-dry-run \
 --repo="stuttgart-things/ansible" \
---github-token=env:GITHUB_TOKEN
+--github-token=env://GITHUB_TOKEN
 ```
 
 ## ANSIBLE

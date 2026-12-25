@@ -201,9 +201,9 @@ jobs:
 
           dagger call -m github.com/stuttgart-things/dagger/cosign@<version> sign \
             --ref "${REF}" \
-            --identity-token env:SIGSTORE_TOKEN \
+            --identity-token env://SIGSTORE_TOKEN \
             --registry-username "${GITHUB_ACTOR}" \
-            --registry-password env:GITHUB_TOKEN
+            --registry-password env://GITHUB_TOKEN
 
           dagger call -m github.com/stuttgart-things/dagger/trivy@<version> \
             sbom --image-ref "${REF}" export --path sbom.cdx.json
@@ -213,9 +213,9 @@ jobs:
             --predicate sbom.cdx.json \
             --predicate-type cyclonedx \
             --replace \
-            --identity-token env:SIGSTORE_TOKEN \
+            --identity-token env://SIGSTORE_TOKEN \
             --registry-username "${GITHUB_ACTOR}" \
-            --registry-password env:GITHUB_TOKEN
+            --registry-password env://GITHUB_TOKEN
 ```
 
 ## Testing
@@ -224,8 +224,7 @@ jobs:
 task test-cosign   # runs tests/smoke/cosign.sh, including the unit tests
 ```
 
-The unit tests (retry loop, predicate parsing) need the generated client, so
-run `dagger develop -m ./cosign` once before running them on their own:
+The unit tests (retry loop, predicate parsing) also run on their own:
 
 ```bash
 cd cosign && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test ./...

@@ -5,22 +5,15 @@ import (
 	"dagger/helm/internal/dagger"
 )
 
-// DependencyUpdate updates the dependencies of a chart.
+// DependencyUpdate updates the dependencies of a chart and returns the chart.
 func (m *Helm) DependencyUpdate(
 	ctx context.Context,
-	src *dagger.Directory) *dagger.Directory {
-
-	projectDir := "/helm"
-
-	chartDir := m.container().
-		WithDirectory(projectDir, src).
-		WithWorkdir(projectDir).
-		WithExec(
-			[]string{
-				"helm",
-				"dependency",
-				"update",
-			})
-
-	return chartDir.Directory(projectDir)
+	src *dagger.Directory,
+	// Docker config.json for dependencies in private registries
+	// +optional
+	registrySecret *dagger.Secret,
+) *dagger.Directory {
+	return m.container(src, registrySecret).
+		WithExec([]string{"helm", "dependency", "update"}).
+		Directory(workDir)
 }

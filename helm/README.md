@@ -18,17 +18,23 @@ This module provides Dagger functions for Helm chart operations including lintin
 
 ## Bundled tool versions
 
-Pinned in `helm/container.go`. Run `dagger call -m helm version` to report the live values from a built container.
+The container is the official helmfile image, which ships helm, kubectl, sops and the helm plugins. `--helmfile-version` selects another one; the other tools are pinned in `helm/container.go`. Run `dagger call -m helm version` to report the live values from a built container.
 
 | Tool        | Version |
 |-------------|---------|
-| helm        | v4.1.4  |
-| helmfile    | 1.4.4   |
-| polaris     | 10.1.8  |
-| kubeconform | 0.7.0   |
-| conftest    | 0.68.2  |
-| vals        | 0.43.9  |
-| kubectl     | 1.35.x (Wolfi `kubectl-1.35`) |
+| helm        | v4.3.3  |
+| helmfile    | 1.9.0   |
+| polaris     | 10.2.9  |
+| kubeconform | 0.8.0   |
+| conftest    | 0.71.1  |
+| vals        | 0.54.0  |
+| kubectl     | v1.35.10 |
+
+## Notes
+
+- `execute`, `helmfile-operation`, `diff`, `test` and `push` always run: their results are never taken from the Dagger cache
+- `execute` knows the operations `install`, `upgrade` (both install or upgrade) and `uninstall`; anything else is an error
+- For chart dependencies in private registries pass a Docker `config.json` with `--registry-secret`
 
 ## Prerequisites
 
@@ -71,7 +77,7 @@ dagger call -m helm execute \
 --kube-config file://~/.kube/demo-infra
 ```
 
-`--wait` blocks until resources are Ready, `--timeout` bounds the wait, and `--atomic` rolls back on failure. `--dry-run` is also available for render-and-validate-only.
+`--wait` blocks until resources are Ready, `--timeout` bounds the wait, and `--atomic` rolls back on failure (`--rollback-on-failure` in Helm 4). `--dry-run` validates against the cluster without changing it.
 
 ```bash
 dagger call -m helm execute \
@@ -91,9 +97,11 @@ dagger call -m helm push \
   --registry ghcr.io \
   --repository stuttgart-things \
   --username patrick-hermann-sva \
-  --password env:GITHUB_TOKEN \
+  --password env://GITHUB_TOKEN \
   -vv --progress plain
 ```
+
+Add `--plain-http` for a registry without TLS.
 
 ### Test Module
 
@@ -137,7 +145,7 @@ dagger call -m helm push \
   --registry ghcr.io \
   --repository stuttgart-things \
   --username patrick-hermann-sva \
-  --password env:GITHUB_TOKEN
+  --password env://GITHUB_TOKEN
 ```
 
 ### Render Helmfile
@@ -223,9 +231,9 @@ dagger call -m helm version
 dagger call -m helm helmfile-operation \
   --operation destroy \
   --src tests/helm/ \
-  --vault-url env:VAULT_ADDR \
-  --vault-secret-id env:VAULT_SECRET_ID \
-  --vault-app-role-id env:VAULT_ROLE_ID \
+  --vault-url env://VAULT_ADDR \
+  --vault-secret-id env://VAULT_SECRET_ID \
+  --vault-app-role-id env://VAULT_ROLE_ID \
   --secret-path-kubeconfig kubeconfigs/test/kubeconfig \
   --progress plain
 ```
@@ -273,7 +281,7 @@ Render the chart and run `conftest test` against a caller-supplied Rego policy
 directory. Policy authoring is deferred; the function is scaffolded so consumers
 can wire the call now and add policies later without a signature change.
 
-> **Rego v1 required.** The bundled conftest 0.68.x defaults to Rego v1, which
+> **Rego v1 required.** The bundled conftest defaults to Rego v1, which
 > requires the `if` and `contains` keywords. Old-style policies fail to parse —
 > add `import rego.v1` and rewrite rules to `deny contains msg if { ... }`.
 > See `tests/helm/test-policy/smoke.rego` for a minimal example.
@@ -292,7 +300,7 @@ See the [main README](../README.md#helm) for detailed usage examples.
 ## Testing
 
 ```bash
-task test-helm
+task test-helm   # runs tests/smoke/helm.sh against a throwaway registry, no cluster needed
 ```
 
 ## Resources
