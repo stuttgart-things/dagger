@@ -200,16 +200,16 @@ type GitCreateGithubBranchOpts struct {
 	//
 	// Default: "main"
 	BaseBranch string
-	// What to do with an existing branch: "reset" it to the base branch
-	// (drops its commits), "keep" it as it is, or "fail"
+	// What to do with an existing branch: "fail", "keep" it as it is, or
+	// "reset" it to the base branch (drops its commits)
 	//
-	// Default: "reset"
+	// Default: "fail"
 	IfExists string
 }
 
 // CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.
-// By default an existing branch is reset to the base branch, which drops the
-// commits on it; see ifExists. Returns the name of the branch.
+// By default it fails if the branch already exists; see ifExists. Returns the
+// name of the branch.
 func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBranch string, token *Secret, opts ...GitCreateGithubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubBranch != nil {

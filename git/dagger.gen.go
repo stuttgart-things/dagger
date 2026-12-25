@@ -712,14 +712,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("CreateGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.\nBy default an existing branch is reset to the base branch, which drops the\ncommits on it; see ifExists. Returns the name of the branch.").
+							WithDescription("CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.\nBy default it fails if the branch already exists; see ifExists. Returns the\nname of the branch.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
 							WithSourceMap(dag.SourceMap("github_branch.go", 30, 1)).
 							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_branch.go", 33, 2)}).
 							WithArg("newBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the new branch to create", SourceMap: dag.SourceMap("github_branch.go", 35, 2)}).
 							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_branch.go", 37, 2)}).
 							WithArg("baseBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base branch to create from (e.g., \"main\", \"develop\")", SourceMap: dag.SourceMap("github_branch.go", 41, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("ifExists", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to do with an existing branch: \"reset\" it to the base branch\n(drops its commits), \"keep\" it as it is, or \"fail\"", SourceMap: dag.SourceMap("github_branch.go", 46, 2), DefaultValue: dagger.JSON("\"reset\"")})).
+							WithArg("ifExists", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to do with an existing branch: \"fail\", \"keep\" it as it is, or\n\"reset\" it to the base branch (drops its commits)", SourceMap: dag.SourceMap("github_branch.go", 46, 2), DefaultValue: dagger.JSON("\"fail\"")})).
 					WithFunction(
 						dag.Function("CreateGithubIssue",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).

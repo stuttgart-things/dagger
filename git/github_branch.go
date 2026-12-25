@@ -19,13 +19,13 @@ fi
 case "${IF_EXISTS}" in
   reset) gh api -X PATCH "repos/${REPOSITORY}/git/refs/heads/${NEW_BRANCH}" -f "sha=${sha}" -F force=true --silent ;;
   keep) ;;
-  fail) echo "branch ${NEW_BRANCH} already exists" >&2; exit 1 ;;
+  fail) echo "branch ${NEW_BRANCH} already exists, see if-exists" >&2; exit 1 ;;
 esac
 `
 
 // CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.
-// By default an existing branch is reset to the base branch, which drops the
-// commits on it; see ifExists. Returns the name of the branch.
+// By default it fails if the branch already exists; see ifExists. Returns the
+// name of the branch.
 // +cache="never"
 func (m *Git) CreateGithubBranch(
 	ctx context.Context,
@@ -39,16 +39,16 @@ func (m *Git) CreateGithubBranch(
 	// +optional
 	// +default="main"
 	baseBranch string,
-	// What to do with an existing branch: "reset" it to the base branch
-	// (drops its commits), "keep" it as it is, or "fail"
+	// What to do with an existing branch: "fail", "keep" it as it is, or
+	// "reset" it to the base branch (drops its commits)
 	// +optional
-	// +default="reset"
+	// +default="fail"
 	ifExists string) (string, error) {
 
 	switch ifExists {
 	case "reset", "keep", "fail":
 	default:
-		return "", fmt.Errorf("invalid if-exists %q: use reset, keep or fail", ifExists)
+		return "", fmt.Errorf("invalid if-exists %q: use fail, keep or reset", ifExists)
 	}
 
 	_, err := m.container(token).

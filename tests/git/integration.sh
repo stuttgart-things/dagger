@@ -108,9 +108,10 @@ check "create-github-issue sets all labels" \
 work_sha=$(tip "${BRANCH}")
 call "${create[@]}" --if-exists keep >/dev/null || true
 check "if-exists keep leaves the commits" "$(tip "${BRANCH}")" "${work_sha}"
-expect_fail "if-exists fail refuses" "already exists" "${create[@]}" --if-exists fail
-call "${create[@]}" >/dev/null || true
-check "by default an existing branch is reset" "$(tip "${BRANCH}")" "${base_sha}"
+expect_fail "by default an existing branch is an error" "already exists" "${create[@]}"
+check "the refused call leaves the commits" "$(tip "${BRANCH}")" "${work_sha}"
+call "${create[@]}" --if-exists reset >/dev/null || true
+check "if-exists reset resets the branch" "$(tip "${BRANCH}")" "${base_sha}"
 
 call delete-github-branch "${IN[@]}" --branch "${BRANCH}" >/dev/null || true
 check "delete-github-branch deletes the branch" "$(tip "${BRANCH}")" ""
