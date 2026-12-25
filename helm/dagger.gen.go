@@ -61,21 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Helm) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
+		HelmfileVersion string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.HelmfileVersion = r.HelmfileVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Helm) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
+		HelmfileVersion string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.HelmfileVersion = concrete.HelmfileVersion
 	return nil
 }
 
@@ -221,7 +221,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
 				}
 			}
-			return (*Helm).DependencyUpdate(&parent, ctx, src), nil
+			var registrySecret *dagger.Secret
+			if inputArgs["registrySecret"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["registrySecret"]), &registrySecret)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg registrySecret", err))
+				}
+			}
+			return (*Helm).DependencyUpdate(&parent, ctx, src, registrySecret), nil
 		case "Diff":
 			var parent Helm
 			err = json.Unmarshal(parentJSON, &parent)
@@ -515,7 +522,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
 				}
 			}
-			return (*Helm).Lint(&parent, ctx, src)
+			var registrySecret *dagger.Secret
+			if inputArgs["registrySecret"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["registrySecret"]), &registrySecret)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg registrySecret", err))
+				}
+			}
+			return (*Helm).Lint(&parent, ctx, src, registrySecret)
 		case "Package":
 			var parent Helm
 			err = json.Unmarshal(parentJSON, &parent)
@@ -529,7 +543,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
 				}
 			}
-			return (*Helm).Package(&parent, ctx, src)
+			var registrySecret *dagger.Secret
+			if inputArgs["registrySecret"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["registrySecret"]), &registrySecret)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg registrySecret", err))
+				}
+			}
+			return (*Helm).Package(&parent, ctx, src, registrySecret)
 		case "Push":
 			var parent Helm
 			err = json.Unmarshal(parentJSON, &parent)
@@ -571,7 +592,21 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Helm).Push(&parent, ctx, src, registry, repository, username, password)
+			var registrySecret *dagger.Secret
+			if inputArgs["registrySecret"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["registrySecret"]), &registrySecret)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg registrySecret", err))
+				}
+			}
+			var plainHttp bool
+			if inputArgs["plainHttp"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["plainHttp"]), &plainHttp)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg plainHttp", err))
+				}
+			}
+			return (*Helm).Push(&parent, ctx, src, registry, repository, username, password, registrySecret, plainHttp)
 		case "Render":
 			var parent Helm
 			err = json.Unmarshal(parentJSON, &parent)
@@ -726,14 +761,28 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
 			return (*Helm).Version(&parent, ctx)
+		case "":
+			var parent Helm
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var helmfileVersion string
+			if inputArgs["helmfileVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["helmfileVersion"]), &helmfileVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg helmfileVersion", err))
+				}
+			}
+			return New(helmfileVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Helm functions\n\nThis module has been generated via dagger init and serves as a reference to\nbasic module structure as you get started with Dagger.\n\nTwo functions have been pre-created. You can modify, delete, or add to them,\nas needed. They demonstrate usage of arguments and return types using simple\necho and grep commands. The functions can be called from the dagger CLI or\nfrom one of the SDKs.\n\nThe first line in this comment block is a short description line and the\nrest is a long description with more detail on the module's purpose or usage,\nif appropriate. All modules should have a short description.\n").
+			WithDescription("Lint, render, validate, package, push and deploy Helm charts and helmfiles.\n\nThe container is the official helmfile image, which ships helm, kubectl,\nsops and the helm plugins helmfile needs in matching versions.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Helm", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
+				dag.TypeDef().WithObject("Helm", dagger.TypeDefWithObjectOpts{Description: "Helm lints, renders, validates, packages and deploys charts and helmfiles", SourceMap: dag.SourceMap("main.go", 9, 6)}).
 					WithFunction(
 						dag.Function("Conftest",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -746,122 +795,144 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("DependencyUpdate",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("DependencyUpdate updates the dependencies of a chart.").
+							WithDescription("DependencyUpdate updates the dependencies of a chart and returns the chart.").
 							WithSourceMap(dag.SourceMap("dependency.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("dependency.go", 11, 2)})).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("dependency.go", 11, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json for dependencies in private registries", SourceMap: dag.SourceMap("dependency.go", 14, 2)})).
 					WithFunction(
 						dag.Function("Diff",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Diff runs `helmfile diff` against the cluster pointed to by\nkubeConfig, showing what would change for the releases declared\nin the helmfile. Read-only; does not apply changes.").
-							WithSourceMap(dag.SourceMap("diff.go", 11, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 14, 2)}).
-							WithArg("helmfileRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 17, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
-							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set", SourceMap: dag.SourceMap("diff.go", 20, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 22, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 23, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("diff.go", 13, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 16, 2)}).
+							WithArg("helmfileRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 19, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
+							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set", SourceMap: dag.SourceMap("diff.go", 22, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 24, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("diff.go", 25, 2)})).
 					WithFunction(
 						dag.Function("Execute",
 							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
-							WithSourceMap(dag.SourceMap("execute.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 11, 2)}).
-							WithArg("releaseName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 12, 2)}).
-							WithArg("chartPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Chart path (not needed for uninstall operation)", SourceMap: dag.SourceMap("execute.go", 15, 2)}).
-							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 17, 2)}).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 20, 2), DefaultValue: dagger.JSON("\"install\"")}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 22, 2)}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 23, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 25, 2)}).
-							WithArg("values", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated values (e.g., \"key1=val1,key2=val2\")", SourceMap: dag.SourceMap("execute.go", 28, 2)}).
-							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Helm repository URL for traditional charts (e.g., \"https://helm.cilium.io\")\nNot needed for OCI charts (oci://...) or local charts", SourceMap: dag.SourceMap("execute.go", 32, 2)}).
-							WithArg("repoName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Repository name for traditional charts (e.g., \"cilium\")", SourceMap: dag.SourceMap("execute.go", 35, 2)}).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Chart version (e.g., \"1.2.3\")", SourceMap: dag.SourceMap("execute.go", 38, 2)}).
-							WithArg("wait", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Wait for resources to be ready (--wait)", SourceMap: dag.SourceMap("execute.go", 41, 2)}).
-							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Timeout for --wait, e.g. \"5m\", \"300s\" (--timeout)", SourceMap: dag.SourceMap("execute.go", 44, 2)}).
-							WithArg("atomic", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Roll back the release if the install/upgrade fails (--atomic)", SourceMap: dag.SourceMap("execute.go", 47, 2)}).
-							WithArg("dryRun", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Render templates and validate against the cluster but do not\napply changes (--dry-run)", SourceMap: dag.SourceMap("execute.go", 51, 2)})).
+							WithDescription("Execute installs, upgrades or uninstalls a release.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("execute.go", 12, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 15, 2)}).
+							WithArg("releaseName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 16, 2)}).
+							WithArg("chartPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Chart path (not needed for uninstall operation)", SourceMap: dag.SourceMap("execute.go", 19, 2)}).
+							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 21, 2)}).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "install and upgrade do the same: install the release or upgrade an\nexisting one. uninstall removes it", SourceMap: dag.SourceMap("execute.go", 26, 2), DefaultValue: dagger.JSON("\"install\"")}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 28, 2)}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 29, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 31, 2)}).
+							WithArg("values", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated values (e.g., \"key1=val1,key2=val2\")", SourceMap: dag.SourceMap("execute.go", 34, 2)}).
+							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Helm repository URL for traditional charts (e.g., \"https://helm.cilium.io\")\nNot needed for OCI charts (oci://...) or local charts", SourceMap: dag.SourceMap("execute.go", 38, 2)}).
+							WithArg("repoName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Repository name for traditional charts (e.g., \"cilium\")", SourceMap: dag.SourceMap("execute.go", 41, 2)}).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Chart version (e.g., \"1.2.3\")", SourceMap: dag.SourceMap("execute.go", 44, 2)}).
+							WithArg("wait", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Wait for resources to be ready (--wait)", SourceMap: dag.SourceMap("execute.go", 47, 2)}).
+							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Timeout for --wait, e.g. \"5m\", \"300s\" (--timeout)", SourceMap: dag.SourceMap("execute.go", 50, 2)}).
+							WithArg("atomic", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Roll back the release if the install/upgrade fails (--rollback-on-failure)", SourceMap: dag.SourceMap("execute.go", 53, 2)}).
+							WithArg("dryRun", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Render templates and validate against the cluster but do not\napply changes (--dry-run=server)", SourceMap: dag.SourceMap("execute.go", 57, 2)})).
 					WithFunction(
 						dag.Function("HelmfileOperation",
 							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
-							WithSourceMap(dag.SourceMap("helmfile.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 12, 2)}).
-							WithArg("helmfileRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 15, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 18, 2), DefaultValue: dagger.JSON("\"apply\"")}).
-							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set\n(e.g., \"issuerName=cluster-issuer-approle,domain=demo.example.com\")", SourceMap: dag.SourceMap("helmfile.go", 22, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 24, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 26, 2)}).
-							WithArg("vaultAppRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 28, 2)}).
-							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 30, 2)}).
-							WithArg("vaultUrl", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 32, 2)}).
-							WithArg("secretPathKubeconfig", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 34, 2)}).
-							WithArg("vaultAuthMethod", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 37, 2), DefaultValue: dagger.JSON("\"approle\"")})).
+							WithDescription("HelmfileOperation runs helmfile, e.g. apply, sync or destroy, against a cluster.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("helmfile.go", 11, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 14, 2)}).
+							WithArg("helmfileRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 17, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 20, 2), DefaultValue: dagger.JSON("\"apply\"")}).
+							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set\n(e.g., \"issuerName=cluster-issuer-approle,domain=demo.example.com\")", SourceMap: dag.SourceMap("helmfile.go", 24, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 26, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 28, 2)}).
+							WithArg("vaultAppRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 30, 2)}).
+							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 32, 2)}).
+							WithArg("vaultUrl", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 34, 2)}).
+							WithArg("secretPathKubeconfig", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 36, 2)}).
+							WithArg("vaultAuthMethod", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("helmfile.go", 39, 2), DefaultValue: dagger.JSON("\"approle\"")})).
 					WithFunction(
 						dag.Function("Kubeconform",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("kubeconform.go", 16, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 18, 2)}).
-							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 20, 2)}).
-							WithArg("schemaLocations", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 22, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 24, 2)})).
+							WithDescription("Kubeconform renders a chart and validates the manifests against their schemas.").
+							WithSourceMap(dag.SourceMap("kubeconform.go", 17, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 19, 2)}).
+							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 21, 2)}).
+							WithArg("schemaLocations", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 23, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("kubeconform.go", 25, 2)})).
 					WithFunction(
 						dag.Function("Lint",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("lint.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("lint.go", 10, 2)})).
+							WithDescription("Lint updates the dependencies of a chart and runs helm lint.").
+							WithSourceMap(dag.SourceMap("lint.go", 9, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("lint.go", 11, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json for dependencies in private registries", SourceMap: dag.SourceMap("lint.go", 14, 2)})).
 					WithFunction(
 						dag.Function("Package",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("Package updates the dependencies of a chart and packages the Helm chart.").
+							WithDescription("Package updates the dependencies of a chart and packages it as .tgz.").
 							WithSourceMap(dag.SourceMap("package.go", 10, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 12, 2)})).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 12, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json for dependencies in private registries", SourceMap: dag.SourceMap("package.go", 15, 2)})).
 					WithFunction(
 						dag.Function("Push",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("push.go", 11, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 13, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 14, 2)}).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 15, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 16, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 17, 2)})).
+							WithDescription("Push packages a chart and pushes it to an OCI registry.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 14, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 16, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 17, 2)}).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 18, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 19, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 20, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json for dependencies in private registries", SourceMap: dag.SourceMap("push.go", 23, 2)}).
+							WithArg("plainHttp", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Use HTTP instead of HTTPS for the registry", SourceMap: dag.SourceMap("push.go", 26, 2)})).
 					WithFunction(
 						dag.Function("Render",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("render.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 10, 2)}).
-							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 12, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 14, 2)})).
+							WithDescription("Render updates the dependencies of a chart and returns the rendered manifests.").
+							WithSourceMap(dag.SourceMap("render.go", 9, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 11, 2)}).
+							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 13, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 15, 2)})).
 					WithFunction(
 						dag.Function("RenderHelmfile",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("render.go", 51, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 53, 2)}).
-							WithArg("pathHelmfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 56, 2), DefaultValue: dagger.JSON("\"./\"")}).
-							WithArg("helmfileName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 59, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
-							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set\n(mirrors HelmfileOperation's stateValues surface).", SourceMap: dag.SourceMap("render.go", 63, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 65, 2)})).
+							WithDescription("RenderHelmfile returns the rendered manifests of all releases of a helmfile.").
+							WithSourceMap(dag.SourceMap("render.go", 30, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 32, 2)}).
+							WithArg("pathHelmfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 35, 2), DefaultValue: dagger.JSON("\"./\"")}).
+							WithArg("helmfileName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 38, 2), DefaultValue: dagger.JSON("\"helmfile.yaml\"")}).
+							WithArg("stateValues", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated key=value pairs for --state-values-set\n(mirrors HelmfileOperation's stateValues surface).", SourceMap: dag.SourceMap("render.go", 42, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("render.go", 44, 2)})).
 					WithFunction(
 						dag.Function("Test",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Test runs `helm test <release>` against an existing release.\nRequires a kubeconfig pointing at the cluster the release lives in.").
-							WithSourceMap(dag.SourceMap("test.go", 10, 1)).
-							WithArg("releaseName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 12, 2)}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 13, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 14, 2)}).
-							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Container timeout for the test pods (e.g. \"5m\", \"300s\")", SourceMap: dag.SourceMap("test.go", 17, 2)}).
-							WithArg("logs", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Show pod logs even on success", SourceMap: dag.SourceMap("test.go", 20, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("test.go", 12, 1)).
+							WithArg("releaseName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 14, 2)}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 15, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 16, 2)}).
+							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Container timeout for the test pods (e.g. \"5m\", \"300s\")", SourceMap: dag.SourceMap("test.go", 19, 2)}).
+							WithArg("logs", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Show pod logs even on success", SourceMap: dag.SourceMap("test.go", 22, 2)})).
 					WithFunction(
 						dag.Function("ValidateChart",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("validate.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 10, 2)}).
-							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 12, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 14, 2)}).
-							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 17, 2), DefaultValue: dagger.JSON("\"error\"")})).
+							WithDescription("ValidateChart renders a chart, audits it with Polaris and returns the report as JSON.").
+							WithSourceMap(dag.SourceMap("validate.go", 9, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 11, 2)}).
+							WithArg("valuesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 13, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 15, 2)}).
+							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate.go", 18, 2), DefaultValue: dagger.JSON("\"error\"")})).
 					WithFunction(
 						dag.Function("Version",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Version returns the versions of every binary baked into the helm\ncontainer (helm, helmfile, polaris, kubeconform, conftest, vals,\nkubectl). Useful for debugging behavior drift between module\nreleases.").
 							WithSourceMap(dag.SourceMap("version.go", 11, 1))).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 20, 2)})), nil
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Helm")).
+							WithSourceMap(dag.SourceMap("main.go", 14, 1)).
+							WithArg("helmfileVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of ghcr.io/helmfile/helmfile without the leading v. It also sets\nthe versions of helm and kubectl, see the version function\nrenovate: datasource=github-releases depName=helmfile/helmfile", SourceMap: dag.SourceMap("main.go", 20, 2), DefaultValue: dagger.JSON("\"1.9.0\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

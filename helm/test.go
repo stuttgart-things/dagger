@@ -7,6 +7,8 @@ import (
 
 // Test runs `helm test <release>` against an existing release.
 // Requires a kubeconfig pointing at the cluster the release lives in.
+//
+// +cache="never"
 func (m *Helm) Test(
 	ctx context.Context,
 	releaseName string,
@@ -28,8 +30,7 @@ func (m *Helm) Test(
 		args = append(args, "--logs")
 	}
 
-	return m.container().
-		WithMountedSecret("/root/.kube/config", kubeConfig).
+	return uncached(m.container(nil, nil).WithMountedSecret(kubeConfigPath, kubeConfig)).
 		WithExec(args).
 		Stdout(ctx)
 }

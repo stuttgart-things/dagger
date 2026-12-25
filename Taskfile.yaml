@@ -645,84 +645,9 @@ tasks:
         sh: gum input --placeholder "Container repository (e.g., ghcr.io/stuttgart-things/myapp)" --value "ghcr.io/stuttgart-things/myapp"
 
   test-helm:
-    desc: Test helm functions
+    desc: Test helm
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        version \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        lint \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render \
-        --src {{ .TEST_CHART }} \
-        --valuesFile {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render-helmfile \
-        --src {{ .TEST_HELMFILE_DIR }} \
-        --helmfile-name helmfile.yaml \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        package \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env://GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env://GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        validate-chart \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT_POLARIS }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        kubeconform \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        conftest \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        --policy-dir {{ .TEST_POLICY }} \
-        -vv --progress plain
-    vars:
-      MODULE: helm
-      TEST_CHART: tests/{{ .MODULE }}/test-chart/
-      TEST_HELMFILE_DIR: tests/{{ .MODULE }}/
-      TEST_PACKAGE: tests/{{ .MODULE }}/chart.tgz
-      TEST_VALUES: tests/{{ .MODULE }}/test-values.yaml
-      TEST_POLICY: tests/{{ .MODULE }}/test-policy/
-      TEST_EXPORT: /tmp/{{ .MODULE }}
-      TEST_EXPORT_POLARIS: "/tmp/polaris.json"
-      PACKAGE_REGISTRY: ghcr.io
-      REPOSITORY: stuttgart-things
-      USERNAME: patrick-hermann-sva
+      - ./tests/smoke/helm.sh
 
   test-git:
     desc: Test git. Writes to GIT_TEST_REPO (owner/repo), needs GITHUB_TOKEN

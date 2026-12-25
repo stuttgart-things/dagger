@@ -9,10 +9,10 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
-type Helm struct { // helm (../../../../helm/main.go:17:6)
+// Helm lints, renders, validates, packages and deploys charts and helmfiles
+type Helm struct { // helm (../../../../helm/main.go:9:6)
 	query *querybuilder.Selection
 
-	baseImage         *string
 	conftest          *string
 	diff              *string
 	execute           *Void
@@ -31,18 +31,6 @@ func (r *Helm) WithGraphQLQuery(q *querybuilder.Selection) *Helm {
 	return &Helm{
 		query: q,
 	}
-}
-
-func (r *Helm) BaseImage(ctx context.Context) (string, error) { // helm (../../../../helm/main.go:20:2)
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // HelmConftestOpts contains options for Helm.Conftest
@@ -86,10 +74,24 @@ func (r *Helm) Conftest(ctx context.Context, src *Directory, opts ...HelmConftes
 	return response, q.Execute(ctx)
 }
 
-// DependencyUpdate updates the dependencies of a chart.
-func (r *Helm) DependencyUpdate(src *Directory) *Directory { // helm (../../../../helm/dependency.go:9:1)
+// HelmDependencyUpdateOpts contains options for Helm.DependencyUpdate
+type HelmDependencyUpdateOpts struct {
+	//
+	// Docker config.json for dependencies in private registries
+	//
+	RegistrySecret *Secret // helm (../../../../helm/dependency.go:14:2)
+}
+
+// DependencyUpdate updates the dependencies of a chart and returns the chart.
+func (r *Helm) DependencyUpdate(src *Directory, opts ...HelmDependencyUpdateOpts) *Directory { // helm (../../../../helm/dependency.go:9:1)
 	assertNotNil("src", src)
 	q := r.query.Select("dependencyUpdate")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	return &Directory{
@@ -99,22 +101,22 @@ func (r *Helm) DependencyUpdate(src *Directory) *Directory { // helm (../../../.
 
 // HelmDiffOpts contains options for Helm.Diff
 type HelmDiffOpts struct {
-	Src *Directory // helm (../../../../helm/diff.go:14:2)
+	Src *Directory // helm (../../../../helm/diff.go:16:2)
 
 	// Default: "helmfile.yaml"
-	HelmfileRef string // helm (../../../../helm/diff.go:17:2)
+	HelmfileRef string // helm (../../../../helm/diff.go:19:2)
 	//
 	// Comma-separated key=value pairs for --state-values-set
 	//
-	StateValues string // helm (../../../../helm/diff.go:20:2)
+	StateValues string // helm (../../../../helm/diff.go:22:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/diff.go:22:2)
+	RegistrySecret *Secret // helm (../../../../helm/diff.go:24:2)
 }
 
 // Diff runs `helmfile diff` against the cluster pointed to by
 // kubeConfig, showing what would change for the releases declared
 // in the helmfile. Read-only; does not apply changes.
-func (r *Helm) Diff(ctx context.Context, kubeConfig *Secret, opts ...HelmDiffOpts) (string, error) { // helm (../../../../helm/diff.go:11:1)
+func (r *Helm) Diff(ctx context.Context, kubeConfig *Secret, opts ...HelmDiffOpts) (string, error) { // helm (../../../../helm/diff.go:13:1)
 	assertNotNil("kubeConfig", kubeConfig)
 	if r.diff != nil {
 		return *r.diff, nil
@@ -148,57 +150,62 @@ func (r *Helm) Diff(ctx context.Context, kubeConfig *Secret, opts ...HelmDiffOpt
 
 // HelmExecuteOpts contains options for Helm.Execute
 type HelmExecuteOpts struct {
-	Src *Directory // helm (../../../../helm/execute.go:11:2)
+	Src *Directory // helm (../../../../helm/execute.go:15:2)
 	//
 	// Chart path (not needed for uninstall operation)
 	//
-	ChartPath string // helm (../../../../helm/execute.go:15:2)
+	ChartPath string // helm (../../../../helm/execute.go:19:2)
 
-	ValuesFile *File // helm (../../../../helm/execute.go:17:2)
-
+	ValuesFile *File // helm (../../../../helm/execute.go:21:2)
+	//
+	// install and upgrade do the same: install the release or upgrade an
+	// existing one. uninstall removes it
+	//
+	//
 	// Default: "install"
-	Operation string // helm (../../../../helm/execute.go:20:2)
+	Operation string // helm (../../../../helm/execute.go:26:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/execute.go:22:2)
+	RegistrySecret *Secret // helm (../../../../helm/execute.go:28:2)
 
-	KubeConfig *Secret // helm (../../../../helm/execute.go:25:2)
+	KubeConfig *Secret // helm (../../../../helm/execute.go:31:2)
 	//
 	// Comma-separated values (e.g., "key1=val1,key2=val2")
 	//
-	Values string // helm (../../../../helm/execute.go:28:2)
+	Values string // helm (../../../../helm/execute.go:34:2)
 	//
 	// Helm repository URL for traditional charts (e.g., "https://helm.cilium.io")
 	// Not needed for OCI charts (oci://...) or local charts
 	//
-	RepoURL string // helm (../../../../helm/execute.go:32:2)
+	RepoURL string // helm (../../../../helm/execute.go:38:2)
 	//
 	// Repository name for traditional charts (e.g., "cilium")
 	//
-	RepoName string // helm (../../../../helm/execute.go:35:2)
+	RepoName string // helm (../../../../helm/execute.go:41:2)
 	//
 	// Chart version (e.g., "1.2.3")
 	//
-	Version string // helm (../../../../helm/execute.go:38:2)
+	Version string // helm (../../../../helm/execute.go:44:2)
 	//
 	// Wait for resources to be ready (--wait)
 	//
-	Wait bool // helm (../../../../helm/execute.go:41:2)
+	Wait bool // helm (../../../../helm/execute.go:47:2)
 	//
 	// Timeout for --wait, e.g. "5m", "300s" (--timeout)
 	//
-	Timeout string // helm (../../../../helm/execute.go:44:2)
+	Timeout string // helm (../../../../helm/execute.go:50:2)
 	//
-	// Roll back the release if the install/upgrade fails (--atomic)
+	// Roll back the release if the install/upgrade fails (--rollback-on-failure)
 	//
-	Atomic bool // helm (../../../../helm/execute.go:47:2)
+	Atomic bool // helm (../../../../helm/execute.go:53:2)
 	//
 	// Render templates and validate against the cluster but do not
-	// apply changes (--dry-run)
+	// apply changes (--dry-run=server)
 	//
-	DryRun bool // helm (../../../../helm/execute.go:51:2)
+	DryRun bool // helm (../../../../helm/execute.go:57:2)
 }
 
-func (r *Helm) Execute(ctx context.Context, releaseName string, namespace string, opts ...HelmExecuteOpts) error { // helm (../../../../helm/execute.go:8:1)
+// Execute installs, upgrades or uninstalls a release.
+func (r *Helm) Execute(ctx context.Context, releaseName string, namespace string, opts ...HelmExecuteOpts) error { // helm (../../../../helm/execute.go:12:1)
 	if r.execute != nil {
 		return nil
 	}
@@ -269,36 +276,37 @@ func (r *Helm) Execute(ctx context.Context, releaseName string, namespace string
 
 // HelmHelmfileOperationOpts contains options for Helm.HelmfileOperation
 type HelmHelmfileOperationOpts struct {
-	Src *Directory // helm (../../../../helm/helmfile.go:12:2)
+	Src *Directory // helm (../../../../helm/helmfile.go:14:2)
 
 	// Default: "helmfile.yaml"
-	HelmfileRef string // helm (../../../../helm/helmfile.go:15:2)
+	HelmfileRef string // helm (../../../../helm/helmfile.go:17:2)
 
 	// Default: "apply"
-	Operation string // helm (../../../../helm/helmfile.go:18:2)
+	Operation string // helm (../../../../helm/helmfile.go:20:2)
 	//
 	// Comma-separated key=value pairs for --state-values-set
 	// (e.g., "issuerName=cluster-issuer-approle,domain=demo.example.com")
 	//
-	StateValues string // helm (../../../../helm/helmfile.go:22:2)
+	StateValues string // helm (../../../../helm/helmfile.go:24:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/helmfile.go:24:2)
+	RegistrySecret *Secret // helm (../../../../helm/helmfile.go:26:2)
 
-	KubeConfig *Secret // helm (../../../../helm/helmfile.go:26:2)
+	KubeConfig *Secret // helm (../../../../helm/helmfile.go:28:2)
 
-	VaultAppRoleID *Secret // helm (../../../../helm/helmfile.go:28:2)
+	VaultAppRoleID *Secret // helm (../../../../helm/helmfile.go:30:2)
 
-	VaultSecretID *Secret // helm (../../../../helm/helmfile.go:30:2)
+	VaultSecretID *Secret // helm (../../../../helm/helmfile.go:32:2)
 
-	VaultURL *Secret // helm (../../../../helm/helmfile.go:32:2)
+	VaultURL *Secret // helm (../../../../helm/helmfile.go:34:2)
 
-	SecretPathKubeconfig string // helm (../../../../helm/helmfile.go:34:2)
+	SecretPathKubeconfig string // helm (../../../../helm/helmfile.go:36:2)
 
 	// Default: "approle"
-	VaultAuthMethod string // helm (../../../../helm/helmfile.go:37:2)
+	VaultAuthMethod string // helm (../../../../helm/helmfile.go:39:2)
 }
 
-func (r *Helm) HelmfileOperation(ctx context.Context, opts ...HelmHelmfileOperationOpts) error { // helm (../../../../helm/helmfile.go:9:1)
+// HelmfileOperation runs helmfile, e.g. apply, sync or destroy, against a cluster.
+func (r *Helm) HelmfileOperation(ctx context.Context, opts ...HelmHelmfileOperationOpts) error { // helm (../../../../helm/helmfile.go:11:1)
 	if r.helmfileOperation != nil {
 		return nil
 	}
@@ -404,14 +412,15 @@ func (r *Helm) UnmarshalJSON(bs []byte) error {
 
 // HelmKubeconformOpts contains options for Helm.Kubeconform
 type HelmKubeconformOpts struct {
-	ValuesFile *File // helm (../../../../helm/kubeconform.go:20:2)
+	ValuesFile *File // helm (../../../../helm/kubeconform.go:21:2)
 
-	SchemaLocations []string // helm (../../../../helm/kubeconform.go:22:2)
+	SchemaLocations []string // helm (../../../../helm/kubeconform.go:23:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/kubeconform.go:24:2)
+	RegistrySecret *Secret // helm (../../../../helm/kubeconform.go:25:2)
 }
 
-func (r *Helm) Kubeconform(ctx context.Context, src *Directory, opts ...HelmKubeconformOpts) (string, error) { // helm (../../../../helm/kubeconform.go:16:1)
+// Kubeconform renders a chart and validates the manifests against their schemas.
+func (r *Helm) Kubeconform(ctx context.Context, src *Directory, opts ...HelmKubeconformOpts) (string, error) { // helm (../../../../helm/kubeconform.go:17:1)
 	assertNotNil("src", src)
 	if r.kubeconform != nil {
 		return *r.kubeconform, nil
@@ -439,12 +448,27 @@ func (r *Helm) Kubeconform(ctx context.Context, src *Directory, opts ...HelmKube
 	return response, q.Execute(ctx)
 }
 
-func (r *Helm) Lint(ctx context.Context, src *Directory) (string, error) { // helm (../../../../helm/lint.go:8:1)
+// HelmLintOpts contains options for Helm.Lint
+type HelmLintOpts struct {
+	//
+	// Docker config.json for dependencies in private registries
+	//
+	RegistrySecret *Secret // helm (../../../../helm/lint.go:14:2)
+}
+
+// Lint updates the dependencies of a chart and runs helm lint.
+func (r *Helm) Lint(ctx context.Context, src *Directory, opts ...HelmLintOpts) (string, error) { // helm (../../../../helm/lint.go:9:1)
 	assertNotNil("src", src)
 	if r.lint != nil {
 		return *r.lint, nil
 	}
 	q := r.query.Select("lint")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	var response string
@@ -453,10 +477,24 @@ func (r *Helm) Lint(ctx context.Context, src *Directory) (string, error) { // he
 	return response, q.Execute(ctx)
 }
 
-// Package updates the dependencies of a chart and packages the Helm chart.
-func (r *Helm) Package(src *Directory) *File { // helm (../../../../helm/package.go:10:1)
+// HelmPackageOpts contains options for Helm.Package
+type HelmPackageOpts struct {
+	//
+	// Docker config.json for dependencies in private registries
+	//
+	RegistrySecret *Secret // helm (../../../../helm/package.go:15:2)
+}
+
+// Package updates the dependencies of a chart and packages it as .tgz.
+func (r *Helm) Package(src *Directory, opts ...HelmPackageOpts) *File { // helm (../../../../helm/package.go:10:1)
 	assertNotNil("src", src)
 	q := r.query.Select("package")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	return &File{
@@ -464,13 +502,36 @@ func (r *Helm) Package(src *Directory) *File { // helm (../../../../helm/package
 	}
 }
 
-func (r *Helm) Push(ctx context.Context, src *Directory, registry string, repository string, username string, password *Secret) (string, error) { // helm (../../../../helm/push.go:11:1)
+// HelmPushOpts contains options for Helm.Push
+type HelmPushOpts struct {
+	//
+	// Docker config.json for dependencies in private registries
+	//
+	RegistrySecret *Secret // helm (../../../../helm/push.go:23:2)
+	//
+	// Use HTTP instead of HTTPS for the registry
+	//
+	PlainHTTP bool // helm (../../../../helm/push.go:26:2)
+}
+
+// Push packages a chart and pushes it to an OCI registry.
+func (r *Helm) Push(ctx context.Context, src *Directory, registry string, repository string, username string, password *Secret, opts ...HelmPushOpts) (string, error) { // helm (../../../../helm/push.go:14:1)
 	assertNotNil("src", src)
 	assertNotNil("password", password)
 	if r.push != nil {
 		return *r.push, nil
 	}
 	q := r.query.Select("push")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+		// `plainHttp` optional argument
+		if !querybuilder.IsZeroValue(opts[i].PlainHTTP) {
+			q = q.Arg("plainHttp", opts[i].PlainHTTP)
+		}
+	}
 	q = q.Arg("src", src)
 	q = q.Arg("registry", registry)
 	q = q.Arg("repository", repository)
@@ -485,12 +546,13 @@ func (r *Helm) Push(ctx context.Context, src *Directory, registry string, reposi
 
 // HelmRenderOpts contains options for Helm.Render
 type HelmRenderOpts struct {
-	ValuesFile *File // helm (../../../../helm/render.go:12:2)
+	ValuesFile *File // helm (../../../../helm/render.go:13:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/render.go:14:2)
+	RegistrySecret *Secret // helm (../../../../helm/render.go:15:2)
 }
 
-func (r *Helm) Render(ctx context.Context, src *Directory, opts ...HelmRenderOpts) (string, error) { // helm (../../../../helm/render.go:8:1)
+// Render updates the dependencies of a chart and returns the rendered manifests.
+func (r *Helm) Render(ctx context.Context, src *Directory, opts ...HelmRenderOpts) (string, error) { // helm (../../../../helm/render.go:9:1)
 	assertNotNil("src", src)
 	if r.render != nil {
 		return *r.render, nil
@@ -518,20 +580,21 @@ func (r *Helm) Render(ctx context.Context, src *Directory, opts ...HelmRenderOpt
 type HelmRenderHelmfileOpts struct {
 
 	// Default: "./"
-	PathHelmfile string // helm (../../../../helm/render.go:56:2)
+	PathHelmfile string // helm (../../../../helm/render.go:35:2)
 
 	// Default: "helmfile.yaml"
-	HelmfileName string // helm (../../../../helm/render.go:59:2)
+	HelmfileName string // helm (../../../../helm/render.go:38:2)
 	//
 	// Comma-separated key=value pairs for --state-values-set
 	// (mirrors HelmfileOperation's stateValues surface).
 	//
-	StateValues string // helm (../../../../helm/render.go:63:2)
+	StateValues string // helm (../../../../helm/render.go:42:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/render.go:65:2)
+	RegistrySecret *Secret // helm (../../../../helm/render.go:44:2)
 }
 
-func (r *Helm) RenderHelmfile(ctx context.Context, src *Directory, opts ...HelmRenderHelmfileOpts) (string, error) { // helm (../../../../helm/render.go:51:1)
+// RenderHelmfile returns the rendered manifests of all releases of a helmfile.
+func (r *Helm) RenderHelmfile(ctx context.Context, src *Directory, opts ...HelmRenderHelmfileOpts) (string, error) { // helm (../../../../helm/render.go:30:1)
 	assertNotNil("src", src)
 	if r.renderHelmfile != nil {
 		return *r.renderHelmfile, nil
@@ -568,16 +631,16 @@ type HelmTestOpts struct {
 	//
 	// Container timeout for the test pods (e.g. "5m", "300s")
 	//
-	Timeout string // helm (../../../../helm/test.go:17:2)
+	Timeout string // helm (../../../../helm/test.go:19:2)
 	//
 	// Show pod logs even on success
 	//
-	Logs bool // helm (../../../../helm/test.go:20:2)
+	Logs bool // helm (../../../../helm/test.go:22:2)
 }
 
 // Test runs `helm test <release>` against an existing release.
 // Requires a kubeconfig pointing at the cluster the release lives in.
-func (r *Helm) Test(ctx context.Context, releaseName string, namespace string, kubeConfig *Secret, opts ...HelmTestOpts) (string, error) { // helm (../../../../helm/test.go:10:1)
+func (r *Helm) Test(ctx context.Context, releaseName string, namespace string, kubeConfig *Secret, opts ...HelmTestOpts) (string, error) { // helm (../../../../helm/test.go:12:1)
 	assertNotNil("kubeConfig", kubeConfig)
 	if r.test != nil {
 		return *r.test, nil
@@ -605,15 +668,16 @@ func (r *Helm) Test(ctx context.Context, releaseName string, namespace string, k
 
 // HelmValidateChartOpts contains options for Helm.ValidateChart
 type HelmValidateChartOpts struct {
-	ValuesFile *File // helm (../../../../helm/validate.go:12:2)
+	ValuesFile *File // helm (../../../../helm/validate.go:13:2)
 
-	RegistrySecret *Secret // helm (../../../../helm/validate.go:14:2)
+	RegistrySecret *Secret // helm (../../../../helm/validate.go:15:2)
 
 	// Default: "error"
-	Severity string // helm (../../../../helm/validate.go:17:2)
+	Severity string // helm (../../../../helm/validate.go:18:2)
 }
 
-func (r *Helm) ValidateChart(src *Directory, opts ...HelmValidateChartOpts) *File { // helm (../../../../helm/validate.go:8:1)
+// ValidateChart renders a chart, audits it with Polaris and returns the report as JSON.
+func (r *Helm) ValidateChart(src *Directory, opts ...HelmValidateChartOpts) *File { // helm (../../../../helm/validate.go:9:1)
 	assertNotNil("src", src)
 	q := r.query.Select("validateChart")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -661,21 +725,27 @@ func (r *Helm) AsNode() Node {
 	}
 }
 
-// A generated module for Helm functions
-//
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
-func (r *Query) Helm() *Helm { // helm (../../../../helm/main.go:17:6)
+// HelmOpts contains options for Query.Helm
+type HelmOpts struct {
+	//
+	// Tag of ghcr.io/helmfile/helmfile without the leading v. It also sets
+	// the versions of helm and kubectl, see the version function
+	// renovate: datasource=github-releases depName=helmfile/helmfile
+	//
+	//
+	// Default: "1.9.0"
+	HelmfileVersion string // helm (../../../../helm/main.go:20:2)
+}
+
+// Helm lints, renders, validates, packages and deploys charts and helmfiles
+func (r *Query) Helm(opts ...HelmOpts) *Helm { // helm (../../../../helm/main.go:14:1)
 	q := r.query.Select("helm")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `helmfileVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].HelmfileVersion) {
+			q = q.Arg("helmfileVersion", opts[i].HelmfileVersion)
+		}
+	}
 
 	return &Helm{
 		query: q,
