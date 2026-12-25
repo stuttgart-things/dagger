@@ -1,0 +1,1 @@
+No subdirectories here: push-artifacts has to fail.
