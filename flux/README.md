@@ -6,6 +6,7 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 
 - Build and push OCI artifacts from directories
 - Batch-push multiple subdirectories as individual OCI artifacts
+- Returns the pushed references with tag and digest
 - Registry authentication via Docker config.json
 - Optional source and revision metadata for Flux provenance tracking
 - No local Docker daemon required
@@ -19,7 +20,7 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `base-image` | string | `cgr.dev/chainguard/wolfi-base:latest` | Base image for the Flux container |
+| `flux-version` | string | `2.10.2` | Flux CLI version, a tag of `ghcr.io/fluxcd/flux-cli` without the leading `v` |
 
 ## Functions
 
@@ -36,12 +37,16 @@ Builds and pushes a single OCI artifact from a directory.
 | `registry` | string | Yes | - | Registry URL for authentication (e.g., `ghcr.io`) |
 | `username` | string | Yes | - | Registry username |
 | `password` | Secret | Yes | - | Registry password |
-| `source` | string | No | - | Source URL metadata (e.g., git remote URL) |
-| `revision` | string | No | - | Revision metadata (e.g., `main@sha1:abc123`) |
+| `source` | string | No | `local` | Source URL metadata (e.g., git remote URL) |
+| `revision` | string | No | `latest` | Revision metadata (e.g., `main@sha1:abc123`) |
+
+Returns the pushed reference, e.g. `ghcr.io/myorg/manifests:v1.0.0@sha256:…`.
 
 ### PushArtifacts
 
-Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory name is appended to the base artifact address (e.g., `oci://ghcr.io/org/repo/subdir-name:tag`).
+Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory name is appended to the base artifact address (e.g., `oci://ghcr.io/org/repo/subdir-name:tag`). Files next to the subdirectories are ignored; without any subdirectory the call fails.
+
+Returns one pushed reference per line.
 
 #### Parameters
 
@@ -53,8 +58,8 @@ Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory 
 | `registry` | string | Yes | - | Registry URL for authentication (e.g., `ghcr.io`) |
 | `username` | string | Yes | - | Registry username |
 | `password` | Secret | Yes | - | Registry password |
-| `source` | string | No | - | Source URL metadata (e.g., git remote URL) |
-| `revision` | string | No | - | Revision metadata (e.g., `main@sha1:abc123`) |
+| `source` | string | No | `local` | Source URL metadata (e.g., git remote URL) |
+| `revision` | string | No | `latest` | Revision metadata (e.g., `main@sha1:abc123`) |
 
 ## Usage Examples
 
@@ -154,13 +159,21 @@ dagger call -m flux push-artifact \
 
 ## How It Works
 
-1. Creates a Wolfi-based container with Flux CLI v2.4.0 installed
+1. Starts the official Flux CLI image (`ghcr.io/fluxcd/flux-cli`)
 2. Generates a Docker `config.json` with registry credentials
 3. Mounts the source directory into the container
 4. Executes `flux push artifact` with the specified OCI address and options
-5. Returns the command output
+5. Returns the reference with tag and digest
+
+Every call pushes again; results are never taken from the Dagger cache.
 
 For `PushArtifacts`, the module iterates over each subdirectory in the source and pushes each as a separate OCI artifact, appending the subdirectory name to the base artifact address.
+
+## Testing
+
+```bash
+task test-flux   # runs tests/smoke/flux.sh against a throwaway registry
+```
 
 ## Resources
 

@@ -22,3 +22,9 @@ type HugoInitSiteOpts = core.HugoInitSiteOpts
 
 // HugoServeOpts contains options for Hugo.Serve
 type HugoServeOpts = core.HugoServeOpts
+
+// HugoSyncMinioBucketOpts contains options for Hugo.SyncMinioBucket
+type HugoSyncMinioBucketOpts = core.HugoSyncMinioBucketOpts
+
+// HugoOpts contains options for Query.Hugo
+type HugoOpts = core.HugoOpts

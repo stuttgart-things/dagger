@@ -13,7 +13,6 @@ import (
 type Flux struct { // flux (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage     *string
 	id            *ID
 	pushArtifact  *string
 	pushArtifacts *string
@@ -23,19 +22,6 @@ func (r *Flux) WithGraphQLQuery(q *querybuilder.Selection) *Flux {
 	return &Flux{
 		query: q,
 	}
-}
-
-// Base image to use for the Flux container
-func (r *Flux) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // A unique identifier for this Flux.
@@ -90,12 +76,18 @@ func (r *Flux) UnmarshalJSON(bs []byte) error {
 // FluxPushArtifactOpts contains options for Flux.PushArtifact
 type FluxPushArtifactOpts struct {
 	// Source URL metadata (e.g., git remote URL)
+	//
+	// Default: "local"
 	Source string
 	// Revision metadata (e.g., branch@sha1:commit)
+	//
+	// Default: "latest"
 	Revision string
 }
 
-// PushArtifact builds and pushes an OCI artifact from a directory to a container registry
+// PushArtifact builds and pushes an OCI artifact from a directory to a
+// container registry. It returns the pushed reference with tag and digest,
+// e.g. ghcr.io/org/repo:v1@sha256:...
 func (r *Flux) PushArtifact(ctx context.Context, src *Directory, artifact string, registry string, username string, password *Secret, opts ...FluxPushArtifactOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
@@ -128,13 +120,18 @@ func (r *Flux) PushArtifact(ctx context.Context, src *Directory, artifact string
 // FluxPushArtifactsOpts contains options for Flux.PushArtifacts
 type FluxPushArtifactsOpts struct {
 	// Source URL metadata (e.g., git remote URL)
+	//
+	// Default: "local"
 	Source string
 	// Revision metadata (e.g., branch@sha1:commit)
+	//
+	// Default: "latest"
 	Revision string
 }
 
-// PushArtifacts builds and pushes OCI artifacts from multiple directories to a container registry.
-// Each directory name is appended to the base artifact address as a tag.
+// PushArtifacts builds and pushes one OCI artifact per subdirectory of src.
+// The name of the subdirectory is appended to the base address; files next to
+// the subdirectories are ignored. It returns one pushed reference per line.
 func (r *Flux) PushArtifacts(ctx context.Context, src *Directory, artifact string, tag string, registry string, username string, password *Secret, opts ...FluxPushArtifactsOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
@@ -165,8 +162,23 @@ func (r *Flux) PushArtifacts(ctx context.Context, src *Directory, artifact strin
 	return response, q.Execute(ctx)
 }
 
-func (r *Query) Flux() *Flux { // flux (../../../../:0:0)
+// FluxOpts contains options for Query.Flux
+type FluxOpts struct {
+	// Flux version, a tag of ghcr.io/fluxcd/flux-cli without the leading v
+	// renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
+	//
+	// Default: "2.10.2"
+	FluxVersion string
+}
+
+func (r *Query) Flux(opts ...FluxOpts) *Flux { // flux (../../../../:0:0)
 	q := r.query.Select("flux")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `fluxVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FluxVersion) {
+			q = q.Arg("fluxVersion", opts[i].FluxVersion)
+		}
+	}
 
 	return &Flux{
 		query: q,

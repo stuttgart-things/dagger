@@ -14,3 +14,6 @@ type FluxPushArtifactOpts = core.FluxPushArtifactOpts
 
 // FluxPushArtifactsOpts contains options for Flux.PushArtifacts
 type FluxPushArtifactsOpts = core.FluxPushArtifactsOpts
+
+// FluxOpts contains options for Query.Flux
+type FluxOpts = core.FluxOpts
