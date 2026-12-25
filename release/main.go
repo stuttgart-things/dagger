@@ -1,17 +1,21 @@
-// Release module for automating semantic-release workflows and Git tag management.
+// Release runs semantic-release for a Git repository and deletes release tags.
 //
-// This module provides two main functions:
-//   - Semantic: Runs semantic-release to automate versioning, changelog generation, and publishing.
-//   - DeleteTag: Deletes a Git tag locally and remotely, refreshing the repository state before and after.
-
+// Both functions depend on the state of the remote repository and change it,
+// so nothing is cached: a cached call would report a release that was never
+// made.
 package main
 
 type Release struct {
-	// Base Wolfi image to use
-	// +optional
-	// +default="1.0.18-light"
+	// Version of semantic-release
 	SemanticReleaseVersion string
+}
+
+func New(
+	// Version of semantic-release. The plugins and Node.js are pinned to match
+	// renovate: datasource=npm depName=semantic-release
 	// +optional
-	// +default="hoppr/semantic-release"
-	BaseImage string
+	// +default="26.0.3"
+	semanticReleaseVersion string,
+) *Release {
+	return &Release{SemanticReleaseVersion: semanticReleaseVersion}
 }
