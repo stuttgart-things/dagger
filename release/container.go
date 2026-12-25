@@ -2,33 +2,45 @@ package main
 
 import (
 	"dagger/release/internal/dagger"
+	"time"
 )
 
-func (m *Release) container(
-	// The Semantic release version to use
-	// +optional
-	// +default="1.0.18-light"
-	semanticReleaseVersion string,
-) *dagger.Container {
+// renovate: datasource=docker depName=node
+const nodeVersion = "26.15.1-alpine3.25"
 
-	ctr := dag.
-		Container().
-		From("hoppr/semantic-release:" + semanticReleaseVersion)
+// renovate: datasource=npm depName=@semantic-release/changelog
+const changelogVersion = "8.0.0"
 
-	// INSTALL DEPS
-	ctr = ctr.WithExec([]string{
-		"npm", "install", "-g",
-		"semantic-release@24.2.7",
-		"@semantic-release/changelog",
-		"@semantic-release/git",
-		"@semantic-release/exec",
-	})
+// renovate: datasource=npm depName=@semantic-release/git
+const gitVersion = "12.0.0"
 
-	ctr = ctr.WithExec([]string{
-		"apk",
-		"add",
-		"--no-cache",
-		"make"})
+// renovate: datasource=npm depName=@semantic-release/exec
+const execVersion = "8.0.1"
 
-	return ctr
+// renovate: datasource=npm depName=conventional-changelog-conventionalcommits
+const conventionalCommitsVersion = "10.4.3"
+
+// container returns semantic-release with the plugins that do not ship with it
+// and the tools that commands of the exec plugin usually need.
+func (m *Release) container() *dagger.Container {
+	return dag.Container().
+		From("node:" + nodeVersion).
+		WithExec([]string{
+			"apk", "add", "--no-cache",
+			"bash", "curl", "git", "jq", "make", "openssh-client", "yq-go",
+		}).
+		WithExec([]string{
+			"npm", "install", "--global", "--no-audit", "--no-fund",
+			"semantic-release@" + m.SemanticReleaseVersion,
+			"@semantic-release/changelog@" + changelogVersion,
+			"@semantic-release/git@" + gitVersion,
+			"@semantic-release/exec@" + execVersion,
+			"conventional-changelog-conventionalcommits@" + conventionalCommitsVersion,
+		})
+}
+
+// uncached makes every following exec run again. Never caching the function is
+// not enough: an identical exec would still come from the layer cache.
+func uncached(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithEnvVariable("CACHE_BUSTER", time.Now().UTC().Format(time.RFC3339Nano))
 }

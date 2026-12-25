@@ -656,6 +656,11 @@ tasks:
     cmds:
       - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
 
+  test-release:
+    desc: Test release
+    cmds:
+      - ./tests/smoke/release.sh
+
   test-gitlab:
     desc: Test gitlab
     cmds:
