@@ -6,10 +6,14 @@ import (
 	"dagger/helm/internal/dagger/core"
 )
 
+// Helm lints, renders, validates, packages and deploys charts and helmfiles
 type Helm = core.Helm
 
 // HelmConftestOpts contains options for Helm.Conftest
 type HelmConftestOpts = core.HelmConftestOpts
+
+// HelmDependencyUpdateOpts contains options for Helm.DependencyUpdate
+type HelmDependencyUpdateOpts = core.HelmDependencyUpdateOpts
 
 // HelmDiffOpts contains options for Helm.Diff
 type HelmDiffOpts = core.HelmDiffOpts
@@ -23,6 +27,15 @@ type HelmHelmfileOperationOpts = core.HelmHelmfileOperationOpts
 // HelmKubeconformOpts contains options for Helm.Kubeconform
 type HelmKubeconformOpts = core.HelmKubeconformOpts
 
+// HelmLintOpts contains options for Helm.Lint
+type HelmLintOpts = core.HelmLintOpts
+
+// HelmPackageOpts contains options for Helm.Package
+type HelmPackageOpts = core.HelmPackageOpts
+
+// HelmPushOpts contains options for Helm.Push
+type HelmPushOpts = core.HelmPushOpts
+
 // HelmRenderOpts contains options for Helm.Render
 type HelmRenderOpts = core.HelmRenderOpts
 
@@ -34,3 +47,6 @@ type HelmTestOpts = core.HelmTestOpts
 
 // HelmValidateChartOpts contains options for Helm.ValidateChart
 type HelmValidateChartOpts = core.HelmValidateChartOpts
+
+// HelmOpts contains options for Query.Helm
+type HelmOpts = core.HelmOpts

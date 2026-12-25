@@ -9,10 +9,10 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
+// Helm lints, renders, validates, packages and deploys charts and helmfiles
 type Helm struct { // helm (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage         *string
 	conftest          *string
 	diff              *string
 	execute           *Void
@@ -31,18 +31,6 @@ func (r *Helm) WithGraphQLQuery(q *querybuilder.Selection) *Helm {
 	return &Helm{
 		query: q,
 	}
-}
-
-func (r *Helm) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // HelmConftestOpts contains options for Helm.Conftest
@@ -86,10 +74,22 @@ func (r *Helm) Conftest(ctx context.Context, src *Directory, opts ...HelmConftes
 	return response, q.Execute(ctx)
 }
 
-// DependencyUpdate updates the dependencies of a chart.
-func (r *Helm) DependencyUpdate(src *Directory) *Directory {
+// HelmDependencyUpdateOpts contains options for Helm.DependencyUpdate
+type HelmDependencyUpdateOpts struct {
+	// Docker config.json for dependencies in private registries
+	RegistrySecret *Secret
+}
+
+// DependencyUpdate updates the dependencies of a chart and returns the chart.
+func (r *Helm) DependencyUpdate(src *Directory, opts ...HelmDependencyUpdateOpts) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("dependencyUpdate")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	return &Directory{
@@ -151,7 +151,9 @@ type HelmExecuteOpts struct {
 	ChartPath string
 
 	ValuesFile *File
-
+	// install and upgrade do the same: install the release or upgrade an
+	// existing one. uninstall removes it
+	//
 	// Default: "install"
 	Operation string
 
@@ -171,13 +173,14 @@ type HelmExecuteOpts struct {
 	Wait bool
 	// Timeout for --wait, e.g. "5m", "300s" (--timeout)
 	Timeout string
-	// Roll back the release if the install/upgrade fails (--atomic)
+	// Roll back the release if the install/upgrade fails (--rollback-on-failure)
 	Atomic bool
 	// Render templates and validate against the cluster but do not
-	// apply changes (--dry-run)
+	// apply changes (--dry-run=server)
 	DryRun bool
 }
 
+// Execute installs, upgrades or uninstalls a release.
 func (r *Helm) Execute(ctx context.Context, releaseName string, namespace string, opts ...HelmExecuteOpts) error {
 	if r.execute != nil {
 		return nil
@@ -276,6 +279,7 @@ type HelmHelmfileOperationOpts struct {
 	VaultAuthMethod string
 }
 
+// HelmfileOperation runs helmfile, e.g. apply, sync or destroy, against a cluster.
 func (r *Helm) HelmfileOperation(ctx context.Context, opts ...HelmHelmfileOperationOpts) error {
 	if r.helmfileOperation != nil {
 		return nil
@@ -389,6 +393,7 @@ type HelmKubeconformOpts struct {
 	RegistrySecret *Secret
 }
 
+// Kubeconform renders a chart and validates the manifests against their schemas.
 func (r *Helm) Kubeconform(ctx context.Context, src *Directory, opts ...HelmKubeconformOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.kubeconform != nil {
@@ -417,12 +422,25 @@ func (r *Helm) Kubeconform(ctx context.Context, src *Directory, opts ...HelmKube
 	return response, q.Execute(ctx)
 }
 
-func (r *Helm) Lint(ctx context.Context, src *Directory) (string, error) {
+// HelmLintOpts contains options for Helm.Lint
+type HelmLintOpts struct {
+	// Docker config.json for dependencies in private registries
+	RegistrySecret *Secret
+}
+
+// Lint updates the dependencies of a chart and runs helm lint.
+func (r *Helm) Lint(ctx context.Context, src *Directory, opts ...HelmLintOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.lint != nil {
 		return *r.lint, nil
 	}
 	q := r.query.Select("lint")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	var response string
@@ -431,10 +449,22 @@ func (r *Helm) Lint(ctx context.Context, src *Directory) (string, error) {
 	return response, q.Execute(ctx)
 }
 
-// Package updates the dependencies of a chart and packages the Helm chart.
-func (r *Helm) Package(src *Directory) *File {
+// HelmPackageOpts contains options for Helm.Package
+type HelmPackageOpts struct {
+	// Docker config.json for dependencies in private registries
+	RegistrySecret *Secret
+}
+
+// Package updates the dependencies of a chart and packages it as .tgz.
+func (r *Helm) Package(src *Directory, opts ...HelmPackageOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("package")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+	}
 	q = q.Arg("src", src)
 
 	return &File{
@@ -442,13 +472,32 @@ func (r *Helm) Package(src *Directory) *File {
 	}
 }
 
-func (r *Helm) Push(ctx context.Context, src *Directory, registry string, repository string, username string, password *Secret) (string, error) {
+// HelmPushOpts contains options for Helm.Push
+type HelmPushOpts struct {
+	// Docker config.json for dependencies in private registries
+	RegistrySecret *Secret
+	// Use HTTP instead of HTTPS for the registry
+	PlainHTTP bool
+}
+
+// Push packages a chart and pushes it to an OCI registry.
+func (r *Helm) Push(ctx context.Context, src *Directory, registry string, repository string, username string, password *Secret, opts ...HelmPushOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
 	if r.push != nil {
 		return *r.push, nil
 	}
 	q := r.query.Select("push")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `registrySecret` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RegistrySecret) {
+			q = q.Arg("registrySecret", opts[i].RegistrySecret)
+		}
+		// `plainHttp` optional argument
+		if !querybuilder.IsZeroValue(opts[i].PlainHTTP) {
+			q = q.Arg("plainHttp", opts[i].PlainHTTP)
+		}
+	}
 	q = q.Arg("src", src)
 	q = q.Arg("registry", registry)
 	q = q.Arg("repository", repository)
@@ -468,6 +517,7 @@ type HelmRenderOpts struct {
 	RegistrySecret *Secret
 }
 
+// Render updates the dependencies of a chart and returns the rendered manifests.
 func (r *Helm) Render(ctx context.Context, src *Directory, opts ...HelmRenderOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.render != nil {
@@ -507,6 +557,7 @@ type HelmRenderHelmfileOpts struct {
 	RegistrySecret *Secret
 }
 
+// RenderHelmfile returns the rendered manifests of all releases of a helmfile.
 func (r *Helm) RenderHelmfile(ctx context.Context, src *Directory, opts ...HelmRenderHelmfileOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.renderHelmfile != nil {
@@ -585,6 +636,7 @@ type HelmValidateChartOpts struct {
 	Severity string
 }
 
+// ValidateChart renders a chart, audits it with Polaris and returns the report as JSON.
 func (r *Helm) ValidateChart(src *Directory, opts ...HelmValidateChartOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("validateChart")
@@ -625,8 +677,24 @@ func (r *Helm) Version(ctx context.Context) (string, error) {
 	return response, q.Execute(ctx)
 }
 
-func (r *Query) Helm() *Helm { // helm (../../../../:0:0)
+// HelmOpts contains options for Query.Helm
+type HelmOpts struct {
+	// Tag of ghcr.io/helmfile/helmfile without the leading v. It also sets
+	// the versions of helm and kubectl, see the version function
+	// renovate: datasource=github-releases depName=helmfile/helmfile
+	//
+	// Default: "1.9.0"
+	HelmfileVersion string
+}
+
+func (r *Query) Helm(opts ...HelmOpts) *Helm { // helm (../../../../:0:0)
 	q := r.query.Select("helm")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `helmfileVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].HelmfileVersion) {
+			q = q.Arg("helmfileVersion", opts[i].HelmfileVersion)
+		}
+	}
 
 	return &Helm{
 		query: q,
