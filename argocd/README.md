@@ -102,7 +102,7 @@ and fails fast:
    Application resources are skipped. This is the direct regression guard for
    [stuttgart-things/argocd#41](https://github.com/stuttgart-things/argocd/issues/41).
 
-Composed via `dagger install` from the `helm` and `linting` modules — no duplication.
+Composed via `dagger module client add` from the `helm` and `linting` modules — no duplication.
 
 ```bash
 # VERIFY AN EXTERNAL CATALOG

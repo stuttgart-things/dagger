@@ -80,6 +80,8 @@ Fertig ist ein Modul, wenn:
 - **`dagger.toml` und `dagger.lock`** liegen im Root und werden committet. Jede Migration trägt ihr Modul in `dagger.toml` ein, parallele PRs treffen sich also in dieser Datei.
 - **Lockfile:** Jeder Aufruf kann `dagger.lock` ändern, auch ein Smoke-Test. Er schreibt die Digests der benutzten Images hinein, auch für `latest`. Das passiert auch in Git-Repos, die ein Modul nur aufrufen; wer die Datei dort committet, friert `latest` ein. Solche Änderungen nicht nebenbei mitcommitten.
 - **Alte Module:** `dagger generate` erzeugt für Module mit `dagger.json` keinen Code. `golangci-lint` und die Unit-Tests von `cosign` laufen im Branch deshalb erst nach der Migration des Moduls.
+- **Lokale Abhängigkeiten:** Ein Modul lässt sich erst migrieren, wenn für seine schon migrierten Abhängigkeiten `dagger generate -y` gelaufen ist. Bei `argocd` also erst `helm` und `linting` migrieren, generieren, dann `argocd` migrieren und noch einmal generieren.
+- **Externe Abhängigkeiten:** `golangci-lint` von `sagikazarmark` läuft unter 1.0 weiter, obwohl es selbst nicht migriert ist.
 - **Neue Module:** `dagger module init go` legt das neue Layout an (`dagger.io/dagger/core`, `[entrypoint]`), nicht `package main` wie bei den migrierten.
 
 ## Repo `dagger` (31 Module)
@@ -102,7 +104,7 @@ Ein PR pro Gruppe:
 
 1. Pilot: kyverno (migriert)
 2. Mit Smoke-Test: ansible, cosign, crossplane, sops, techdocs, terraform (migriert)
-3. Abhängigkeiten und Services: helm, linting, argocd, go (bindet `sagikazarmark/daggerverse/golangci-lint` ein), homerun, hugo, oci
+3. Abhängigkeiten und Services: helm, linting, argocd, go (bindet `sagikazarmark/daggerverse/golangci-lint` ein), homerun, hugo, oci (migriert)
 4. Rest: clusterbook, crane, dependencies, docker, flux, git, gitlab, kcl, kubernetes, packer, pvectl, python, release, slidev, templating, trivy, vault
 
 ## Repo `blueprints` (14 Module)
@@ -134,5 +136,3 @@ Reihenfolge nach lokalen Abhängigkeiten:
 ## Offene Fragen
 
 - Welche Repos rufen die Templates auf, und welche setzen `dagger-version` selbst?
-- Lässt sich ein altes Modul unter 1.0 mit einem schon migrierten lokalen Modul verbinden? Betrifft argocd.
-- Lädt das externe Modul `golangci-lint` unter 1.0?

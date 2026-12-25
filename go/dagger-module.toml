@@ -1,0 +1,9 @@
+name = "go"
+engineVersion = "v0.21.9"
+
+[runtime]
+source = "go"
+
+[[dependencies]]
+name = "golangci-lint"
+source = "github.com/sagikazarmark/daggerverse/golangci-lint@b45dbd7448bb967aca4a538af9ce7f042abf0316"
