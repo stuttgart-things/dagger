@@ -740,6 +740,13 @@ tasks:
       REPOSITORY: stuttgart-things
       USERNAME: patrick-hermann-sva
 
+  test-git:
+    desc: Test git. Writes to GIT_TEST_REPO (owner/repo), needs GITHUB_TOKEN
+    requires:
+      vars: [GIT_TEST_REPO]
+    cmds:
+      - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
+
   test-gitlab:
     desc: Test gitlab
     cmds:

@@ -13,6 +13,7 @@ import (
 
 // ListGithubWorkflowRuns lists GitHub Actions workflow runs for a repository using the gh CLI.
 // Returns the workflow runs as a formatted table.
+// +cache="never"
 func (m *Git) ListGithubWorkflowRuns(
 	ctx context.Context,
 	// Repository in format "owner/repo"
@@ -34,13 +35,6 @@ func (m *Git) ListGithubWorkflowRuns(
 	limit int,
 ) (string, error) {
 
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
-	}
-
-	ctr = ctr.WithSecretVariable("GH_TOKEN", token)
-
 	args := []string{
 		"gh", "run", "list",
 		"--repo", repository,
@@ -60,8 +54,7 @@ func (m *Git) ListGithubWorkflowRuns(
 		args = append(args, "--workflow", workflow)
 	}
 
-	output, err := ctr.
-		WithEntrypoint([]string{}).
+	output, err := m.container(token).
 		WithExec(args).
 		Stdout(ctx)
 
@@ -110,12 +103,16 @@ func (m *Git) ListGithubWorkflowRuns(
 			r.DatabaseID, r.WorkflowName, r.Status, conclusion, r.HeadBranch, r.Event, title, createdAt)
 	}
 
-	w.Flush()
+	if err := w.Flush(); err != nil {
+		return "", fmt.Errorf("failed to format workflow runs: %w", err)
+	}
 	return buf.String(), nil
 }
 
 // WaitForGithubWorkflowRun waits for a GitHub Actions workflow run to complete
 // using gh run watch, then returns the final run state as JSON.
+// A failed run is not an error of this function: check "conclusion".
+// +cache="never"
 func (m *Git) WaitForGithubWorkflowRun(
 	ctx context.Context,
 	// Repository in format "owner/repo"
@@ -126,21 +123,13 @@ func (m *Git) WaitForGithubWorkflowRun(
 	token *dagger.Secret,
 ) (string, error) {
 
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
-	}
-
-	ctr = ctr.WithSecretVariable("GH_TOKEN", token)
-
 	// Wait for completion, then fetch final state as JSON
-	waitCmd := fmt.Sprintf(
-		`gh run watch %s --repo %s 2>&1 || true; gh run view %s --repo %s --json databaseId,displayTitle,status,conclusion,headBranch,event,workflowName,url`,
-		runID, repository, runID, repository,
-	)
+	waitCmd := `gh run watch "${RUN_ID}" --repo "${REPOSITORY}" >&2 || true
+gh run view "${RUN_ID}" --repo "${REPOSITORY}" --json databaseId,displayTitle,status,conclusion,headBranch,event,workflowName,url`
 
-	output, err := ctr.
-		WithEntrypoint([]string{}).
+	output, err := m.container(token).
+		WithEnvVariable("RUN_ID", runID).
+		WithEnvVariable("REPOSITORY", repository).
 		WithExec([]string{"sh", "-c", waitCmd}).
 		Stdout(ctx)
 
