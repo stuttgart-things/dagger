@@ -61,21 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Flux) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
+		FluxVersion string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.FluxVersion = r.FluxVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Flux) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
+		FluxVersion string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.FluxVersion = concrete.FluxVersion
 	return nil
 }
 
@@ -292,40 +292,60 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Flux).PushArtifacts(&parent, ctx, src, artifact, tag, registry, username, password, source, revision)
+		case "":
+			var parent Flux
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var fluxVersion string
+			if inputArgs["fluxVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["fluxVersion"]), &fluxVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg fluxVersion", err))
+				}
+			}
+			return New(fluxVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Flux module for building and pushing OCI artifacts\n\nThis module provides functionality for packaging directories into OCI\nartifacts and pushing them to container registries using the Flux CLI.\nIt is designed for Flux GitOps workflows where Kubernetes manifests,\nKustomize overlays, or other configuration are stored as OCI artifacts.\n").
+			WithDescription("Flux packages directories as OCI artifacts and pushes them with the Flux CLI.\n\nIt is meant for GitOps workflows that keep Kubernetes manifests, Kustomize\noverlays or other configuration as OCI artifacts.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Flux", dagger.TypeDefWithObjectOpts{Description: "Flux builds and pushes OCI artifacts using the Flux CLI", SourceMap: dag.SourceMap("main.go", 11, 6)}).
+				dag.TypeDef().WithObject("Flux", dagger.TypeDefWithObjectOpts{Description: "Flux builds and pushes OCI artifacts using the Flux CLI", SourceMap: dag.SourceMap("main.go", 18, 6)}).
 					WithFunction(
 						dag.Function("PushArtifact",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("PushArtifact builds and pushes an OCI artifact from a directory to a container registry").
-							WithSourceMap(dag.SourceMap("push.go", 12, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing the artifact files", SourceMap: dag.SourceMap("push.go", 15, 2)}).
-							WithArg("artifact", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OCI artifact address (e.g., oci://ghcr.io/org/repo:tag)", SourceMap: dag.SourceMap("push.go", 17, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry URL for authentication (e.g., ghcr.io)", SourceMap: dag.SourceMap("push.go", 19, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry username", SourceMap: dag.SourceMap("push.go", 21, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Registry password", SourceMap: dag.SourceMap("push.go", 23, 2)}).
-							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source URL metadata (e.g., git remote URL)", SourceMap: dag.SourceMap("push.go", 26, 2)}).
-							WithArg("revision", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Revision metadata (e.g., branch@sha1:commit)", SourceMap: dag.SourceMap("push.go", 29, 2)})).
+							WithDescription("PushArtifact builds and pushes an OCI artifact from a directory to a\ncontainer registry. It returns the pushed reference with tag and digest,\ne.g. ghcr.io/org/repo:v1@sha256:...").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 18, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing the artifact files", SourceMap: dag.SourceMap("push.go", 21, 2)}).
+							WithArg("artifact", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OCI artifact address (e.g., oci://ghcr.io/org/repo:tag)", SourceMap: dag.SourceMap("push.go", 23, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry URL for authentication (e.g., ghcr.io)", SourceMap: dag.SourceMap("push.go", 25, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry username", SourceMap: dag.SourceMap("push.go", 27, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Registry password", SourceMap: dag.SourceMap("push.go", 29, 2)}).
+							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source URL metadata (e.g., git remote URL)", SourceMap: dag.SourceMap("push.go", 33, 2), DefaultValue: dagger.JSON("\"local\"")}).
+							WithArg("revision", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Revision metadata (e.g., branch@sha1:commit)", SourceMap: dag.SourceMap("push.go", 37, 2), DefaultValue: dagger.JSON("\"latest\"")})).
 					WithFunction(
 						dag.Function("PushArtifacts",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("PushArtifacts builds and pushes OCI artifacts from multiple directories to a container registry.\nEach directory name is appended to the base artifact address as a tag.").
-							WithSourceMap(dag.SourceMap("push.go", 73, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing subdirectories, each becoming an OCI artifact", SourceMap: dag.SourceMap("push.go", 76, 2)}).
-							WithArg("artifact", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Base OCI artifact address without tag (e.g., oci://ghcr.io/org/repo)", SourceMap: dag.SourceMap("push.go", 78, 2)}).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag to use for all artifacts", SourceMap: dag.SourceMap("push.go", 80, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry URL for authentication (e.g., ghcr.io)", SourceMap: dag.SourceMap("push.go", 82, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry username", SourceMap: dag.SourceMap("push.go", 84, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Registry password", SourceMap: dag.SourceMap("push.go", 86, 2)}).
-							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source URL metadata (e.g., git remote URL)", SourceMap: dag.SourceMap("push.go", 89, 2)}).
-							WithArg("revision", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Revision metadata (e.g., branch@sha1:commit)", SourceMap: dag.SourceMap("push.go", 92, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base image to use for the Flux container", SourceMap: dag.SourceMap("main.go", 15, 2)})), nil
+							WithDescription("PushArtifacts builds and pushes one OCI artifact per subdirectory of src.\nThe name of the subdirectory is appended to the base address; files next to\nthe subdirectories are ignored. It returns one pushed reference per line.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 51, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing subdirectories, each becoming an OCI artifact", SourceMap: dag.SourceMap("push.go", 54, 2)}).
+							WithArg("artifact", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Base OCI artifact address without tag (e.g., oci://ghcr.io/org/repo)", SourceMap: dag.SourceMap("push.go", 56, 2)}).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag to use for all artifacts", SourceMap: dag.SourceMap("push.go", 58, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry URL for authentication (e.g., ghcr.io)", SourceMap: dag.SourceMap("push.go", 60, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry username", SourceMap: dag.SourceMap("push.go", 62, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Registry password", SourceMap: dag.SourceMap("push.go", 64, 2)}).
+							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source URL metadata (e.g., git remote URL)", SourceMap: dag.SourceMap("push.go", 68, 2), DefaultValue: dagger.JSON("\"local\"")}).
+							WithArg("revision", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Revision metadata (e.g., branch@sha1:commit)", SourceMap: dag.SourceMap("push.go", 72, 2), DefaultValue: dagger.JSON("\"latest\"")})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Flux")).
+							WithSourceMap(dag.SourceMap("main.go", 23, 1)).
+							WithArg("fluxVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Flux version, a tag of ghcr.io/fluxcd/flux-cli without the leading v\nrenovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$", SourceMap: dag.SourceMap("main.go", 28, 2), DefaultValue: dagger.JSON("\"2.10.2\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

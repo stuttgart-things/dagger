@@ -474,6 +474,11 @@ tasks:
     cmds:
       - ./tests/smoke/hugo.sh
 
+  test-flux:
+    desc: Test flux
+    cmds:
+      - ./tests/smoke/flux.sh
+
   test-slidev:
     desc: Test slidev
     cmds:
