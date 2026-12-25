@@ -20,6 +20,7 @@ type DockerLintOpts = core.DockerLintOpts
 // DockerMirrorApkPackagesOpts contains options for Docker.MirrorApkPackages
 type DockerMirrorApkPackagesOpts = core.DockerMirrorApkPackagesOpts
 
+// ImageBuild is a built image that can be inspected or pushed.
 type DockerImageBuild = core.DockerImageBuild
 
 // DockerImageBuildPushOpts contains options for DockerImageBuild.Push
