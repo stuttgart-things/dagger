@@ -18,8 +18,5 @@ type OciPushArtifactsOpts = core.OciPushArtifactsOpts
 // OciRegistryServiceOpts contains options for Oci.RegistryService
 type OciRegistryServiceOpts = core.OciRegistryServiceOpts
 
-// OciTestPushArtifactOpts contains options for Oci.TestPushArtifact
-type OciTestPushArtifactOpts = core.OciTestPushArtifactOpts
-
-// OciTestPushArtifactsOpts contains options for Oci.TestPushArtifacts
-type OciTestPushArtifactsOpts = core.OciTestPushArtifactsOpts
+// OciOpts contains options for Query.Oci
+type OciOpts = core.OciOpts

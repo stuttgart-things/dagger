@@ -1,16 +1,42 @@
-// OCI module for building and pushing OCI artifacts
+// Oci packages directories as OCI artifacts and pushes them with the Flux CLI.
 //
-// This module provides functionality for packaging directories into OCI
-// artifacts and pushing them to container registries using the Flux CLI.
-// It is designed for Flux GitOps workflows where Kubernetes manifests,
-// Kustomize overlays, or other configuration are stored as OCI artifacts.
-
+// It is meant for GitOps workflows that keep Kubernetes manifests, Kustomize
+// overlays or other configuration as OCI artifacts.
 package main
+
+import (
+	"dagger/oci/internal/dagger"
+)
+
+// defaultFluxVersion is used when fluxVersion is empty. Keep it in step with
+// the +default of New, which has to be a literal.
+//
+// renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
+const defaultFluxVersion = "2.10.2"
 
 // Oci builds and pushes OCI artifacts using the Flux CLI
 type Oci struct {
-	// Base image to use for the Flux container
+	// +private
+	FluxVersion string
+}
+
+func New(
+	// Flux version, a tag of ghcr.io/fluxcd/flux-cli without the leading v
 	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
+	// renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
+	// +default="2.10.2"
+	fluxVersion string,
+) *Oci {
+	if fluxVersion == "" {
+		fluxVersion = defaultFluxVersion
+	}
+	return &Oci{FluxVersion: fluxVersion}
+}
+
+// container returns the official Flux CLI image. It runs as root because
+// mounted secrets and directories belong to root.
+func (m *Oci) container() *dagger.Container {
+	return dag.Container().
+		From("ghcr.io/fluxcd/flux-cli:v" + m.FluxVersion).
+		WithUser("root")
 }

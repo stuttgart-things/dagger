@@ -569,20 +569,9 @@ tasks:
       SBOM_PATH: /tmp/trivy-sbom.cdx.json
 
   test-oci:
-    desc: Test OCI functions (uses local zot registry, no credentials needed)
+    desc: Test oci
     cmds:
-      - |
-        echo "Testing push-artifact with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifact \
-        --progress plain
-      - |
-        echo "Testing push-artifacts with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifacts \
-        --progress plain
-    vars:
-      MODULE: oci
+      - ./tests/smoke/oci.sh
 
   test-crossplane-smoke:
     desc: Smoke-test the crossplane container (no secrets needed; this is what CI runs)

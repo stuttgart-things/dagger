@@ -13,31 +13,15 @@ import (
 type Oci struct { // oci (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage         *string
-	id                *ID
-	pushArtifact      *string
-	pushArtifacts     *string
-	testPushArtifact  *string
-	testPushArtifacts *string
+	id            *ID
+	pushArtifact  *string
+	pushArtifacts *string
 }
 
 func (r *Oci) WithGraphQLQuery(q *querybuilder.Selection) *Oci {
 	return &Oci{
 		query: q,
 	}
-}
-
-// Base image to use for the Flux container
-func (r *Oci) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // A unique identifier for this Oci.
@@ -92,12 +76,18 @@ func (r *Oci) UnmarshalJSON(bs []byte) error {
 // OciPushArtifactOpts contains options for Oci.PushArtifact
 type OciPushArtifactOpts struct {
 	// Source URL metadata (e.g., git remote URL)
+	//
+	// Default: "local"
 	Source string
 	// Revision metadata (e.g., branch@sha1:commit)
+	//
+	// Default: "latest"
 	Revision string
 }
 
-// PushArtifact builds and pushes an OCI artifact from a directory to a container registry
+// PushArtifact builds and pushes an OCI artifact from a directory to a
+// container registry. It returns the pushed reference with tag and digest,
+// e.g. ghcr.io/org/repo:v1@sha256:...
 func (r *Oci) PushArtifact(ctx context.Context, src *Directory, artifact string, registry string, username string, password *Secret, opts ...OciPushArtifactOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
@@ -130,13 +120,18 @@ func (r *Oci) PushArtifact(ctx context.Context, src *Directory, artifact string,
 // OciPushArtifactsOpts contains options for Oci.PushArtifacts
 type OciPushArtifactsOpts struct {
 	// Source URL metadata (e.g., git remote URL)
+	//
+	// Default: "local"
 	Source string
 	// Revision metadata (e.g., branch@sha1:commit)
+	//
+	// Default: "latest"
 	Revision string
 }
 
-// PushArtifacts builds and pushes OCI artifacts from multiple directories to a container registry.
-// Each directory name is appended to the base artifact address as a tag.
+// PushArtifacts builds and pushes one OCI artifact per subdirectory of src.
+// The name of the subdirectory is appended to the base address; files next to
+// the subdirectories are ignored. It returns one pushed reference per line.
 func (r *Oci) PushArtifacts(ctx context.Context, src *Directory, artifact string, tag string, registry string, username string, password *Secret, opts ...OciPushArtifactsOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
@@ -169,9 +164,7 @@ func (r *Oci) PushArtifacts(ctx context.Context, src *Directory, artifact string
 
 // OciRegistryServiceOpts contains options for Oci.RegistryService
 type OciRegistryServiceOpts struct {
-	// Zot registry image to use
-	//
-	// Default: "ghcr.io/project-zot/zot-linux-amd64:latest"
+	// Zot registry image to use, by default the pinned version
 	Image string
 	// Port to expose the registry on
 	//
@@ -200,64 +193,23 @@ func (r *Oci) RegistryService(opts ...OciRegistryServiceOpts) *Service {
 	}
 }
 
-// OciTestPushArtifactOpts contains options for Oci.TestPushArtifact
-type OciTestPushArtifactOpts struct {
-	// Zot registry image to use
+// OciOpts contains options for Query.Oci
+type OciOpts struct {
+	// Flux version, a tag of ghcr.io/fluxcd/flux-cli without the leading v
+	// renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
 	//
-	// Default: "ghcr.io/project-zot/zot-linux-amd64:latest"
-	RegistryImage string
+	// Default: "2.10.2"
+	FluxVersion string
 }
 
-// TestPushArtifact starts a local zot registry with TLS and pushes a test artifact using flux to verify the push workflow.
-// No external registry credentials are required.
-func (r *Oci) TestPushArtifact(ctx context.Context, opts ...OciTestPushArtifactOpts) (string, error) {
-	if r.testPushArtifact != nil {
-		return *r.testPushArtifact, nil
-	}
-	q := r.query.Select("testPushArtifact")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `registryImage` optional argument
-		if !querybuilder.IsZeroValue(opts[i].RegistryImage) {
-			q = q.Arg("registryImage", opts[i].RegistryImage)
-		}
-	}
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// OciTestPushArtifactsOpts contains options for Oci.TestPushArtifacts
-type OciTestPushArtifactsOpts struct {
-	// Zot registry image to use
-	//
-	// Default: "ghcr.io/project-zot/zot-linux-amd64:latest"
-	RegistryImage string
-}
-
-// TestPushArtifacts starts a local zot registry with TLS and pushes multiple test artifacts using flux to verify the batch push workflow.
-// No external registry credentials are required.
-func (r *Oci) TestPushArtifacts(ctx context.Context, opts ...OciTestPushArtifactsOpts) (string, error) {
-	if r.testPushArtifacts != nil {
-		return *r.testPushArtifacts, nil
-	}
-	q := r.query.Select("testPushArtifacts")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `registryImage` optional argument
-		if !querybuilder.IsZeroValue(opts[i].RegistryImage) {
-			q = q.Arg("registryImage", opts[i].RegistryImage)
-		}
-	}
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *Query) Oci() *Oci { // oci (../../../../:0:0)
+func (r *Query) Oci(opts ...OciOpts) *Oci { // oci (../../../../:0:0)
 	q := r.query.Select("oci")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `fluxVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FluxVersion) {
+			q = q.Arg("fluxVersion", opts[i].FluxVersion)
+		}
+	}
 
 	return &Oci{
 		query: q,
