@@ -104,9 +104,6 @@ func (m *Hugo) BuildSyncExport(
 	}
 
 	staticContentDir, err := m.ExportStaticContent(ctx, siteDir, theme)
-	if err != nil {
-		return nil, err
-	}
 
 	syncedBucket, err := m.SyncMinioBucket(ctx, endpoint, accessKey, secretKey, bucketName, aliasName, insecure)
 
@@ -175,7 +172,8 @@ func (m *Hugo) SyncMinioBucket(
 	// would let guessed MinIO keys be confirmed offline.
 	mcHost := dag.SetSecret("mc-host-"+rand.Text(), mcHostURL)
 
-	repoContent := dag.Directory()
+	var repoContent *dagger.Directory
+	repoContent = dag.Directory()
 
 	ctr := m.container().
 		WithMountedDirectory("/sync", repoContent).

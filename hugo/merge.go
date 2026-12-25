@@ -61,7 +61,7 @@ func (m *Hugo) MergeMarkdowns(
 			if err != nil {
 				return nil, fmt.Errorf("failed to download %s: %w", slide.File, err)
 			}
-			defer func() { _ = resp.Body.Close() }()
+			defer resp.Body.Close()
 
 			if resp.StatusCode != http.StatusOK {
 				return nil, fmt.Errorf("bad response from %s: %s", slide.File, resp.Status)

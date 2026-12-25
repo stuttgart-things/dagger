@@ -523,13 +523,13 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("SyncMinioBucket",
 							dag.TypeDef().WithObject("Directory")).
-							WithSourceMap(dag.SourceMap("export.go", 150, 1)).
-							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 152, 2)}).
-							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 153, 2)}).
-							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 154, 2)}).
-							WithArg("bucketName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 155, 2)}).
-							WithArg("aliasName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 156, 2)}).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 157, 2)})).
+							WithSourceMap(dag.SourceMap("export.go", 147, 1)).
+							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 149, 2)}).
+							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 150, 2)}).
+							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 151, 2)}).
+							WithArg("bucketName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 152, 2)}).
+							WithArg("aliasName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 153, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 154, 2)})).
 					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 10, 2)})), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
