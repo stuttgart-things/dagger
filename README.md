@@ -28,7 +28,6 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [Crane](./crane/README.md)         | Registry Operations             | Image copy, manifest, multi-arch |
 | [KCL](./kcl/README.md)             | KCL Config & CRD Conversion     | KCL CLI, CRD2KCL, validation, OCI push |
 | [OCI](./oci/README.md)             | OCI Artifact Management         | Flux push, batch push, local TLS registry testing |
-| [Flux](./flux/README.md)           | Flux GitOps Artifacts           | Build/push OCI artifacts, batch push, registry auth |
 | [Slidev](./slidev/README.md)       | Presentations / Decks           | Scaffold, dev server, static build from a single `slides.md` |
 | [TechDocs](./techdocs/README.md)   | Backstage TechDocs              | Build docs in CI, publish to S3/MinIO for `builder: external` |
 | [Python](./python/README.md)       | Python Development              | Lint (ruff), tests (pytest), security (bandit), Docker build |
