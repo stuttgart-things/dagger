@@ -9,8 +9,23 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
-func (r *Query) Slidev() *Slidev { // slidev (../../../../:0:0)
+// SlidevOpts contains options for Query.Slidev
+type SlidevOpts struct {
+	// Version of @slidev/cli and @slidev/addon-comark, 53.5.0 or later
+	// renovate: datasource=npm depName=@slidev/cli
+	//
+	// Default: "53.5.2"
+	SlidevVersion string
+}
+
+func (r *Query) Slidev(opts ...SlidevOpts) *Slidev { // slidev (../../../../:0:0)
 	q := r.query.Select("slidev")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `slidevVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].SlidevVersion) {
+			q = q.Arg("slidevVersion", opts[i].SlidevVersion)
+		}
+	}
 
 	return &Slidev{
 		query: q,
@@ -20,26 +35,13 @@ func (r *Query) Slidev() *Slidev { // slidev (../../../../:0:0)
 type Slidev struct { // slidev (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage *string
-	id        *ID
+	id *ID
 }
 
 func (r *Slidev) WithGraphQLQuery(q *querybuilder.Selection) *Slidev {
 	return &Slidev{
 		query: q,
 	}
-}
-
-func (r *Slidev) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // SlidevBuildOpts contains options for Slidev.Build
@@ -101,7 +103,8 @@ type SlidevExportOpts struct {
 	Addons []string
 
 	Extras *Directory
-
+	// pdf, pptx or png
+	//
 	// Default: "pdf"
 	Format string
 
@@ -113,11 +116,7 @@ type SlidevExportOpts struct {
 // Export runs `slidev export` to produce a printable artifact from the deck:
 // a single PDF (default), a PPTX file, or a directory of PNGs (one per slide).
 //
-// Export needs Playwright + headless Chromium, which is not officially
-// supported on Alpine. To keep the rest of the module on the lightweight
-// node:22-alpine base, Export builds its own Debian-based container
-// (node:22-bookworm-slim) with the Chromium system deps and lets Playwright
-// install its bundled browser via `pnpm exec playwright install chromium`.
+// Export runs in the Playwright image, which brings headless Chromium.
 //
 // Returns the directory holding the export output: a single `slides-export.<format>`
 // file for pdf/pptx, or one `<n>.png` per slide for png.

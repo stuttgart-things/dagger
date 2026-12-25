@@ -1,15 +1,14 @@
 package main
 
 import (
-	"context"
 	"dagger/slidev/internal/dagger"
+	"fmt"
 	"strconv"
 )
 
 // Serve runs `slidev` as a long-lived service bound to 0.0.0.0 on the given
 // port. Inputs mirror InitDeck so the caller only ships markdown + css.
 func (m *Slidev) Serve(
-	ctx context.Context,
 	slides *dagger.File,
 	// +optional
 	style *dagger.File,
@@ -26,23 +25,16 @@ func (m *Slidev) Serve(
 ) (*dagger.Service, error) {
 	portNum, err := strconv.Atoi(port)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid port %q: %w", port, err)
 	}
 
-	deckDir, err := m.InitDeck(ctx, slides, style, theme, addons, extras)
-	if err != nil {
-		return nil, err
-	}
-
-	return m.container().
-		WithMountedDirectory("/deck", deckDir).
-		WithWorkdir("/deck").
+	return m.installDeck(m.container(), slides, style, theme, addons, extras, nil).
 		WithExposedPort(portNum).
 		AsService(dagger.ContainerAsServiceOpts{
-			Args: []string{
+			Args: append([]string{
 				"pnpm", "exec", "slidev", "slides.md",
 				"--port", port,
 				"--remote",
-			},
+			}, themeArgs(theme)...),
 		}), nil
 }
