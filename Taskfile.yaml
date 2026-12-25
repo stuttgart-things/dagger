@@ -731,6 +731,11 @@ tasks:
     cmds:
       - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
 
+  test-kubernetes:
+    desc: Test kubernetes
+    cmds:
+      - ./tests/smoke/kubernetes.sh
+
   test-gitlab:
     desc: Test gitlab
     cmds:

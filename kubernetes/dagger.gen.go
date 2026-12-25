@@ -61,21 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Kubernetes) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
+		KubectlVersion string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.KubectlVersion = r.KubectlVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Kubernetes) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
+		KubectlVersion string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.KubectlVersion = concrete.KubectlVersion
 	return nil
 }
 
@@ -355,55 +355,79 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Kubernetes).Kubectl(&parent, ctx, operation, sourceFile, urlSource, kustomizeSource, namespace, kubeConfig, serverSide, additionalFlags)
+		case "":
+			var parent Kubernetes
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var kubectlVersion string
+			if inputArgs["kubectlVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["kubectlVersion"]), &kubectlVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg kubectlVersion", err))
+				}
+			}
+			return New(kubectlVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Kubernetes functions\n\nThis module has been generated via dagger init and serves as a reference to\nbasic module structure as you get started with Dagger.\n\nTwo functions have been pre-created. You can modify, delete, or add to them,\nas needed. They demonstrate usage of arguments and return types using simple\necho and grep commands. The functions can be called from the dagger CLI or\nfrom one of the SDKs.\n\nThe first line in this comment block is a short description line and the\nrest is a long description with more detail on the module's purpose or usage,\nif appropriate. All modules should have a short description.\n").
+			WithDescription("Run kubectl against a cluster: query, apply and delete resources.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Kubernetes", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
+				dag.TypeDef().WithObject("Kubernetes", dagger.TypeDefWithObjectOpts{Description: "Kubernetes runs kubectl against a cluster", SourceMap: dag.SourceMap("main.go", 6, 6)}).
 					WithFunction(
 						dag.Function("CheckResourceStatus",
 							dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind)).
-							WithSourceMap(dag.SourceMap("status.go", 10, 1)).
-							WithArg("kind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "e.g., \"secret\", \"pod\"", SourceMap: dag.SourceMap("status.go", 12, 2)}).
-							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "resource name", SourceMap: dag.SourceMap("status.go", 13, 2)}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "optional namespace", SourceMap: dag.SourceMap("status.go", 14, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("status.go", 15, 2)})).
+							WithDescription("CheckResourceStatus returns whether a resource exists. It is an error if the\ncluster cannot answer, e.g. because it is down or does not know the kind.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("status.go", 13, 1)).
+							WithArg("kind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Kind of the resource, e.g. secret or pod", SourceMap: dag.SourceMap("status.go", 16, 2)}).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the resource", SourceMap: dag.SourceMap("status.go", 18, 2)}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Namespace of the resource, empty for cluster-wide resources", SourceMap: dag.SourceMap("status.go", 20, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("status.go", 21, 2)})).
 					WithFunction(
 						dag.Function("Command",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("command.go", 10, 1)).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "src *dagger.Directory,", SourceMap: dag.SourceMap("command.go", 15, 2), DefaultValue: dagger.JSON("\"get\"")}).
-							WithArg("resourceKind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 18, 2), DefaultValue: dagger.JSON("\"pods\"")}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 20, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 22, 2)}).
-							WithArg("additionalCommand", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 24, 2)}).
-							WithArg("ignoreErrors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 27, 2), DefaultValue: dagger.JSON("false")})).
+							WithDescription("Command runs a kubectl operation, e.g. get, describe or delete, and returns\nits output. It fails if kubectl fails, see ignoreErrors.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("command.go", 15, 1)).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("command.go", 19, 2), DefaultValue: dagger.JSON("\"get\"")}).
+							WithArg("resourceKind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kind and further arguments, e.g. \"secret my-secret -o json\". Read by a\nshell, so quote special characters", SourceMap: dag.SourceMap("command.go", 24, 2), DefaultValue: dagger.JSON("\"pods\"")}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Namespace, ALL for all namespaces, or empty for cluster-wide resources", SourceMap: dag.SourceMap("command.go", 27, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig for the cluster (required)", SourceMap: dag.SourceMap("command.go", 30, 2)}).
+							WithArg("additionalCommand", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Shell command that filters the output, e.g. \"grep ingress\". No match is\nnot an error", SourceMap: dag.SourceMap("command.go", 34, 2)}).
+							WithArg("ignoreErrors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Return the output and the error messages instead of failing", SourceMap: dag.SourceMap("command.go", 38, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("CreateKubeconfigSecret",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("CreateKubeconfigSecret creates or updates a Kubernetes secret from a kubeconfig file\nThis is an idempotent operation using kubectl apply\n\nExample usage:\n\n\tdagger call -m kcl create-kubeconfig-secret \\\n\t  --namespace crossplane-system \\\n\t  --secret-name dev \\\n\t  --kubeconfig-file ./kubeconfig.yaml \\\n\t  --kube-config file:///home/user/.kube/config\n\nParameters:\n- namespace: Kubernetes namespace where the secret will be created\n- secretName: Name of the secret to create\n- kubeconfigFile: kubeconfig file to use as secret data\n- kubeConfig: kubeconfig for authentication (file:// or contents)\n\nReturns the secret creation status").
-							WithSourceMap(dag.SourceMap("secret.go", 27, 1)).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubernetes namespace where secret will be created", SourceMap: dag.SourceMap("secret.go", 32, 2), DefaultValue: dagger.JSON("\"crossplane-system\"")}).
-							WithArg("secretName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the secret to create", SourceMap: dag.SourceMap("secret.go", 36, 2), DefaultValue: dagger.JSON("\"kubeconfig\"")}).
-							WithArg("ToBeCreatedKubeconfigSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret to create secret from", SourceMap: dag.SourceMap("secret.go", 38, 2)}).
-							WithArg("kubeConfigCluster", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret for kubectl authentication", SourceMap: dag.SourceMap("secret.go", 41, 2)})).
+							WithDescription("CreateKubeconfigSecret creates or updates a secret that holds a kubeconfig\nunder the key \"config\".").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("secret.go", 12, 1)).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubernetes namespace where secret will be created", SourceMap: dag.SourceMap("secret.go", 17, 2), DefaultValue: dagger.JSON("\"crossplane-system\"")}).
+							WithArg("secretName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the secret to create", SourceMap: dag.SourceMap("secret.go", 21, 2), DefaultValue: dagger.JSON("\"kubeconfig\"")}).
+							WithArg("ToBeCreatedKubeconfigSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret to create secret from", SourceMap: dag.SourceMap("secret.go", 23, 2)}).
+							WithArg("kubeConfigCluster", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig for the cluster (required)", SourceMap: dag.SourceMap("secret.go", 26, 2)})).
 					WithFunction(
 						dag.Function("Kubectl",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Kubectl applies or manages Kubernetes manifests from files or URLs").
-							WithSourceMap(dag.SourceMap("command.go", 86, 1)).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubectl operation (apply, delete, create, etc.)", SourceMap: dag.SourceMap("command.go", 91, 2), DefaultValue: dagger.JSON("\"apply\"")}).
-							WithArg("sourceFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source file (local file from Dagger)", SourceMap: dag.SourceMap("command.go", 94, 2)}).
-							WithArg("urlSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "URL source (e.g., https://raw.githubusercontent.com/org/repo/main/manifest.yaml)", SourceMap: dag.SourceMap("command.go", 97, 2)}).
-							WithArg("kustomizeSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kustomize directory URL (e.g., https://github.com/org/repo/path/to/kustomize)", SourceMap: dag.SourceMap("command.go", 100, 2)}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Namespace for the operation", SourceMap: dag.SourceMap("command.go", 103, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret for authentication", SourceMap: dag.SourceMap("command.go", 106, 2)}).
-							WithArg("serverSide", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Use server-side apply (only valid with apply operation)", SourceMap: dag.SourceMap("command.go", 110, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("additionalFlags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Additional kubectl flags (e.g., \"--dry-run=client -o yaml\")", SourceMap: dag.SourceMap("command.go", 113, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 20, 2)})), nil
+							WithDescription("Kubectl applies or manages Kubernetes manifests from files or URLs.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("command.go", 103, 1)).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubectl operation (apply, delete, create, etc.)", SourceMap: dag.SourceMap("command.go", 108, 2), DefaultValue: dagger.JSON("\"apply\"")}).
+							WithArg("sourceFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source file (local file from Dagger)", SourceMap: dag.SourceMap("command.go", 111, 2)}).
+							WithArg("urlSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "URL source (e.g., https://raw.githubusercontent.com/org/repo/main/manifest.yaml)", SourceMap: dag.SourceMap("command.go", 114, 2)}).
+							WithArg("kustomizeSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kustomize directory URL (e.g., https://github.com/org/repo/path/to/kustomize)", SourceMap: dag.SourceMap("command.go", 117, 2)}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Namespace for the operation", SourceMap: dag.SourceMap("command.go", 120, 2)}).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig for the cluster (required)", SourceMap: dag.SourceMap("command.go", 123, 2)}).
+							WithArg("serverSide", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Use server-side apply (only valid with apply operation)", SourceMap: dag.SourceMap("command.go", 127, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("additionalFlags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Additional kubectl flags (e.g., \"--dry-run=client -o yaml\")", SourceMap: dag.SourceMap("command.go", 130, 2)})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Kubernetes")).
+							WithSourceMap(dag.SourceMap("main.go", 11, 1)).
+							WithArg("kubectlVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of kubectl, a tag of alpine/k8s. Supported are clusters that are\nat most one minor version older or newer\nrenovate: datasource=docker depName=alpine/k8s", SourceMap: dag.SourceMap("main.go", 17, 2), DefaultValue: dagger.JSON("\"1.36.8\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
