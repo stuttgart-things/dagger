@@ -45,7 +45,7 @@ dagger call -m gitlab list-projects \
 
 ```bash
 # Clone GitLab repository
-dagger call -m gitlab clone \
+dagger call -m gitlab clone-with-token \
   --repo-url https://gitlab.com/Lab/stuttgart-things/idp/docs.git \
   --token env://GITLAB_TOKEN \
   --branch main \
@@ -131,7 +131,7 @@ dagger call -m gitlab print-merge-request-file-changes \
 ### Repository Cloning
 
 ```bash
-dagger call -m gitlab clone \
+dagger call -m gitlab clone-with-token \
   --repo-url https://gitlab.com/group/project.git \
   --token env://GITLAB_TOKEN \
   --branch main \

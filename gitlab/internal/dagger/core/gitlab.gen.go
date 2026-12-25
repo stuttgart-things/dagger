@@ -29,7 +29,7 @@ func (r *Gitlab) WithGraphQLQuery(q *querybuilder.Selection) *Gitlab {
 	}
 }
 
-// Clone clones a git repo using a container and returns the Directory
+// CloneWithToken clones a git repo using a container and returns the Directory
 func (r *Gitlab) CloneWithToken(repoUrl string, token *Secret, branch string) *Directory {
 	assertNotNil("token", token)
 	q := r.query.Select("cloneWithToken")
