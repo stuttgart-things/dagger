@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"strings"
+	"net/http"
+	"net/url"
+	"time"
 
 	"dagger/gitlab/internal/dagger"
 )
 
-// ListGitlabPipelines lists CI/CD pipelines for a GitLab project using the glab CLI.
-// Returns the pipeline list as JSON.
+// ListGitlabPipelines lists the latest CI/CD pipelines of a GitLab project as
+// a JSON array, newest first.
+// +cache="never"
 func (g *Gitlab) ListGitlabPipelines(
 	ctx context.Context,
 	// GitLab project path in format "group/project" or "group/subgroup/project"
@@ -26,42 +30,36 @@ func (g *Gitlab) ListGitlabPipelines(
 	// Filter by pipeline status (running, pending, success, failed, canceled, skipped, created, manual)
 	// +optional
 	status string,
+	// Number of pipelines to return, at most 100
+	// +optional
+	// +default=30
+	limit int,
 ) (string, error) {
-
-	ctr, err := g.container(ctx)
+	c, err := newClient(ctx, gitlabHost, token)
 	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
+		return "", err
 	}
 
-	ctr = ctr.
-		WithSecretVariable("GITLAB_TOKEN", token).
-		WithEnvVariable("GITLAB_HOST", gitlabHost)
-
-	args := []string{"glab", "ci", "list", "-R", repository, "--output", "json"}
-
+	query := url.Values{"per_page": {fmt.Sprint(limit)}}
 	if ref != "" {
-		args = append(args, "--ref", ref)
+		query.Set("ref", ref)
 	}
-
 	if status != "" {
-		args = append(args, "--status", status)
+		query.Set("status", status)
 	}
 
-	output, err := ctr.
-		WithEntrypoint([]string{}).
-		WithExec(args).
-		Stdout(ctx)
-
+	data, _, err := c.do(ctx, http.MethodGet, "projects/"+escapePath(repository)+"/pipelines?"+query.Encode(), nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to list pipelines: %w", err)
 	}
 
-	return strings.TrimSpace(output), nil
+	return string(data), nil
 }
 
-// WaitForGitlabPipeline waits for a GitLab pipeline to reach a terminal state
-// (success, failed, canceled, or skipped) by polling the GitLab API.
-// Returns the full pipeline JSON response once the pipeline completes.
+// WaitForGitlabPipeline waits for a GitLab pipeline to finish (success,
+// failed, canceled or skipped) or to stop at a manual job. Returns the full
+// pipeline JSON; a failed pipeline is not an error of this function.
+// +cache="never"
 func (g *Gitlab) WaitForGitlabPipeline(
 	ctx context.Context,
 	// GitLab project path in format "group/project" or "group/subgroup/project"
@@ -83,49 +81,49 @@ func (g *Gitlab) WaitForGitlabPipeline(
 	// +default=600
 	timeout int,
 ) (string, error) {
-
-	ctr, err := g.container(ctx)
+	c, err := newClient(ctx, gitlabHost, token)
 	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
+		return "", err
 	}
 
-	ctr = ctr.
-		WithSecretVariable("GITLAB_TOKEN", token).
-		WithEnvVariable("GITLAB_HOST", gitlabHost)
+	return c.waitForPipeline(ctx, repository, pipelineID,
+		time.Duration(interval)*time.Second, time.Duration(timeout)*time.Second)
+}
 
-	// URL-encode the repository path for the API
-	encodedRepo := strings.ReplaceAll(repository, "/", "%%2F")
+func (c *client) waitForPipeline(
+	ctx context.Context,
+	repository string,
+	pipelineID string,
+	interval time.Duration,
+	timeout time.Duration,
+) (string, error) {
+	path := "projects/" + escapePath(repository) + "/pipelines/" + url.PathEscape(pipelineID)
 
-	waitScript := fmt.Sprintf(`
-END_TIME=$(($(date +%%s) + %d))
-while true; do
-  RESPONSE=$(glab api "projects/%s/pipelines/%s" --hostname "%s" 2>&1)
-  STATUS=$(echo "$RESPONSE" | jq -r '.status // empty')
-  if [ -z "$STATUS" ]; then
-    echo "error: failed to get pipeline status: $RESPONSE" >&2
-    exit 1
-  fi
-  case "$STATUS" in
-    success|failed|canceled|skipped|manual)
-      echo "$RESPONSE"
-      exit 0
-      ;;
-  esac
-  if [ $(date +%%s) -ge $END_TIME ]; then
-    echo "timeout: pipeline still in status '$STATUS' after %d seconds" >&2
-    exit 1
-  fi
-  sleep %d
-done`, timeout, encodedRepo, pipelineID, gitlabHost, timeout, interval)
+	for deadline := time.Now().Add(timeout); ; {
+		data, _, err := c.do(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return "", fmt.Errorf("failed to get pipeline status: %w", err)
+		}
 
-	output, err := ctr.
-		WithEntrypoint([]string{}).
-		WithExec([]string{"sh", "-c", waitScript}).
-		Stdout(ctx)
+		var pipeline struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(data, &pipeline); err != nil {
+			return "", fmt.Errorf("failed to parse pipeline: %w", err)
+		}
 
-	if err != nil {
-		return "", fmt.Errorf("failed waiting for pipeline: %w", err)
+		switch pipeline.Status {
+		case "success", "failed", "canceled", "skipped", "manual":
+			return string(data), nil
+		}
+		if time.Now().Add(interval).After(deadline) {
+			return "", fmt.Errorf("timeout: pipeline still in status %q after %s", pipeline.Status, timeout)
+		}
+
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(interval):
+		}
 	}
-
-	return strings.TrimSpace(output), nil
 }

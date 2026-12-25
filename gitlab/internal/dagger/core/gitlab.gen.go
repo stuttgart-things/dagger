@@ -18,7 +18,7 @@ type Gitlab struct { // gitlab (../../../../:0:0)
 	listGitlabPipelines          *string
 	listMergeRequests            *string
 	listProjects                 *string
-	printMergeRequestFileChanges *Void
+	printMergeRequestFileChanges *string
 	updateMergeRequestState      *Void
 	waitForGitlabPipeline        *string
 }
@@ -42,7 +42,8 @@ func (r *Gitlab) CloneWithToken(repoUrl string, token *Secret, branch string) *D
 	}
 }
 
-// GetMergeRequestID finds the MR ID (IID) by title
+// GetMergeRequestID finds the MR ID (IID) by its exact title. If several
+// merge requests share the title, the newest one wins.
 func (r *Gitlab) GetMergeRequestID(ctx context.Context, token *Secret, server string, projectId string, mergeRequestTitle string) (string, error) {
 	assertNotNil("token", token)
 	if r.getMergeRequestId != nil {
@@ -137,10 +138,14 @@ type GitlabListGitlabPipelinesOpts struct {
 	Ref string
 	// Filter by pipeline status (running, pending, success, failed, canceled, skipped, created, manual)
 	Status string
+	// Number of pipelines to return, at most 100
+	//
+	// Default: 30
+	Limit int
 }
 
-// ListGitlabPipelines lists CI/CD pipelines for a GitLab project using the glab CLI.
-// Returns the pipeline list as JSON.
+// ListGitlabPipelines lists the latest CI/CD pipelines of a GitLab project as
+// a JSON array, newest first.
 func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, token *Secret, opts ...GitlabListGitlabPipelinesOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.listGitlabPipelines != nil {
@@ -160,6 +165,10 @@ func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, tok
 		if !querybuilder.IsZeroValue(opts[i].Status) {
 			q = q.Arg("status", opts[i].Status)
 		}
+		// `limit` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Limit) {
+			q = q.Arg("limit", opts[i].Limit)
+		}
 	}
 	q = q.Arg("repository", repository)
 	q = q.Arg("token", token)
@@ -170,7 +179,8 @@ func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, tok
 	return response, q.Execute(ctx)
 }
 
-// ListMergeRequestChanges lists changed files between MR source and target branch
+// ListMergeRequestChanges lists changed files between MR source and target
+// branch. Deleted files are listed with their old path.
 func (r *Gitlab) ListMergeRequestChanges(ctx context.Context, server string, token *Secret, projectId string, mergeRequestId string) ([]string, error) {
 	assertNotNil("token", token)
 	q := r.query.Select("listMergeRequestChanges")
@@ -185,13 +195,27 @@ func (r *Gitlab) ListMergeRequestChanges(ctx context.Context, server string, tok
 	return response, q.Execute(ctx)
 }
 
-// ListMergeRequests fetches all MRs for a given project
-func (r *Gitlab) ListMergeRequests(ctx context.Context, server string, token *Secret, projectId string) (string, error) {
+// GitlabListMergeRequestsOpts contains options for Gitlab.ListMergeRequests
+type GitlabListMergeRequestsOpts struct {
+	// Only merge requests in this state: opened, closed, locked, merged or all
+	//
+	// Default: "all"
+	State string
+}
+
+// ListMergeRequests lists all MRs of a project as a JSON array, newest first
+func (r *Gitlab) ListMergeRequests(ctx context.Context, server string, token *Secret, projectId string, opts ...GitlabListMergeRequestsOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.listMergeRequests != nil {
 		return *r.listMergeRequests, nil
 	}
 	q := r.query.Select("listMergeRequests")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `state` optional argument
+		if !querybuilder.IsZeroValue(opts[i].State) {
+			q = q.Arg("state", opts[i].State)
+		}
+	}
 	q = q.Arg("server", server)
 	q = q.Arg("token", token)
 	q = q.Arg("projectId", projectId)
@@ -202,7 +226,7 @@ func (r *Gitlab) ListMergeRequests(ctx context.Context, server string, token *Se
 	return response, q.Execute(ctx)
 }
 
-// ListProjects lists all projects in a given group (with pagination)
+// ListProjects lists all projects in a given group as a JSON array
 func (r *Gitlab) ListProjects(ctx context.Context, server string, token *Secret, groupPath string) (string, error) {
 	assertNotNil("token", token)
 	if r.listProjects != nil {
@@ -219,10 +243,12 @@ func (r *Gitlab) ListProjects(ctx context.Context, server string, token *Secret,
 	return response, q.Execute(ctx)
 }
 
-func (r *Gitlab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl string, server string, token *Secret, projectId string, mergeRequestId string, branch string) error {
+// PrintMergeRequestFileChanges returns the content of all files an MR changes,
+// as they are on the given branch
+func (r *Gitlab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl string, server string, token *Secret, projectId string, mergeRequestId string, branch string) (string, error) {
 	assertNotNil("token", token)
 	if r.printMergeRequestFileChanges != nil {
-		return nil
+		return *r.printMergeRequestFileChanges, nil
 	}
 	q := r.query.Select("printMergeRequestFileChanges")
 	q = q.Arg("repoUrl", repoUrl)
@@ -232,7 +258,10 @@ func (r *Gitlab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl strin
 	q = q.Arg("mergeRequestId", mergeRequestId)
 	q = q.Arg("branch", branch)
 
-	return q.Execute(ctx)
+	var response string
+
+	q = q.Bind(&response)
+	return response, q.Execute(ctx)
 }
 
 // UpdateMergeRequestState updates the state of a Merge Request (e.g., merge, close)
@@ -267,9 +296,9 @@ type GitlabWaitForGitlabPipelineOpts struct {
 	Timeout int
 }
 
-// WaitForGitlabPipeline waits for a GitLab pipeline to reach a terminal state
-// (success, failed, canceled, or skipped) by polling the GitLab API.
-// Returns the full pipeline JSON response once the pipeline completes.
+// WaitForGitlabPipeline waits for a GitLab pipeline to finish (success,
+// failed, canceled or skipped) or to stop at a manual job. Returns the full
+// pipeline JSON; a failed pipeline is not an error of this function.
 func (r *Gitlab) WaitForGitlabPipeline(ctx context.Context, repository string, pipelineId string, token *Secret, opts ...GitlabWaitForGitlabPipelineOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.waitForGitlabPipeline != nil {

@@ -741,7 +741,12 @@ tasks:
       USERNAME: patrick-hermann-sva
 
   test-gitlab:
-    desc: Test gitlab functions
+    desc: Test gitlab
+    cmds:
+      - ./tests/smoke/gitlab.sh
+
+  test-gitlab-instance:
+    desc: Test gitlab against your own instance (GITLAB_TOKEN and .env, see README)
     cmds:
       - |
         dagger call -m {{ .MODULE }} list-projects \
