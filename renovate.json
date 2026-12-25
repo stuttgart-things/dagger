@@ -18,7 +18,7 @@
       "enabled": false
     },
     {
-      "description": "Go dependencies written by the Dagger Go SDK codegen (`dagger develop`): GraphQL client, querybuilder, OpenTelemetry, grpc, x/sync. Renovate cannot update their go.sum without running the codegen (renovate/artifacts fails), and the SDK pins them to versions it is tested with. They move with the engine version, via `dagger develop`.",
+      "description": "Go dependencies written by the Dagger Go SDK codegen (`dagger generate`): GraphQL client, querybuilder, OpenTelemetry, grpc, x/sync. Renovate cannot update their go.sum without running the codegen (renovate/artifacts fails), and the SDK pins them to versions it is tested with. They move with the engine version, via `dagger generate`.",
       "matchManagers": [
         "gomod"
       ],

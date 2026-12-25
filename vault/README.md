@@ -17,7 +17,7 @@ To add a new consumer:
 
 ```bash
 cd <your-module>
-dagger install ../vault
+dagger module client add ../vault --sdk=go -y
 ```
 
 Then in your Go code:
