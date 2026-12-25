@@ -1,213 +1,143 @@
 package main
 
 import (
-	"context"
-	"crypto/rand"
 	"dagger/hugo/internal/dagger"
-	"fmt"
-	"strconv"
 	"strings"
+	"time"
 )
 
+// rcloneVersion is the rclone/rclone tag used to read buckets.
+//
+// renovate: datasource=docker depName=rclone/rclone
+const rcloneVersion = "1.76.1"
+
+// ExportStaticContent builds an existing site and returns the static content.
+// The theme is vendored if the site does not bring it.
 func (m *Hugo) ExportStaticContent(
-	ctx context.Context,
+	// Site directory, e.g. from init-site
 	siteDir *dagger.Directory,
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	// +optional
 	// +default="github.com/joshed-io/reveal-hugo"
 	theme string,
-) (*dagger.Directory, error) {
-	// Create container with mounted site directory
+) *dagger.Directory {
+	themePath, _ := splitTheme(theme)
+
 	ctr := m.container().
-		WithMountedDirectory("/src", siteDir).
+		WithDirectory("/src", siteDir).
 		WithWorkdir("/src")
 
-	ctr = ctr.WithExec([]string{
-		"hugo",
-		"mod",
-		"get", // Fixed quote escaping
-		theme,
-	})
-
-	ctr = ctr.WithExec([]string{
-		"hugo",
-		"mod",
-		"vendor", // Fixed quote escaping
-	})
-
-	// Patch vendored theme to fix Hugo v0.157+ compatibility (.Site.Author removed)
-	headPath := fmt.Sprintf("_vendor/%s/layouts/partials/layout/head.html", theme)
-	ctr = ctr.WithExec([]string{
-		"sh", "-c",
-		fmt.Sprintf(`[ -f "%s" ] && sed -i 's/\.Site\.Author\.name/site.Title/g' "%s" || true`, headPath, headPath),
-	})
-
-	// Run Hugo build command with proper arguments
-	ctr = ctr.WithExec([]string{
-		"hugo",
-		"--minify",
-		"--baseURL=/",
-		"--cleanDestinationDir",
-		"--theme", theme,
-	})
-
-	// Use sed to replace /%22/%22/ with /
-	ctr = ctr.WithExec([]string{
-		"sh", "-c",
-		`sed -i 's|/%22/%22/|/|g' public/index.html`,
-	})
-
-	// RETURN THE GENERATED PUBLIC DIRECTORY WITH STATIC CONTENT
-	return ctr.Directory("public"), nil
-}
-
-func (m *Hugo) BuildAndExport(
-	ctx context.Context,
-	name string,
-	config *dagger.File,
-	content *dagger.Directory,
-	// The Theme to use
-	// +optional
-	// +default="github.com/joshed-io/reveal-hugo"
-	theme string,
-) (*dagger.Directory, error) {
-	// Initialize the site
-	siteDir, err := m.InitSite(ctx, name, config, content, theme)
-	if err != nil {
-		return nil, err
-	}
-
-	// Export static content
-	return m.ExportStaticContent(ctx, siteDir, theme)
-}
-
-func (m *Hugo) BuildSyncExport(
-	ctx context.Context,
-	name string,
-	config *dagger.File,
-	content *dagger.Directory,
-	// The Theme to use
-	// +optional
-	// +default="github.com/joshed-io/reveal-hugo"
-	theme string,
-	endpoint string,
-	accessKey *dagger.Secret,
-	secretKey *dagger.Secret,
-	bucketName string,
-	aliasName string,
-	insecure bool,
-) (*dagger.Directory, error) {
-	// Initialize the site
-	siteDir, err := m.InitSite(ctx, name, config, content, theme)
-	if err != nil {
-		return nil, err
-	}
-
-	staticContentDir, err := m.ExportStaticContent(ctx, siteDir, theme)
-
-	syncedBucket, err := m.SyncMinioBucket(ctx, endpoint, accessKey, secretKey, bucketName, aliasName, insecure)
-
-	if err != nil {
-		return nil, fmt.Errorf("FAILED TO SYNC MINIO BUCKET: %w", err)
-	}
-
-	finalDir := staticContentDir.WithDirectory("images", syncedBucket)
-
-	// Escape slashes in endpoint for use in sed
-	safeEndpoint := strings.ReplaceAll(endpoint, "/", `\/`)
-	safeBucket := strings.ReplaceAll(bucketName, "/", `\/`)
-
-	// Build the full match string
-	matchPrefix := fmt.Sprintf("%s/%s/", safeEndpoint, safeBucket)
-
-	replaceCmd := fmt.Sprintf(
-		`find . -name '*.html' -exec sed -i 's|%s|images/|g' {} +`,
-		matchPrefix,
-	)
-
-	ctr := m.container().
-		WithMountedDirectory("/src", finalDir).
-		WithWorkdir("/src").
-		WithExec([]string{"sh", "-c", replaceCmd})
-	// ctr := m.container().
-	// 	WithMountedDirectory("/src", finalDir).
-	// 	WithWorkdir("/src").
-	// 	WithExec([]string{
-	// 		"sh", "-c",
-	// 		`find . -name '*.html' -exec sed -i 's|https://artifacts.automation.sthings-vsphere.labul.sva.de/idp/|images/|g' {} +`,
-	// 	})
-
-	// Get the modified directory from the container
-	updatedDir := ctr.Directory("/src")
-
-	// Export static content
-	return updatedDir, nil
-}
-
-func (m *Hugo) SyncMinioBucket(
-	ctx context.Context,
-	endpoint string,
-	accessKey *dagger.Secret,
-	secretKey *dagger.Secret,
-	bucketName string,
-	aliasName string,
-	insecure bool,
-) (*dagger.Directory, error) {
-
-	endpoint = strings.TrimPrefix(endpoint, "https://")
-	notSecure := strconv.FormatBool(insecure)
-
-	accessKeyStr, err := accessKey.Plaintext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("FAILED TO GET ACCESS KEY SECRET: %w", err)
-	}
-
-	secretKeyStr, err := secretKey.Plaintext(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("FAILED TO GET SECRET KEY SECRET: %w", err)
-	}
-
-	mcHostURL := fmt.Sprintf("https://%s:%s@%s", accessKeyStr, secretKeyStr, endpoint) // # pragma: allowlist secret
-	// Random name: secret names can appear in traces, and a hash of the URL
-	// would let guessed MinIO keys be confirmed offline.
-	mcHost := dag.SetSecret("mc-host-"+rand.Text(), mcHostURL)
-
-	var repoContent *dagger.Directory
-	repoContent = dag.Directory()
-
-	ctr := m.container().
-		WithMountedDirectory("/sync", repoContent).
-		From("minio/mc:latest").
-		WithEnvVariable("MC_INSECURE", notSecure).
-		// A secret, not a plain env var: the keys would otherwise be an op
-		// argument that --progress plain prints (#318).
-		WithSecretVariable("MC_HOST_"+strings.ToLower(aliasName), mcHost)
-
-	output, err := ctr.WithExec([]string{
-		"mc", "ls",
-		aliasName,
-	}).Stdout(ctx)
-
-	if err != nil {
-		panic(err)
-	}
-
-	fmt.Println("ALL BUCKETS: ", output)
-
-	ctr = ctr.
-		WithMountedDirectory("/sync", repoContent).
+	return withVendoredTheme(ctr, theme).
 		WithExec([]string{
-			"mc", "mirror",
-			aliasName + "/" + bucketName, "/sync",
-		})
-
-	if err != nil {
-		panic(err)
-	}
-
-	outputDir := ctr.Directory("/sync")
-
-	return outputDir, nil
+			"hugo",
+			"--minify",
+			"--baseURL=/",
+			"--cleanDestinationDir",
+			"--theme", themePath,
+		}).
+		// Replace /%22/%22/ with /
+		WithExec([]string{"sed", "-i", "s|/%22/%22/|/|g", "public/index.html"}).
+		Directory("public")
 }
 
-// pragma: allowlist secret
+// BuildAndExport creates a site, builds it and returns the static content
+func (m *Hugo) BuildAndExport(
+	// Name of the site and of its Hugo module
+	name string,
+	// Hugo configuration (hugo.toml)
+	config *dagger.File,
+	// Content directory
+	content *dagger.Directory,
+	// The Theme to use, as a Hugo module path with an optional @version
+	// +optional
+	// +default="github.com/joshed-io/reveal-hugo"
+	theme string,
+) *dagger.Directory {
+	return m.ExportStaticContent(m.InitSite(name, config, content, theme), theme)
+}
+
+// BuildSyncExport builds a site, copies a bucket to images/ and points links
+// to that bucket at the local copies
+// +cache="never"
+func (m *Hugo) BuildSyncExport(
+	// Name of the site and of its Hugo module
+	name string,
+	// Hugo configuration (hugo.toml)
+	config *dagger.File,
+	// Content directory
+	content *dagger.Directory,
+	// The Theme to use, as a Hugo module path with an optional @version
+	// +optional
+	// +default="github.com/joshed-io/reveal-hugo"
+	theme string,
+	// S3 endpoint as used in the links, e.g. https://minio.example.com
+	endpoint string,
+	// S3 access key
+	accessKey *dagger.Secret,
+	// S3 secret key
+	secretKey *dagger.Secret,
+	// Bucket to copy
+	bucketName string,
+	// Not used anymore, kept for existing callers
+	// +optional
+	aliasName string,
+	// Skip TLS verification of the endpoint
+	// +optional
+	insecure bool,
+) *dagger.Directory {
+	site := m.BuildAndExport(name, config, content, theme).
+		WithDirectory("images", m.SyncMinioBucket(endpoint, accessKey, secretKey, bucketName, aliasName, insecure))
+
+	bucketURL := strings.ReplaceAll(strings.TrimSuffix(endpoint, "/")+"/"+bucketName+"/", ".", `\.`)
+
+	return m.container().
+		WithDirectory("/src", site).
+		WithWorkdir("/src").
+		WithExec([]string{
+			"find", ".", "-name", "*.html",
+			"-exec", "sed", "-i", "s|" + bucketURL + "|images/|g", "{}", "+",
+		}).
+		Directory("/src")
+}
+
+// SyncMinioBucket returns the content of a bucket on MinIO or another S3
+// compatible storage
+// +cache="never"
+func (m *Hugo) SyncMinioBucket(
+	// S3 endpoint; https is assumed when it has no scheme
+	endpoint string,
+	// S3 access key
+	accessKey *dagger.Secret,
+	// S3 secret key
+	secretKey *dagger.Secret,
+	// Bucket to copy
+	bucketName string,
+	// Not used anymore, kept for existing callers
+	// +optional
+	aliasName string,
+	// Skip TLS verification of the endpoint
+	// +optional
+	insecure bool,
+) *dagger.Directory {
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "https://" + endpoint
+	}
+
+	args := []string{"rclone", "copy", "src:" + bucketName, "/sync"}
+	if insecure {
+		args = append(args, "--no-check-certificate")
+	}
+
+	return dag.Container().
+		From("rclone/rclone:"+rcloneVersion).
+		WithEnvVariable("RCLONE_CONFIG_SRC_TYPE", "s3").
+		WithEnvVariable("RCLONE_CONFIG_SRC_PROVIDER", "Minio").
+		WithEnvVariable("RCLONE_CONFIG_SRC_ENDPOINT", endpoint).
+		WithSecretVariable("RCLONE_CONFIG_SRC_ACCESS_KEY_ID", accessKey).
+		WithSecretVariable("RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY", secretKey).
+		WithDirectory("/sync", dag.Directory()).
+		// The bucket can change between runs, so never reuse a cached copy.
+		WithEnvVariable("CACHE_BUSTER", time.Now().UTC().Format(time.RFC3339Nano)).
+		WithExec(args).
+		Directory("/sync")
+}
