@@ -15,7 +15,6 @@ type Git struct { // git (../../../../:0:0)
 	addFileToGithubBranch    *string
 	addFilesToGithubBranch   *string
 	addFolderToGithubBranch  *string
-	baseImage                *string
 	createGithubBranch       *string
 	createGithubIssue        *string
 	createGithubPullRequest  *string
@@ -168,30 +167,16 @@ func (r *Git) AddFolderToGithubBranch(ctx context.Context, repository string, br
 	return response, q.Execute(ctx)
 }
 
-func (r *Git) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // GitCloneGithubOpts contains options for Git.CloneGithub
 type GitCloneGithubOpts struct {
-	// Ref/Branch to checkout - If not specified, defaults to "main"
+	// Branch or tag to check out
 	//
 	// Default: "main"
 	Ref string
 }
 
-// CloneGithub clones a GitHub repository and checks out the specified branch or ref.
-// It uses the GitHub CLI to perform the clone operation with authentication,
-// then checks out the requested ref/branch. Returns a Dagger Directory containing
-// the cloned repository at the specified ref.
+// CloneGithub clones a GitHub repository and checks out the specified branch
+// or tag. Returns the repository with its full history.
 func (r *Git) CloneGithub(repository string, token *Secret, opts ...GitCloneGithubOpts) *Directory {
 	assertNotNil("token", token)
 	q := r.query.Select("cloneGithub")
@@ -211,15 +196,20 @@ func (r *Git) CloneGithub(repository string, token *Secret, opts ...GitCloneGith
 
 // GitCreateGithubBranchOpts contains options for Git.CreateGithubBranch
 type GitCreateGithubBranchOpts struct {
-	// Base ref/branch to create from (e.g., "main", "develop")
+	// Base branch to create from (e.g., "main", "develop")
 	//
 	// Default: "main"
 	BaseBranch string
+	// What to do with an existing branch: "reset" it to the base branch
+	// (drops its commits), "keep" it as it is, or "fail"
+	//
+	// Default: "reset"
+	IfExists string
 }
 
 // CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.
-// If the branch already exists, it returns an error.
-// Returns the name of the created branch.
+// By default an existing branch is reset to the base branch, which drops the
+// commits on it; see ifExists. Returns the name of the branch.
 func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBranch string, token *Secret, opts ...GitCreateGithubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubBranch != nil {
@@ -230,6 +220,10 @@ func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBran
 		// `baseBranch` optional argument
 		if !querybuilder.IsZeroValue(opts[i].BaseBranch) {
 			q = q.Arg("baseBranch", opts[i].BaseBranch)
+		}
+		// `ifExists` optional argument
+		if !querybuilder.IsZeroValue(opts[i].IfExists) {
+			q = q.Arg("ifExists", opts[i].IfExists)
 		}
 	}
 	q = q.Arg("repository", repository)
@@ -244,20 +238,18 @@ func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBran
 
 // GitCreateGithubIssueOpts contains options for Git.CreateGithubIssue
 type GitCreateGithubIssueOpts struct {
-	// Ref/Branch to checkout - If not specified, defaults to "main"
+	// Not used anymore, kept for existing callers
 	//
 	// Default: "main"
 	Ref string
-
+	// Label, or several separated by commas
 	Label string
-
+	// GitHub logins to assign
 	Assignees []string
 }
 
 // CreateGithubIssue creates a new GitHub issue in the specified repository.
-// It clones the repository, authenticates using the provided token, and uses
-// the GitHub CLI to create an issue with the given title, body, optional labels,
-// and optional assignees. Returns the URL of the created issue.
+// Returns the URL of the created issue.
 func (r *Git) CreateGithubIssue(ctx context.Context, repository string, title string, body string, token *Secret, opts ...GitCreateGithubIssueOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubIssue != nil {
@@ -337,7 +329,6 @@ func (r *Git) CreateGithubPullRequest(ctx context.Context, repository string, he
 }
 
 // DeleteGithubBranch deletes a branch from a GitHub repository.
-// This will delete the branch from the remote repository.
 // Returns a success message with the deleted branch name.
 func (r *Git) DeleteGithubBranch(ctx context.Context, repository string, branch string, token *Secret) (string, error) {
 	assertNotNil("token", token)
@@ -455,6 +446,7 @@ func (r *Git) ListGithubWorkflowRuns(ctx context.Context, repository string, tok
 
 // WaitForGithubWorkflowRun waits for a GitHub Actions workflow run to complete
 // using gh run watch, then returns the final run state as JSON.
+// A failed run is not an error of this function: check "conclusion".
 func (r *Git) WaitForGithubWorkflowRun(ctx context.Context, repository string, runId string, token *Secret) (string, error) {
 	assertNotNil("token", token)
 	if r.waitForGithubWorkflowRun != nil {

@@ -153,7 +153,7 @@ export --path=/tmp/image-nginx.json
 <details><summary><b>GIT</b></summary>
 
 ```bash
-dagger call -m git clone-git-hub \
+dagger call -m git clone-github \
 --repository stuttgart-things/stuttgart-things \
 --ref main \
 --token env://GITHUB_TOKEN \

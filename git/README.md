@@ -104,8 +104,7 @@ dagger call -m git create-github-issue \
 --token env://GITHUB_TOKEN \
 --title "Bug: Application crashes on startup" \
 --body "The application crashes when started with empty config" \
---label bug \
---label automation
+--label bug,automation
 ```
 
 ### List GitHub Workflow Runs
@@ -180,6 +179,22 @@ dagger call -m git create-github-pull-request \
 
 ## Notes
 
+- Results are never cached: every call reads or writes on GitHub again
+- `create-github-branch` resets an existing branch to the base branch by default, which drops the commits on it. Use `--if-exists keep` to commit on top, or `--if-exists fail` to stop
+- `wait-for-github-workflow-run` returns JSON and also succeeds for a failed run: check `conclusion`
+
 - Default author: "Dagger Bot" / "bot@dagger.io" (override with `--author-name` / `--author-email`)
 - Branch must exist before adding files (create it first with `create-github-branch`)
 - Each `add-*` call creates a separate commit
+
+## Testing
+
+Every function needs a token and most of them write, so the test does not run
+in CI. It creates a branch, commits, one issue and one pull request in a
+repository of your choice, and closes or deletes them again:
+
+```bash
+gh repo create <owner>/<name> --private --add-readme
+export GITHUB_TOKEN=$(gh auth token)
+task test-git GIT_TEST_REPO=<owner>/<name>
+```

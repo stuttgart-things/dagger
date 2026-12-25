@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Git) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Git) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -389,7 +383,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg token", err))
 				}
 			}
-			return (*Git).CloneGithub(&parent, ctx, repository, ref, token), nil
+			return (*Git).CloneGithub(&parent, repository, ref, token), nil
 		case "CreateGithubBranch":
 			var parent Git
 			err = json.Unmarshal(parentJSON, &parent)
@@ -424,7 +418,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg baseBranch", err))
 				}
 			}
-			return (*Git).CreateGithubBranch(&parent, ctx, repository, newBranch, token, baseBranch)
+			var ifExists string
+			if inputArgs["ifExists"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["ifExists"]), &ifExists)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ifExists", err))
+				}
+			}
+			return (*Git).CreateGithubBranch(&parent, ctx, repository, newBranch, token, baseBranch, ifExists)
 		case "CreateGithubIssue":
 			var parent Git
 			err = json.Unmarshal(parentJSON, &parent)
@@ -654,12 +655,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
+			WithDescription("Git clones GitHub repositories, manages branches, commits files, opens\nissues and pull requests, and watches workflow runs.\n\nAll functions read or change remote state, so nothing is cached: a cached\ncall would report success without doing anything.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Git", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 3, 6)}).
+				dag.TypeDef().WithObject("Git", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("AddFileToGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AddFileToGithubBranch adds a single file to a specific path in a remote branch.\nThis is useful when you need to add or update individual files at precise locations\nwithin the repository structure.\nReturns the commit SHA of the created commit.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
 							WithSourceMap(dag.SourceMap("github_commit.go", 15, 1)).
 							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_commit.go", 18, 2)}).
 							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch name to add files to", SourceMap: dag.SourceMap("github_commit.go", 20, 2)}).
@@ -673,98 +676,107 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("AddFilesToGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AddFilesToGithubBranch adds multiple files or directories to specific paths in a remote branch.\nThis allows you to place files at different locations within the repository structure.\nEach file or directory is copied to its specified destination path before committing and pushing.\nReturns the commit SHA of the created commit.").
-							WithSourceMap(dag.SourceMap("github_commit.go", 188, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_commit.go", 191, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch name to add files to", SourceMap: dag.SourceMap("github_commit.go", 193, 2)}).
-							WithArg("commitMessage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Commit message", SourceMap: dag.SourceMap("github_commit.go", 195, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_commit.go", 197, 2)}).
-							WithArg("sourceDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing file to copy", SourceMap: dag.SourceMap("github_commit.go", 199, 2)}).
-							WithArg("destinationPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Destination path within the repository (e.g., \"docs/README.md\" or \"src/config/\")", SourceMap: dag.SourceMap("github_commit.go", 201, 2)}).
-							WithArg("authorName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author name", SourceMap: dag.SourceMap("github_commit.go", 205, 2), DefaultValue: dagger.JSON("\"Dagger Bot\"")}).
-							WithArg("authorEmail", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author email", SourceMap: dag.SourceMap("github_commit.go", 209, 2), DefaultValue: dagger.JSON("\"bot@dagger.io\"")})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_commit.go", 84, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_commit.go", 87, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch name to add files to", SourceMap: dag.SourceMap("github_commit.go", 89, 2)}).
+							WithArg("commitMessage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Commit message", SourceMap: dag.SourceMap("github_commit.go", 91, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_commit.go", 93, 2)}).
+							WithArg("sourceDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing file to copy", SourceMap: dag.SourceMap("github_commit.go", 95, 2)}).
+							WithArg("destinationPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Destination path within the repository (e.g., \"docs/README.md\" or \"src/config/\")", SourceMap: dag.SourceMap("github_commit.go", 97, 2)}).
+							WithArg("authorName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author name", SourceMap: dag.SourceMap("github_commit.go", 101, 2), DefaultValue: dagger.JSON("\"Dagger Bot\"")}).
+							WithArg("authorEmail", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author email", SourceMap: dag.SourceMap("github_commit.go", 105, 2), DefaultValue: dagger.JSON("\"bot@dagger.io\"")})).
 					WithFunction(
 						dag.Function("AddFolderToGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AddFolderToGithubBranch adds a folder to a specific path in a remote branch.\nThis allows you to place a directory and its contents at a specific location within\nthe repository structure. Returns the commit SHA of the created commit.").
-							WithSourceMap(dag.SourceMap("github_commit.go", 93, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_commit.go", 96, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch name to add files to", SourceMap: dag.SourceMap("github_commit.go", 98, 2)}).
-							WithArg("commitMessage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Commit message", SourceMap: dag.SourceMap("github_commit.go", 100, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_commit.go", 102, 2)}).
-							WithArg("sourceDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing files to copy", SourceMap: dag.SourceMap("github_commit.go", 104, 2)}).
-							WithArg("destinationPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Destination path within the repository (e.g., \"docs/\" or \"src/config/\")", SourceMap: dag.SourceMap("github_commit.go", 106, 2)}).
-							WithArg("authorName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author name", SourceMap: dag.SourceMap("github_commit.go", 110, 2), DefaultValue: dagger.JSON("\"Dagger Bot\"")}).
-							WithArg("authorEmail", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author email", SourceMap: dag.SourceMap("github_commit.go", 114, 2), DefaultValue: dagger.JSON("\"bot@dagger.io\"")})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_commit.go", 48, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_commit.go", 51, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Branch name to add files to", SourceMap: dag.SourceMap("github_commit.go", 53, 2)}).
+							WithArg("commitMessage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Commit message", SourceMap: dag.SourceMap("github_commit.go", 55, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_commit.go", 57, 2)}).
+							WithArg("sourceDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source directory containing files to copy", SourceMap: dag.SourceMap("github_commit.go", 59, 2)}).
+							WithArg("destinationPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Destination path within the repository (e.g., \"docs/\" or \"src/config/\")", SourceMap: dag.SourceMap("github_commit.go", 61, 2)}).
+							WithArg("authorName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author name", SourceMap: dag.SourceMap("github_commit.go", 65, 2), DefaultValue: dagger.JSON("\"Dagger Bot\"")}).
+							WithArg("authorEmail", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Git author email", SourceMap: dag.SourceMap("github_commit.go", 69, 2), DefaultValue: dagger.JSON("\"bot@dagger.io\"")})).
 					WithFunction(
 						dag.Function("CloneGithub",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("CloneGithub clones a GitHub repository and checks out the specified branch or ref.\nIt uses the GitHub CLI to perform the clone operation with authentication,\nthen checks out the requested ref/branch. Returns a Dagger Directory containing\nthe cloned repository at the specified ref.").
-							WithSourceMap(dag.SourceMap("github_clone.go", 14, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_clone.go", 16, 2)}).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Ref/Branch to checkout - If not specified, defaults to \"main\"", SourceMap: dag.SourceMap("github_clone.go", 20, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_clone.go", 21, 2)})).
+							WithDescription("CloneGithub clones a GitHub repository and checks out the specified branch\nor tag. Returns the repository with its full history.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_clone.go", 10, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_clone.go", 12, 2)}).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Branch or tag to check out", SourceMap: dag.SourceMap("github_clone.go", 16, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_clone.go", 18, 2)})).
 					WithFunction(
 						dag.Function("CreateGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.\nIf the branch already exists, it returns an error.\nReturns the name of the created branch.").
-							WithSourceMap(dag.SourceMap("github_branch.go", 13, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_branch.go", 16, 2)}).
-							WithArg("newBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the new branch to create", SourceMap: dag.SourceMap("github_branch.go", 18, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_branch.go", 20, 2)}).
-							WithArg("baseBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base ref/branch to create from (e.g., \"main\", \"develop\")", SourceMap: dag.SourceMap("github_branch.go", 24, 2), DefaultValue: dagger.JSON("\"main\"")})).
+							WithDescription("CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.\nBy default an existing branch is reset to the base branch, which drops the\ncommits on it; see ifExists. Returns the name of the branch.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_branch.go", 30, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_branch.go", 33, 2)}).
+							WithArg("newBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the new branch to create", SourceMap: dag.SourceMap("github_branch.go", 35, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_branch.go", 37, 2)}).
+							WithArg("baseBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base branch to create from (e.g., \"main\", \"develop\")", SourceMap: dag.SourceMap("github_branch.go", 41, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("ifExists", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to do with an existing branch: \"reset\" it to the base branch\n(drops its commits), \"keep\" it as it is, or \"fail\"", SourceMap: dag.SourceMap("github_branch.go", 46, 2), DefaultValue: dagger.JSON("\"reset\"")})).
 					WithFunction(
 						dag.Function("CreateGithubIssue",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("CreateGithubIssue creates a new GitHub issue in the specified repository.\nIt clones the repository, authenticates using the provided token, and uses\nthe GitHub CLI to create an issue with the given title, body, optional labels,\nand optional assignees. Returns the URL of the created issue.").
-							WithSourceMap(dag.SourceMap("github_issue.go", 14, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_issue.go", 17, 2)}).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Ref/Branch to checkout - If not specified, defaults to \"main\"", SourceMap: dag.SourceMap("github_issue.go", 21, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_issue.go", 22, 2)}).
-							WithArg("body", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_issue.go", 23, 2)}).
-							WithArg("label", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_issue.go", 25, 2)}).
-							WithArg("assignees", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("github_issue.go", 27, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_issue.go", 29, 2)})).
+							WithDescription("CreateGithubIssue creates a new GitHub issue in the specified repository.\nReturns the URL of the created issue.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_issue.go", 13, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_issue.go", 16, 2)}).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Not used anymore, kept for existing callers", SourceMap: dag.SourceMap("github_issue.go", 20, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Issue title", SourceMap: dag.SourceMap("github_issue.go", 22, 2)}).
+							WithArg("body", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Issue body", SourceMap: dag.SourceMap("github_issue.go", 24, 2)}).
+							WithArg("label", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Label, or several separated by commas", SourceMap: dag.SourceMap("github_issue.go", 27, 2)}).
+							WithArg("assignees", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitHub logins to assign", SourceMap: dag.SourceMap("github_issue.go", 30, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_issue.go", 32, 2)})).
 					WithFunction(
 						dag.Function("CreateGithubPullRequest",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("CreateGithubPullRequest creates a new pull request in a GitHub repository.\nIt uses the GitHub CLI to create a PR from the head branch to the base branch.\nReturns the URL of the created pull request.").
-							WithSourceMap(dag.SourceMap("github_pull_request.go", 13, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_pull_request.go", 16, 2)}).
-							WithArg("headBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Head branch (the branch with your changes)", SourceMap: dag.SourceMap("github_pull_request.go", 18, 2)}).
-							WithArg("baseBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base branch to merge into (e.g., \"main\", \"develop\")", SourceMap: dag.SourceMap("github_pull_request.go", 22, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pull request title", SourceMap: dag.SourceMap("github_pull_request.go", 24, 2)}).
-							WithArg("body", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pull request body/description", SourceMap: dag.SourceMap("github_pull_request.go", 26, 2)}).
-							WithArg("labels", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional labels to add to the PR", SourceMap: dag.SourceMap("github_pull_request.go", 29, 2)}).
-							WithArg("reviewers", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional reviewers to request", SourceMap: dag.SourceMap("github_pull_request.go", 32, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_pull_request.go", 34, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_pull_request.go", 14, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_pull_request.go", 17, 2)}).
+							WithArg("headBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Head branch (the branch with your changes)", SourceMap: dag.SourceMap("github_pull_request.go", 19, 2)}).
+							WithArg("baseBranch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base branch to merge into (e.g., \"main\", \"develop\")", SourceMap: dag.SourceMap("github_pull_request.go", 23, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pull request title", SourceMap: dag.SourceMap("github_pull_request.go", 25, 2)}).
+							WithArg("body", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pull request body/description", SourceMap: dag.SourceMap("github_pull_request.go", 27, 2)}).
+							WithArg("labels", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional labels to add to the PR", SourceMap: dag.SourceMap("github_pull_request.go", 30, 2)}).
+							WithArg("reviewers", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional reviewers to request", SourceMap: dag.SourceMap("github_pull_request.go", 33, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_pull_request.go", 35, 2)})).
 					WithFunction(
 						dag.Function("DeleteGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("DeleteGithubBranch deletes a branch from a GitHub repository.\nThis will delete the branch from the remote repository.\nReturns a success message with the deleted branch name.").
-							WithSourceMap(dag.SourceMap("github_branch.go", 72, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_branch.go", 75, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the branch to delete", SourceMap: dag.SourceMap("github_branch.go", 77, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_branch.go", 79, 2)})).
+							WithDescription("DeleteGithubBranch deletes a branch from a GitHub repository.\nReturns a success message with the deleted branch name.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("github_branch.go", 71, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("github_branch.go", 74, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the branch to delete", SourceMap: dag.SourceMap("github_branch.go", 76, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_branch.go", 78, 2)})).
 					WithFunction(
 						dag.Function("ListGithubWorkflowRuns",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("ListGithubWorkflowRuns lists GitHub Actions workflow runs for a repository using the gh CLI.\nReturns the workflow runs as a formatted table.").
-							WithSourceMap(dag.SourceMap("workflow.go", 16, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("workflow.go", 19, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("workflow.go", 21, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by branch", SourceMap: dag.SourceMap("workflow.go", 24, 2)}).
-							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by workflow run status (queued, in_progress, completed, requested, waiting)", SourceMap: dag.SourceMap("workflow.go", 27, 2)}).
-							WithArg("workflow", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by workflow name or filename", SourceMap: dag.SourceMap("workflow.go", 30, 2)}).
-							WithArg("limit", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Maximum number of runs to return", SourceMap: dag.SourceMap("workflow.go", 34, 2), DefaultValue: dagger.JSON("20")})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("workflow.go", 17, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("workflow.go", 20, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("workflow.go", 22, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by branch", SourceMap: dag.SourceMap("workflow.go", 25, 2)}).
+							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by workflow run status (queued, in_progress, completed, requested, waiting)", SourceMap: dag.SourceMap("workflow.go", 28, 2)}).
+							WithArg("workflow", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Filter by workflow name or filename", SourceMap: dag.SourceMap("workflow.go", 31, 2)}).
+							WithArg("limit", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Maximum number of runs to return", SourceMap: dag.SourceMap("workflow.go", 35, 2), DefaultValue: dagger.JSON("20")})).
 					WithFunction(
 						dag.Function("WaitForGithubWorkflowRun",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("WaitForGithubWorkflowRun waits for a GitHub Actions workflow run to complete\nusing gh run watch, then returns the final run state as JSON.").
-							WithSourceMap(dag.SourceMap("workflow.go", 119, 1)).
-							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("workflow.go", 122, 2)}).
-							WithArg("runID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Workflow run ID to wait for", SourceMap: dag.SourceMap("workflow.go", 124, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("workflow.go", 126, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 4, 2)})), nil
+							WithDescription("WaitForGithubWorkflowRun waits for a GitHub Actions workflow run to complete\nusing gh run watch, then returns the final run state as JSON.\nA failed run is not an error of this function: check \"conclusion\".").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("workflow.go", 116, 1)).
+							WithArg("repository", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository in format \"owner/repo\"", SourceMap: dag.SourceMap("workflow.go", 119, 2)}).
+							WithArg("runID", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Workflow run ID to wait for", SourceMap: dag.SourceMap("workflow.go", 121, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("workflow.go", 123, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
