@@ -5,6 +5,7 @@ import (
 	"dagger/helm/internal/dagger"
 )
 
+// Render updates the dependencies of a chart and returns the rendered manifests.
 func (m *Helm) Render(
 	ctx context.Context,
 	src *dagger.Directory,
@@ -14,40 +15,18 @@ func (m *Helm) Render(
 	registrySecret *dagger.Secret,
 ) (string, error) {
 
-	projectDir := "/helm"
-	dockerConfigPath := "/root/.docker/config.json"
-
-	helmContainer := m.container()
-
-	// CONDITIONALLY MOUNT THE SECRET IF PROVIDED
-	if registrySecret != nil { // pragma: allowlist secret
-		helmContainer = helmContainer.WithMountedSecret(dockerConfigPath, registrySecret)
-	}
-
-	updatedChart := m.DependencyUpdate(ctx, src)
-
-	helmContainer = helmContainer.
-		WithDirectory(projectDir, updatedChart).
-		WithWorkdir(projectDir)
-
-	args := []string{"helm", "template", projectDir}
+	ctr := m.container(m.DependencyUpdate(ctx, src, registrySecret), nil)
+	args := []string{"helm", "template", "."}
 
 	if valuesFile != nil {
-		// Mount the values file into the container
-		helmContainer = helmContainer.WithFile(projectDir+"/values-file.yaml", valuesFile)
-		args = append(args, "--values", "values-file.yaml")
+		ctr = ctr.WithMountedFile(valuesPath, valuesFile)
+		args = append(args, "--values", valuesPath)
 	}
 
-	renderedManifests, err := helmContainer.
-		WithExec(args).
-		Stdout(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	return renderedManifests, nil
+	return ctr.WithExec(args).Stdout(ctx)
 }
 
+// RenderHelmfile returns the rendered manifests of all releases of a helmfile.
 func (m *Helm) RenderHelmfile(
 	ctx context.Context,
 	src *dagger.Directory,
@@ -65,37 +44,7 @@ func (m *Helm) RenderHelmfile(
 	registrySecret *dagger.Secret,
 ) (string, error) {
 
-	projectDir := "/helmfiles"
-	dockerConfigPath := "/root/.docker/config.json"
-
-	helmContainer := m.container().
-		WithDirectory(projectDir, src.Directory(pathHelmfile)).
-		WithWorkdir(projectDir)
-
-	// CONDITIONALLY MOUNT THE SECRET IF PROVIDED
-	if registrySecret != nil { // pragma: allowlist secret
-		helmContainer = helmContainer.WithMountedSecret(dockerConfigPath, registrySecret)
-	}
-
-	args := []string{
-		"helmfile",
-		"-f",
-		helmfileName,
-		"template"}
-
-	if stateValues != "" {
-		for _, pair := range splitValues(stateValues) {
-			args = append(args, "--state-values-set", pair)
-		}
-	}
-
-	renderedManifests, err := helmContainer.
-		WithExec(args).
+	return m.container(src.Directory(pathHelmfile), registrySecret).
+		WithExec(append([]string{"helmfile", "-f", helmfileName, "template"}, stateValuesArgs(stateValues)...)).
 		Stdout(ctx)
-
-	if err != nil {
-		return "", err
-	}
-
-	return renderedManifests, nil
 }

@@ -3,8 +3,12 @@ package main
 import (
 	"context"
 	"dagger/helm/internal/dagger"
+	"fmt"
 )
 
+// Execute installs, upgrades or uninstalls a release.
+//
+// +cache="never"
 func (m *Helm) Execute(
 	ctx context.Context,
 	// +optional
@@ -15,6 +19,8 @@ func (m *Helm) Execute(
 	chartPath string,
 	// +optional
 	valuesFile *dagger.File,
+	// install and upgrade do the same: install the release or upgrade an
+	// existing one. uninstall removes it
 	// +optional
 	// +default="install"
 	operation string,
@@ -42,73 +48,43 @@ func (m *Helm) Execute(
 	// Timeout for --wait, e.g. "5m", "300s" (--timeout)
 	// +optional
 	timeout string,
-	// Roll back the release if the install/upgrade fails (--atomic)
+	// Roll back the release if the install/upgrade fails (--rollback-on-failure)
 	// +optional
 	atomic bool,
 	// Render templates and validate against the cluster but do not
-	// apply changes (--dry-run)
+	// apply changes (--dry-run=server)
 	// +optional
 	dryRun bool,
 ) error {
 
-	projectDir := "/helm"
-	dockerConfigPath := "/root/.docker/config.json"
-	kubeConfigPath := "/root/.kube/config"
-
-	helmContainer := m.container()
-
-	if src != nil {
-		helmContainer = helmContainer.WithDirectory(projectDir, src).WithWorkdir(projectDir)
-	} else {
-		helmContainer = helmContainer.
-			WithExec([]string{"mkdir", "-p", projectDir}).
-			WithWorkdir(projectDir)
-	}
-
-	// CONDITIONALLY MOUNT REGISTRY SECRET
-	if registrySecret != nil { // pragma: allowlist secret
-		helmContainer = helmContainer.WithMountedSecret(dockerConfigPath, registrySecret)
-	}
-
-	// MOUNT KUBECONFIG
+	ctr := m.container(src, registrySecret)
 	if kubeConfig != nil {
-		helmContainer = helmContainer.WithMountedSecret(kubeConfigPath, kubeConfig)
+		ctr = ctr.WithMountedSecret(kubeConfigPath, kubeConfig)
 	}
 
-	// ADD HELM REPO IF TRADITIONAL REPOSITORY IS PROVIDED
-	if repoURL != "" && repoName != "" {
-		repoAddArgs := []string{"helm", "repo", "add", repoName, repoURL}
-		helmContainer = helmContainer.WithExec(repoAddArgs)
-		helmContainer = helmContainer.WithExec([]string{"helm", "repo", "update"})
-	}
-
-	// BUILD HELM COMMAND BASED ON OPERATION
 	var args []string
 
 	switch operation {
 	case "install", "upgrade":
-		args = []string{"helm", "upgrade", "--install", releaseName, chartPath, "--namespace", namespace, "--create-namespace"}
+		if chartPath == "" {
+			return fmt.Errorf("chart-path is required for %s", operation)
+		}
+		if repoURL != "" && repoName != "" {
+			ctr = ctr.WithExec([]string{"helm", "repo", "add", repoName, repoURL})
+		}
 
-		// ADD VERSION IF PROVIDED
+		args = []string{"helm", "upgrade", "--install", releaseName, chartPath, "--namespace", namespace, "--create-namespace"}
 		if version != "" {
 			args = append(args, "--version", version)
 		}
-
-		// ADD VALUES FILE IF PROVIDED
 		if valuesFile != nil {
-			helmContainer = helmContainer.WithMountedFile(projectDir+"/values.yaml", valuesFile)
-			args = append(args, "-f", "values.yaml")
+			// Outside of src, where it could replace the values.yaml of the chart.
+			ctr = ctr.WithMountedFile(valuesPath, valuesFile)
+			args = append(args, "--values", valuesPath)
 		}
-
-		// ADD SET VALUES IF PROVIDED (COMMA-SEPARATED)
-		if values != "" {
-			valuePairs := splitValues(values)
-			for _, pair := range valuePairs {
-				args = append(args, "--set", pair)
-			}
+		for _, pair := range splitValues(values) {
+			args = append(args, "--set", pair)
 		}
-
-		// LIFECYCLE FLAGS
 		if wait {
 			args = append(args, "--wait")
 		}
@@ -116,22 +92,29 @@ func (m *Helm) Execute(
 			args = append(args, "--timeout", timeout)
 		}
 		if atomic {
-			args = append(args, "--atomic")
+			args = append(args, "--rollback-on-failure")
+		}
+		if dryRun {
+			args = append(args, "--dry-run=server")
+		}
+
+	case "uninstall":
+		args = []string{"helm", "uninstall", releaseName, "--namespace", namespace}
+		if wait {
+			args = append(args, "--wait")
+		}
+		if timeout != "" {
+			args = append(args, "--timeout", timeout)
 		}
 		if dryRun {
 			args = append(args, "--dry-run")
 		}
 
-	case "uninstall":
-		args = []string{"helm", "uninstall", releaseName, "--namespace", namespace}
-
 	default:
-		args = []string{"helm", "upgrade", "--install", releaseName, chartPath, "--namespace", namespace, "--create-namespace"}
+		return fmt.Errorf("invalid operation %q: use install, upgrade or uninstall", operation)
 	}
 
-	if _, err := helmContainer.WithExec(args).Sync(ctx); err != nil {
-		return err
-	}
+	_, err := uncached(ctr).WithExec(args).Sync(ctx)
 
-	return nil
+	return err
 }
