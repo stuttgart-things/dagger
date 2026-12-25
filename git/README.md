@@ -180,7 +180,7 @@ dagger call -m git create-github-pull-request \
 ## Notes
 
 - Results are never cached: every call reads or writes on GitHub again
-- `create-github-branch` resets an existing branch to the base branch by default, which drops the commits on it. Use `--if-exists keep` to commit on top, or `--if-exists fail` to stop
+- `create-github-branch` fails if the branch already exists. Use `--if-exists keep` to commit on top of it, or `--if-exists reset` to set it back to the base branch, which drops the commits on it
 - `wait-for-github-workflow-run` returns JSON and also succeeds for a failed run: check `conclusion`
 
 - Default author: "Dagger Bot" / "bot@dagger.io" (override with `--author-name` / `--author-email`)
