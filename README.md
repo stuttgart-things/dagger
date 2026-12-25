@@ -270,10 +270,8 @@ dagger call -m hugo \
 sync-minio-bucket \
 --endpoint https://artifacts.automation.example.com \
 --bucket-name images \
---insecure=true \
 --access-key=env://MINIO_USER \
 --secret-key=env://MINIO_PASSWORD \
---alias-name artifacts \
 export --path /tmp/images
 
 # BUILD + EXPORT STATIC CONTENT (INCLUDING THEME+BUCKET)
@@ -287,10 +285,8 @@ build-sync-export \
 --content tests/hugo/content/ \
 --endpoint https://artifacts.automation.sthings-vsphere.example.com \
 --bucket-name idp \
---insecure=true \
 --access-key=env://MINIO_USER \
 --secret-key=env://MINIO_PASSWORD \
---alias-name artifacts \
 -vv export \
 --path=/tmp/bucket
 ```
