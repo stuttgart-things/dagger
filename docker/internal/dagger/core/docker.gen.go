@@ -25,15 +25,17 @@ func (r *Docker) WithGraphQLQuery(q *querybuilder.Selection) *Docker {
 
 // DockerBuildOpts contains options for Docker.Build
 type DockerBuildOpts struct {
-	// The dockerfile path
+	// Path of the Dockerfile in the source
 	//
 	// Default: "Dockerfile"
 	Dockerfile string
-	// Set extra directories
+	// Directories whose content is added to the root of the build context
 	WithDirectories []*Directory
+	// Build arguments as NAME=VALUE. Not for secrets: they stay in the image history
+	BuildArgs []string
 }
 
-// Build permit to build image from Dockerfile
+// Build builds an image from a Dockerfile.
 func (r *Docker) Build(src *Directory, opts ...DockerBuildOpts) *DockerImageBuild {
 	assertNotNil("src", src)
 	q := r.query.Select("build")
@@ -46,6 +48,10 @@ func (r *Docker) Build(src *Directory, opts ...DockerBuildOpts) *DockerImageBuil
 		if !querybuilder.IsZeroValue(opts[i].WithDirectories) {
 			q = q.Arg("withDirectories", opts[i].WithDirectories)
 		}
+		// `buildArgs` optional argument
+		if !querybuilder.IsZeroValue(opts[i].BuildArgs) {
+			q = q.Arg("buildArgs", opts[i].BuildArgs)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -56,18 +62,22 @@ func (r *Docker) Build(src *Directory, opts ...DockerBuildOpts) *DockerImageBuil
 
 // DockerBuildAndPushOpts contains options for Docker.BuildAndPush
 type DockerBuildAndPushOpts struct {
-	// The registry username
+	// User for the registry
 	RegistryUsername *Secret
-	// The registry password
+	// Password for the registry
 	RegistryPassword *Secret
-	// The Dockerfile path
+	// Path of the Dockerfile in the source
 	//
 	// Default: "Dockerfile"
 	Dockerfile string
-	// Set extra directories
+	// Directories whose content is added to the root of the build context
 	WithDirectories []*Directory
+	// Build arguments as NAME=VALUE. Not for secrets: they stay in the image history
+	BuildArgs []string
 }
 
+// BuildAndPush builds an image from a Dockerfile, pushes it and returns a
+// message with its reference.
 func (r *Docker) BuildAndPush(ctx context.Context, source *Directory, repositoryName string, tag string, registryUrl string, opts ...DockerBuildAndPushOpts) (string, error) {
 	assertNotNil("source", source)
 	if r.buildAndPush != nil {
@@ -91,6 +101,10 @@ func (r *Docker) BuildAndPush(ctx context.Context, source *Directory, repository
 		if !querybuilder.IsZeroValue(opts[i].WithDirectories) {
 			q = q.Arg("withDirectories", opts[i].WithDirectories)
 		}
+		// `buildArgs` optional argument
+		if !querybuilder.IsZeroValue(opts[i].BuildArgs) {
+			q = q.Arg("buildArgs", opts[i].BuildArgs)
+		}
 	}
 	q = q.Arg("source", source)
 	q = q.Arg("repositoryName", repositoryName)
@@ -101,15 +115,6 @@ func (r *Docker) BuildAndPush(ctx context.Context, source *Directory, repository
 
 	q = q.Bind(&response)
 	return response, q.Execute(ctx)
-}
-
-// GetBaseHadolintContainer return the default image for hadolint
-func (r *Docker) GetBaseHadolintContainer() *Container {
-	q := r.query.Select("getBaseHadolintContainer")
-
-	return &Container{
-		query: q,
-	}
 }
 
 // A unique identifier for this Docker.
@@ -163,13 +168,18 @@ func (r *Docker) UnmarshalJSON(bs []byte) error {
 
 // DockerLintOpts contains options for Docker.Lint
 type DockerLintOpts struct {
-	// The dockerfile path
+	// Path of the Dockerfile in the source
+	//
+	// Default: "Dockerfile"
 	Dockerfile string
-	// The failure threshold
+	// Lowest severity that fails: error, warning, info, style, ignore or none
+	//
+	// Default: "error"
 	Threshold string
 }
 
-// Lint permit to lint dockerfile image
+// Lint checks a Dockerfile with hadolint and returns the findings. It fails if
+// one of them reaches the threshold. A .hadolint.yaml in the source is used.
 func (r *Docker) Lint(ctx context.Context, src *Directory, opts ...DockerLintOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.lint != nil {
@@ -196,28 +206,28 @@ func (r *Docker) Lint(ctx context.Context, src *Directory, opts ...DockerLintOpt
 
 // DockerMirrorApkPackagesOpts contains options for Docker.MirrorApkPackages
 type DockerMirrorApkPackagesOpts struct {
-	// Alpine-based Docker image (e.g., "python:3.13.7-alpine", "alpine:3.18")
+	// Alpine-based image, its Alpine version decides about the packages
 	//
 	// Default: "python:3.13.7-alpine"
 	Image string
-	// Source directory containing packages.yaml file
+	// Directory with a packages.yaml, used if packages-file is not set
 	Source *Directory
-	// Comma-separated list of APK packages to fetch (e.g., "curl,wget")
+	// Packages, separated by commas. Used if no file is given
 	ApkPackages string
-	// YAML file containing package list (packages: [pkg1, pkg2])
+	// YAML file with a list "packages"
 	PackagesFile *File
-	// Alpine repository: main, community, or testing
+	// Alpine repository: main or community, which includes main
 	//
 	// Default: "main"
 	ApkRepo string
-	// Name of the output archive file (without extension)
+	// Name of the archive without extension
 	//
 	// Default: "apk-packages"
 	ArchiveName string
 }
 
-// MirrorApkPackages fetches APK packages and their dependencies from an Alpine-based image
-// and creates a mirror archive suitable for offline installation
+// MirrorApkPackages downloads Alpine packages with all dependencies and
+// returns them as a zip archive that apk can install from without a network.
 func (r *Docker) MirrorApkPackages(opts ...DockerMirrorApkPackagesOpts) *File {
 	q := r.query.Select("mirrorApkPackages")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -252,6 +262,7 @@ func (r *Docker) MirrorApkPackages(opts ...DockerMirrorApkPackagesOpts) *File {
 	}
 }
 
+// ImageBuild is a built image that can be inspected or pushed.
 type DockerImageBuild struct { // docker (../../../../:0:0)
 	query *querybuilder.Selection
 
@@ -265,7 +276,7 @@ func (r *DockerImageBuild) WithGraphQLQuery(q *querybuilder.Selection) *DockerIm
 	}
 }
 
-// GetContainer permit to get the container
+// GetContainer returns the image as a container.
 func (r *DockerImageBuild) GetContainer() *Container {
 	q := r.query.Select("getContainer")
 
@@ -325,13 +336,13 @@ func (r *DockerImageBuild) UnmarshalJSON(bs []byte) error {
 
 // DockerImageBuildPushOpts contains options for DockerImageBuild.Push
 type DockerImageBuildPushOpts struct {
-	// The registry username
+	// User for the registry
 	RegistryUsername *Secret
-	// The registry password
+	// Password for the registry
 	RegistryPassword *Secret
 }
 
-// Push permits pushing an image to a registry, with support for insecure registries
+// Push pushes the image and returns its reference with tag and digest.
 func (r *DockerImageBuild) Push(ctx context.Context, repositoryName string, tag string, registryUrl string, opts ...DockerImageBuildPushOpts) (string, error) {
 	if r.push != nil {
 		return *r.push, nil
@@ -359,24 +370,25 @@ func (r *DockerImageBuild) Push(ctx context.Context, repositoryName string, tag 
 
 // DockerOpts contains options for Query.Docker
 type DockerOpts struct {
-	// base hadolint container
-	// It need contain hadolint
+	// Version of hadolint
+	// renovate: datasource=docker depName=ghcr.io/hadolint/hadolint
+	//
+	// Default: "v2.17.0"
+	HadolintVersion string
+	// Container with /bin/hadolint to use instead of the official image
 	BaseHadolintContainer *Container
-	// The external build of container
-	// Useful when need build args
-	BuildContainer *Container
 }
 
 func (r *Query) Docker(opts ...DockerOpts) *Docker { // docker (../../../../:0:0)
 	q := r.query.Select("docker")
 	for i := len(opts) - 1; i >= 0; i-- {
+		// `hadolintVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].HadolintVersion) {
+			q = q.Arg("hadolintVersion", opts[i].HadolintVersion)
+		}
 		// `baseHadolintContainer` optional argument
 		if !querybuilder.IsZeroValue(opts[i].BaseHadolintContainer) {
 			q = q.Arg("baseHadolintContainer", opts[i].BaseHadolintContainer)
-		}
-		// `buildContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].BuildContainer) {
-			q = q.Arg("buildContainer", opts[i].BuildContainer)
 		}
 	}
 

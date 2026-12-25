@@ -1,162 +1,103 @@
-# Docker Dagger Module
+# Docker
 
-This module provides Dagger functions for Docker container operations including building, linting, and publishing to registries.
+Lints Dockerfiles, builds images from them and pushes them to a registry. Also
+collects Alpine packages for an offline installation.
 
-## Features
+| Function | Purpose |
+|---|---|
+| `lint` | Check a Dockerfile with [hadolint](https://github.com/hadolint/hadolint) |
+| `build` | Build an image, to inspect it or to `push` it |
+| `build-and-push` | Build an image and push it |
+| `mirror-apk-packages` | Zip archive of Alpine packages with all dependencies |
 
-- ✅ Dockerfile linting and validation
-- ✅ Multi-platform container building
-- ✅ Registry publishing with authentication
-- ✅ Temporary registry support (ttl.sh)
-- ✅ Build optimization and layer caching
-- ✅ Security scanning integration
-
-## Prerequisites
-
-- Dagger CLI installed
-- Docker runtime available
-- Dockerfile in source directory
-
-## Quick Start
-
-### Lint Dockerfile
+## lint
 
 ```bash
-# Lint Dockerfile
-dagger call -m docker lint \
-  --src tests/docker \
-  -vv --progress plain
+dagger call -m docker lint --src tests/docker
+
+# Also fail for warnings
+dagger call -m docker lint --src tests/docker --threshold warning
 ```
 
-### Build Container
+The findings are returned. The call fails if one of them reaches `--threshold`
+(default `error`). A `.hadolint.yaml` in the source is used.
+
+## build
 
 ```bash
-# Build container image
-dagger call -m docker build \
-  --src tests/docker \
-  -vv --progress plain
+dagger call -m docker build --src tests/docker \
+  --build-args VERSION=1.2.3 \
+  get-container label --name version
 ```
 
-### Build and Push
+Repeat `--build-args` for more arguments. A value with a comma needs CSV
+quoting: `--build-args '"LIST=a,b"'`. Build arguments are not for secrets, they
+stay in the image history.
+
+`--with-directories` adds the content of more directories to the root of the
+build context.
+
+## build-and-push
 
 ```bash
-# Push to temporary registry (no auth)
+# ttl.sh needs no login. The tag is the lifetime, everybody can pull the image
 dagger call -m docker build-and-push \
   --source tests/docker \
   --repository-name stuttgart-things/test \
   --registry-url ttl.sh \
-  --tag 1.2.3 \
-  -vv --progress plain
+  --tag 1h
 
-# Push to GitHub Container Registry (with auth)
 dagger call -m docker build-and-push \
   --source tests/docker \
   --repository-name stuttgart-things/test \
   --registry-url ghcr.io \
-  --tag 1.2.3 \
   --registry-username env://GITHUB_USER \
   --registry-password env://GITHUB_TOKEN \
-  -vv --progress plain
+  --build-args VERSION=1.2.3 \
+  --tag 1.2.3
 ```
 
-### Mirror APK Packages
+Every call builds and pushes, nothing comes from the function cache. The output
+contains the reference with the digest. Tags cannot contain a `+`, so
+`1.2.3+build` is pushed as `1.2.3-build`.
+
+## mirror-apk-packages
 
 ```bash
-# BY PACKAGE LIST AS INPUT STRING
 dagger call -m docker mirror-apk-packages \
---image python:3.13.7-alpine \
---apk-packages "curl,wget" \
-export --path=/tmp/apk3137.zip \
--vv --progress plain
-```
+  --image alpine:3.25 \
+  --apk-packages curl,git \
+  export --path /tmp/apk.zip
 
-```bash
-# BY YAML PROFILE / PACKAGE LIST
-cat <<EOF > packages.yaml
-packages:
-  - curl
-  - wget
-  - git
-EOF
-
+# Package list from a file, packages of community and main
 dagger call -m docker mirror-apk-packages \
---source "./" \
---image=python:3.13.7-alpine \
---packages-file=./packages.yaml \
-export --path=/tmp/apk3137.zip \
--vv --progress plain
+  --image alpine:3.25 \
+  --packages-file tests/docker/packages.yaml \
+  --apk-repo community \
+  export --path /tmp/apk.zip
 ```
 
-### Test Module
+The Alpine version of `--image` has to match the system that installs the
+packages. `SUMMARY.txt` in the archive lists the packages and the commands for
+the installation. With the archive extracted to `/mirror`:
 
 ```bash
-# Run comprehensive tests
-task test-docker
+echo /mirror/v3.25/main > /etc/apk/repositories
+echo /mirror/v3.25/community >> /etc/apk/repositories
+apk add git-lfs
 ```
 
-## API Reference
+## Versions
 
-### Dockerfile Linting
+The version of hadolint is an argument of the module (`--hadolint-version`).
+`--base-hadolint-container` replaces the image, for example with one from your
+own registry.
+
+## Test
 
 ```bash
-dagger call -m docker lint \
-  --src tests/docker \
-  --progress plain
+./tests/smoke/docker.sh
 ```
 
-### Container Building
-
-```bash
-dagger call -m docker build \
-  --src tests/docker \
-  --progress plain
-```
-
-### Build and Push (Unauthenticated)
-
-```bash
-dagger call -m docker build-and-push \
-  --source tests/docker \
-  --repository-name organization/image \
-  --registry-url ttl.sh \
-  --tag version \
-  --progress plain
-```
-
-### Build and Push (Authenticated)
-
-```bash
-dagger call -m docker build-and-push \
-  --source tests/docker \
-  --repository-name organization/image \
-  --registry-url ghcr.io \
-  --tag version \
-  --registry-username env://REGISTRY_USER \
-  --registry-password env://REGISTRY_TOKEN \
-  --progress plain
-```
-
-## Supported Registries
-
-- **GitHub Container Registry** (`ghcr.io`)
-- **Docker Hub** (`docker.io`)
-- **Harbor** (custom registry)
-- **TTL.sh** (temporary registry, no auth required)
-- **AWS ECR** (with proper authentication)
-- **Google Container Registry** (`gcr.io`)
-
-## Examples
-
-See the [main README](../README.md#docker) for detailed usage examples.
-
-## Testing
-
-```bash
-task test-docker
-```
-
-## Resources
-
-- [Docker Documentation](https://docs.docker.com/)
-- [Dockerfile Best Practices](https://docs.docker.com/develop/dev-best-practices/)
-- [Container Registry Documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+It pushes to a throwaway registry in the network of the Dagger engine and needs
+no secrets.

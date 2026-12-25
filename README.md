@@ -13,7 +13,7 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [Kubernetes](./kubernetes/README.md)   | Kubernetes Management | Kubectl operations |
 | [Homerun](./homerun/README.md)     | Homerun Integration             | Event processing, workflow automation |
 | [Terraform](./terraform/README.md) | Infrastructure as Code          | Plan/apply, Vault, state management |
-| [Docker](./docker/README.md)       | Container Management            | Build, registry, multi-platform, linting |
+| [Docker](./docker/README.md)       | Container Management            | Lint, build, push, offline Alpine packages |
 | [Hugo](./hugo/README.md)           | Static Websites                 | Build, MinIO, dev server, theme management |
 | [Crossplane](./crossplane/README.md)| Cloud Infrastructure           | Package management, OCI push, custom packages |
 | [GitLab](./gitlab/README.md)       | GitLab Integration              | API, merge requests, repo management |
@@ -514,54 +514,6 @@ dagger call -m cosign verify-refuses \
 ```
 
 Signing (`sign`, `attest`) needs an OIDC token from CI; see [cosign/README.md](./cosign/README.md#github-actions).
-
-</details>
-
-<details><summary><b>DOCKER</b></summary>
-
-### LINT
-
-```bash
-dagger call -m docker \
-lint \
---src tests/docker \
--vv --progress plain
-```
-
-### BUILD
-
-```bash
-dagger call -m docker \
-build \
---src tests/docker \
--vv --progress plain
-```
-
-### BUILD + PUSH TEMPORARY IMAGE w/o AUTH
-
-```bash
-dagger call -m docker \
-build-and-push \
---source tests/docker \
---repository-name stuttgart-things/test \
---registry-url ttl.sh \
---tag 1.2.3 \
--vv --progress plain
-```
-
-### BUILD + PUSH IMAGE w/ AUTH
-
-```bash
-dagger call -m docker \
-build-and-push \
---source tests/docker \
---repository-name stuttgart-things/test \
---registry-url ghcr.io \
---tag 1.2.3 \
---registry-username=env://GITHUB_USER \
---registry-password=env://GITHUB_TOKEN \
--vv --progress plain
-```
 
 </details>
 
