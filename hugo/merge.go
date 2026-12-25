@@ -57,22 +57,11 @@ func (m *Hugo) MergeMarkdowns(
 		// Check if file is URL or local path
 		if strings.HasPrefix(slide.File, "http://") || strings.HasPrefix(slide.File, "https://") {
 			// Download from URL
-			resp, err := http.Get(slide.File)
+			var err error
+			content, err = download(ctx, slide.File)
 			if err != nil {
-				return nil, fmt.Errorf("failed to download %s: %w", slide.File, err)
+				return nil, err
 			}
-			defer resp.Body.Close()
-
-			if resp.StatusCode != http.StatusOK {
-				return nil, fmt.Errorf("bad response from %s: %s", slide.File, resp.Status)
-			}
-
-			bodyBytes, err := io.ReadAll(resp.Body)
-			if err != nil {
-				return nil, fmt.Errorf("failed to read response body from %s: %w", slide.File, err)
-			}
-
-			content = string(bodyBytes)
 			fmt.Printf("✅ Downloaded: %s\n", slide.File)
 		} else {
 			// Read from src directory
@@ -106,14 +95,34 @@ func (m *Hugo) MergeMarkdowns(
 		merged.WriteString(slide.content)
 	}
 
-	// Create output file using container
-	mergedFile := dag.Container().
-		From("alpine:latest").
-		WithNewFile("/merged.md", merged.String()).
-		WithoutEntrypoint().
-		File("/merged.md")
+	return dag.Directory().
+		WithNewFile("merged.md", merged.String()).
+		File("merged.md"), nil
+}
 
-	return mergedFile, nil
+// download returns the body of a URL and fails on any status but 200
+func download(ctx context.Context, url string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", fmt.Errorf("invalid URL %s: %w", url, err)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to download %s: %w", url, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("bad response from %s: %s", url, resp.Status)
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("failed to read response body from %s: %w", url, err)
+	}
+
+	return string(body), nil
 }
 
 // parseYAMLPresentation parses the YAML presentation structure manually

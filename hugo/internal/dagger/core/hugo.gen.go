@@ -12,8 +12,7 @@ import (
 type Hugo struct { // hugo (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage *string
-	id        *ID
+	id *ID
 }
 
 func (r *Hugo) WithGraphQLQuery(q *querybuilder.Selection) *Hugo {
@@ -22,26 +21,15 @@ func (r *Hugo) WithGraphQLQuery(q *querybuilder.Selection) *Hugo {
 	}
 }
 
-func (r *Hugo) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // HugoBuildAndExportOpts contains options for Hugo.BuildAndExport
 type HugoBuildAndExportOpts struct {
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	//
 	// Default: "github.com/joshed-io/reveal-hugo"
 	Theme string
 }
 
+// BuildAndExport creates a site, builds it and returns the static content
 func (r *Hugo) BuildAndExport(name string, config *File, content *Directory, opts ...HugoBuildAndExportOpts) *Directory {
 	assertNotNil("config", config)
 	assertNotNil("content", content)
@@ -63,13 +51,19 @@ func (r *Hugo) BuildAndExport(name string, config *File, content *Directory, opt
 
 // HugoBuildSyncExportOpts contains options for Hugo.BuildSyncExport
 type HugoBuildSyncExportOpts struct {
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	//
 	// Default: "github.com/joshed-io/reveal-hugo"
 	Theme string
+	// Not used anymore, kept for existing callers
+	AliasName string
+	// Skip TLS verification of the endpoint
+	Insecure bool
 }
 
-func (r *Hugo) BuildSyncExport(name string, config *File, content *Directory, endpoint string, accessKey *Secret, secretKey *Secret, bucketName string, aliasName string, insecure bool, opts ...HugoBuildSyncExportOpts) *Directory {
+// BuildSyncExport builds a site, copies a bucket to images/ and points links
+// to that bucket at the local copies
+func (r *Hugo) BuildSyncExport(name string, config *File, content *Directory, endpoint string, accessKey *Secret, secretKey *Secret, bucketName string, opts ...HugoBuildSyncExportOpts) *Directory {
 	assertNotNil("config", config)
 	assertNotNil("content", content)
 	assertNotNil("accessKey", accessKey)
@@ -80,6 +74,14 @@ func (r *Hugo) BuildSyncExport(name string, config *File, content *Directory, en
 		if !querybuilder.IsZeroValue(opts[i].Theme) {
 			q = q.Arg("theme", opts[i].Theme)
 		}
+		// `aliasName` optional argument
+		if !querybuilder.IsZeroValue(opts[i].AliasName) {
+			q = q.Arg("aliasName", opts[i].AliasName)
+		}
+		// `insecure` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Insecure) {
+			q = q.Arg("insecure", opts[i].Insecure)
+		}
 	}
 	q = q.Arg("name", name)
 	q = q.Arg("config", config)
@@ -88,8 +90,6 @@ func (r *Hugo) BuildSyncExport(name string, config *File, content *Directory, en
 	q = q.Arg("accessKey", accessKey)
 	q = q.Arg("secretKey", secretKey)
 	q = q.Arg("bucketName", bucketName)
-	q = q.Arg("aliasName", aliasName)
-	q = q.Arg("insecure", insecure)
 
 	return &Directory{
 		query: q,
@@ -98,12 +98,14 @@ func (r *Hugo) BuildSyncExport(name string, config *File, content *Directory, en
 
 // HugoExportStaticContentOpts contains options for Hugo.ExportStaticContent
 type HugoExportStaticContentOpts struct {
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	//
 	// Default: "github.com/joshed-io/reveal-hugo"
 	Theme string
 }
 
+// ExportStaticContent builds an existing site and returns the static content.
+// The theme is vendored if the site does not bring it.
 func (r *Hugo) ExportStaticContent(siteDir *Directory, opts ...HugoExportStaticContentOpts) *Directory {
 	assertNotNil("siteDir", siteDir)
 	q := r.query.Select("exportStaticContent")
@@ -171,12 +173,13 @@ func (r *Hugo) UnmarshalJSON(bs []byte) error {
 
 // HugoInitSiteOpts contains options for Hugo.InitSite
 type HugoInitSiteOpts struct {
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	//
 	// Default: "github.com/joshed-io/reveal-hugo"
 	Theme string
 }
 
+// InitSite creates a site with config, content and the vendored theme
 func (r *Hugo) InitSite(name string, config *File, content *Directory, opts ...HugoInitSiteOpts) *Directory {
 	assertNotNil("config", config)
 	assertNotNil("content", content)
@@ -224,12 +227,13 @@ type HugoServeOpts struct {
 	//
 	// Default: "1313"
 	Port string
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	//
 	// Default: "github.com/joshed-io/reveal-hugo"
 	Theme string
 }
 
+// Serve runs the Hugo development server for a site
 func (r *Hugo) Serve(config *File, content *Directory, opts ...HugoServeOpts) *Service {
 	assertNotNil("config", config)
 	assertNotNil("content", content)
@@ -260,24 +264,58 @@ func (r *Hugo) Serve(config *File, content *Directory, opts ...HugoServeOpts) *S
 	}
 }
 
-func (r *Hugo) SyncMinioBucket(endpoint string, accessKey *Secret, secretKey *Secret, bucketName string, aliasName string, insecure bool) *Directory {
+// HugoSyncMinioBucketOpts contains options for Hugo.SyncMinioBucket
+type HugoSyncMinioBucketOpts struct {
+	// Not used anymore, kept for existing callers
+	AliasName string
+	// Skip TLS verification of the endpoint
+	Insecure bool
+}
+
+// SyncMinioBucket returns the content of a bucket on MinIO or another S3
+// compatible storage
+func (r *Hugo) SyncMinioBucket(endpoint string, accessKey *Secret, secretKey *Secret, bucketName string, opts ...HugoSyncMinioBucketOpts) *Directory {
 	assertNotNil("accessKey", accessKey)
 	assertNotNil("secretKey", secretKey)
 	q := r.query.Select("syncMinioBucket")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `aliasName` optional argument
+		if !querybuilder.IsZeroValue(opts[i].AliasName) {
+			q = q.Arg("aliasName", opts[i].AliasName)
+		}
+		// `insecure` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Insecure) {
+			q = q.Arg("insecure", opts[i].Insecure)
+		}
+	}
 	q = q.Arg("endpoint", endpoint)
 	q = q.Arg("accessKey", accessKey)
 	q = q.Arg("secretKey", secretKey)
 	q = q.Arg("bucketName", bucketName)
-	q = q.Arg("aliasName", aliasName)
-	q = q.Arg("insecure", insecure)
 
 	return &Directory{
 		query: q,
 	}
 }
 
-func (r *Query) Hugo() *Hugo { // hugo (../../../../:0:0)
+// HugoOpts contains options for Query.Hugo
+type HugoOpts struct {
+	// Hugo version, a tag of ghcr.io/gohugoio/hugo without the leading v.
+	// 0.156.0 is the oldest one the patched default theme supports
+	// renovate: datasource=github-releases depName=gohugoio/hugo extractVersion=^v(?<version>.*)$
+	//
+	// Default: "0.173.1"
+	HugoVersion string
+}
+
+func (r *Query) Hugo(opts ...HugoOpts) *Hugo { // hugo (../../../../:0:0)
 	q := r.query.Select("hugo")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `hugoVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].HugoVersion) {
+			q = q.Arg("hugoVersion", opts[i].HugoVersion)
+		}
+	}
 
 	return &Hugo{
 		query: q,
