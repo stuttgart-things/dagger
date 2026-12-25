@@ -548,11 +548,11 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("CloneWithToken",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("Clone clones a git repo using a container and returns the Directory").
-							WithSourceMap(dag.SourceMap("clone.go", 13, 1)).
-							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 15, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 16, 2)}).
-							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 17, 2)})).
+							WithDescription("CloneWithToken clones a git repo using a container and returns the Directory").
+							WithSourceMap(dag.SourceMap("clone.go", 18, 1)).
+							WithArg("repoURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 20, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 21, 2)}).
+							WithArg("branch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("clone.go", 22, 2)})).
 					WithFunction(
 						dag.Function("GetMergeRequestID",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).

@@ -7,9 +7,14 @@ import (
 	"dagger/gitlab/internal/dagger"
 )
 
-// ClonePrivateRepo clones a private repository and returns a Dagger Directory
+// gitImageVersion is the alpine/git tag used to clone. It must stay explicit:
+// for an image without a tag Dagger 1.0 looks up the latest release instead of
+// using "latest", and fails here because "2.56.1" and "v2.56.1" are equivalent.
+//
+// renovate: datasource=docker depName=alpine/git
+const gitImageVersion = "2.56.1"
 
-// Clone clones a git repo using a container and returns the Directory
+// CloneWithToken clones a git repo using a container and returns the Directory
 func (g *Gitlab) CloneWithToken(
 	ctx context.Context,
 	repoURL string,
@@ -21,7 +26,7 @@ func (g *Gitlab) CloneWithToken(
 	// cloned repo's .git/config (#318).
 	repoPath := strings.TrimPrefix(repoURL, "https://")
 
-	container := dag.Container().From("alpine/git").
+	container := dag.Container().From("alpine/git:"+gitImageVersion).
 		WithSecretVariable("GITLAB_TOKEN", &token).
 		WithEnvVariable("REPO_PATH", repoPath).
 		WithEnvVariable("BRANCH", branch).
