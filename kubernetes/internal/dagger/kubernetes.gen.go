@@ -6,6 +6,7 @@ import (
 	"dagger/kubernetes/internal/dagger/core"
 )
 
+// Kubernetes runs kubectl against a cluster
 type Kubernetes = core.Kubernetes
 
 // KubernetesCommandOpts contains options for Kubernetes.Command
@@ -16,3 +17,6 @@ type KubernetesCreateKubeconfigSecretOpts = core.KubernetesCreateKubeconfigSecre
 
 // KubernetesKubectlOpts contains options for Kubernetes.Kubectl
 type KubernetesKubectlOpts = core.KubernetesKubectlOpts
+
+// KubernetesOpts contains options for Query.Kubernetes
+type KubernetesOpts = core.KubernetesOpts
