@@ -61,21 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Slidev) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
+		SlidevVersion string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.SlidevVersion = r.SlidevVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Slidev) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
+		SlidevVersion string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.SlidevVersion = concrete.SlidevVersion
 	return nil
 }
 
@@ -221,7 +221,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg base", err))
 				}
 			}
-			return (*Slidev).Build(&parent, ctx, slides, style, theme, addons, extras, base)
+			return (*Slidev).Build(&parent, slides, style, theme, addons, extras, base), nil
 		case "Export":
 			var parent Slidev
 			err = json.Unmarshal(parentJSON, &parent)
@@ -284,7 +284,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg dark", err))
 				}
 			}
-			return (*Slidev).Export(&parent, ctx, slides, style, theme, addons, extras, format, withClicks, dark)
+			return (*Slidev).Export(&parent, slides, style, theme, addons, extras, format, withClicks, dark)
 		case "InitDeck":
 			var parent Slidev
 			err = json.Unmarshal(parentJSON, &parent)
@@ -326,7 +326,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg extras", err))
 				}
 			}
-			return (*Slidev).InitDeck(&parent, ctx, slides, style, theme, addons, extras)
+			return (*Slidev).InitDeck(&parent, slides, style, theme, addons, extras), nil
 		case "Serve":
 			var parent Slidev
 			err = json.Unmarshal(parentJSON, &parent)
@@ -375,61 +375,79 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg port", err))
 				}
 			}
-			return (*Slidev).Serve(&parent, ctx, slides, style, theme, addons, extras, port)
+			return (*Slidev).Serve(&parent, slides, style, theme, addons, extras, port)
+		case "":
+			var parent Slidev
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var slidevVersion string
+			if inputArgs["slidevVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["slidevVersion"]), &slidevVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg slidevVersion", err))
+				}
+			}
+			return New(slidevVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Slidev module: scaffold, serve, and build Slidev decks from a single\nslides.md (+ optional style.css) without keeping generated artifacts in git.\n").
+			WithDescription("Slidev module: scaffold, serve, build and export Slidev decks from a single\nslides.md (+ optional style.css) without keeping generated artifacts in git.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Slidev", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 7, 6)}).
+				dag.TypeDef().WithObject("Slidev", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 38, 6)}).
 					WithFunction(
 						dag.Function("Build",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("Build runs `slidev build` and returns the generated dist/ directory ready\nto be served by any static host (nginx, MinIO, S3, GitHub Pages, ...).").
-							WithSourceMap(dag.SourceMap("build.go", 10, 1)).
-							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 12, 2)}).
-							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 14, 2)}).
-							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 17, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
-							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 19, 2)}).
-							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 21, 2)}).
-							WithArg("base", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 24, 2), DefaultValue: dagger.JSON("\"/\"")})).
+							WithSourceMap(dag.SourceMap("build.go", 9, 1)).
+							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 10, 2)}).
+							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 12, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 15, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
+							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 17, 2)}).
+							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 19, 2)}).
+							WithArg("base", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 22, 2), DefaultValue: dagger.JSON("\"/\"")})).
 					WithFunction(
 						dag.Function("Export",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("Export runs `slidev export` to produce a printable artifact from the deck:\na single PDF (default), a PPTX file, or a directory of PNGs (one per slide).\n\nExport needs Playwright + headless Chromium, which is not officially\nsupported on Alpine. To keep the rest of the module on the lightweight\nnode:22-alpine base, Export builds its own Debian-based container\n(node:22-bookworm-slim) with the Chromium system deps and lets Playwright\ninstall its bundled browser via `pnpm exec playwright install chromium`.\n\nReturns the directory holding the export output: a single `slides-export.<format>`\nfile for pdf/pptx, or one `<n>.png` per slide for png.").
-							WithSourceMap(dag.SourceMap("export.go", 19, 1)).
-							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 21, 2)}).
-							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 23, 2)}).
-							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 26, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
-							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 28, 2)}).
-							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 30, 2)}).
-							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 33, 2), DefaultValue: dagger.JSON("\"pdf\"")}).
-							WithArg("withClicks", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 35, 2)}).
-							WithArg("dark", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 37, 2)})).
+							WithDescription("Export runs `slidev export` to produce a printable artifact from the deck:\na single PDF (default), a PPTX file, or a directory of PNGs (one per slide).\n\nExport runs in the Playwright image, which brings headless Chromium.\n\nReturns the directory holding the export output: a single `slides-export.<format>`\nfile for pdf/pptx, or one `<n>.png` per slide for png.").
+							WithSourceMap(dag.SourceMap("export.go", 15, 1)).
+							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 16, 2)}).
+							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 18, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 21, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
+							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 23, 2)}).
+							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 25, 2)}).
+							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "pdf, pptx or png", SourceMap: dag.SourceMap("export.go", 29, 2), DefaultValue: dagger.JSON("\"pdf\"")}).
+							WithArg("withClicks", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 31, 2)}).
+							WithArg("dark", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("export.go", 33, 2)})).
 					WithFunction(
 						dag.Function("InitDeck",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("InitDeck scaffolds a Slidev project from a single slides.md (style.css), installs @slidev/cli plus the chosen theme and any addons,\nand returns the populated /deck directory.\n\n`extras` is an optional directory overlaid on /deck/ between dependency\ninstall and the final slides.md/style.css writes. Use it to ship\nadditional files the deck needs at runtime — e.g. partials referenced via\n`src: ./slides/...` includes, components/, public/ assets, or setup/.\nThe explicit `slides` and `style` files always win over what the overlay\nbrings.").
 							WithSourceMap(dag.SourceMap("init.go", 18, 1)).
-							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 20, 2)}).
-							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 22, 2)}).
-							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 25, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
-							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 27, 2)}).
-							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 29, 2)})).
+							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 19, 2)}).
+							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 21, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 24, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
+							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 26, 2)}).
+							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("init.go", 28, 2)})).
 					WithFunction(
 						dag.Function("Serve",
 							dag.TypeDef().WithObject("Service")).
 							WithDescription("Serve runs `slidev` as a long-lived service bound to 0.0.0.0 on the given\nport. Inputs mirror InitDeck so the caller only ships markdown").
 							WithSourceMap(dag.SourceMap("serve.go", 11, 1)).
-							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 13, 2)}).
-							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 15, 2)}).
-							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 18, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
-							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 20, 2)}).
-							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 22, 2)}).
-							WithArg("port", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 25, 2), DefaultValue: dagger.JSON("\"3030\"")})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 10, 2)})), nil
+							WithArg("slides", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 12, 2)}).
+							WithArg("style", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 14, 2)}).
+							WithArg("theme", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 17, 2), DefaultValue: dagger.JSON("\"@slidev/theme-default\"")}).
+							WithArg("addons", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 19, 2)}).
+							WithArg("extras", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 21, 2)}).
+							WithArg("port", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("serve.go", 24, 2), DefaultValue: dagger.JSON("\"3030\"")})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Slidev")).
+							WithSourceMap(dag.SourceMap("main.go", 43, 1)).
+							WithArg("slidevVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of @slidev/cli and @slidev/addon-comark, 53.5.0 or later\nrenovate: datasource=npm depName=@slidev/cli", SourceMap: dag.SourceMap("main.go", 48, 2), DefaultValue: dagger.JSON("\"53.5.2\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

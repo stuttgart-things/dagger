@@ -6,6 +6,9 @@ import (
 	"dagger/slidev/internal/dagger/core"
 )
 
+// SlidevOpts contains options for Query.Slidev
+type SlidevOpts = core.SlidevOpts
+
 type Slidev = core.Slidev
 
 // SlidevBuildOpts contains options for Slidev.Build
