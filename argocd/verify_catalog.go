@@ -79,7 +79,7 @@ func (m *Argocd) VerifyCatalog(
 	}
 	if len(dupes) > 0 {
 		sort.Strings(dupes)
-		return out.String(), fmt.Errorf("Chart.yaml name uniqueness violated:\n  %s", strings.Join(dupes, "\n  "))
+		return out.String(), fmt.Errorf("duplicate Chart.yaml names:\n  %s", strings.Join(dupes, "\n  "))
 	}
 	out.WriteString("all Chart.yaml names are unique\n")
 
