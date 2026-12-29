@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Linting) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Linting) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -200,7 +194,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg outputFile", err))
 				}
 			}
-			return (*Linting).LintMarkdown(&parent, ctx, src, configPath, outputFile)
+			var failOnFinding bool
+			if inputArgs["failOnFinding"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["failOnFinding"]), &failOnFinding)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
+				}
+			}
+			return (*Linting).LintMarkdown(&parent, ctx, src, configPath, outputFile, failOnFinding)
 		case "LintYAML":
 			var parent Linting
 			err = json.Unmarshal(parentJSON, &parent)
@@ -228,7 +229,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg outputFile", err))
 				}
 			}
-			return (*Linting).LintYAML(&parent, ctx, src, configPath, outputFile)
+			var failOnFinding bool
+			if inputArgs["failOnFinding"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["failOnFinding"]), &failOnFinding)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
+				}
+			}
+			return (*Linting).LintYAML(&parent, ctx, src, configPath, outputFile, failOnFinding)
 		case "RunPreCommit":
 			var parent Linting
 			err = json.Unmarshal(parentJSON, &parent)
@@ -263,7 +271,28 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg skipHooks", err))
 				}
 			}
-			return (*Linting).RunPreCommit(&parent, ctx, src, configPath, outputFile, skipHooks)
+			var failOnFinding bool
+			if inputArgs["failOnFinding"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["failOnFinding"]), &failOnFinding)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
+				}
+			}
+			var timeout string
+			if inputArgs["timeout"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["timeout"]), &timeout)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg timeout", err))
+				}
+			}
+			var hookDetails bool
+			if inputArgs["hookDetails"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["hookDetails"]), &hookDetails)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg hookDetails", err))
+				}
+			}
+			return (*Linting).RunPreCommit(&parent, ctx, src, configPath, outputFile, skipHooks, failOnFinding, timeout, hookDetails)
 		case "ScanSecrets":
 			var parent Linting
 			err = json.Unmarshal(parentJSON, &parent)
@@ -291,7 +320,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg excludeFiles", err))
 				}
 			}
-			return (*Linting).ScanSecrets(&parent, ctx, src, outputFile, excludeFiles)
+			var failOnFinding bool
+			if inputArgs["failOnFinding"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["failOnFinding"]), &failOnFinding)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
+				}
+			}
+			return (*Linting).ScanSecrets(&parent, ctx, src, outputFile, excludeFiles, failOnFinding)
 		case "ValidateJsonSchema":
 			var parent Linting
 			err = json.Unmarshal(parentJSON, &parent)
@@ -318,48 +354,55 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Linting functions\n\nThis module has been generated via dagger init and serves as a reference to\nbasic module structure as you get started with Dagger.\n\nTwo functions have been pre-created. You can modify, delete, or add to them,\nas needed. They demonstrate usage of arguments and return types using simple\necho and grep commands. The functions can be called from the dagger CLI or\nfrom one of the SDKs.\n\nThe first line in this comment block is a short description line and the\nrest is a long description with more detail on the module's purpose or usage,\nif appropriate. All modules should have a short description.\n").
+			WithDescription("Linting checks YAML, Markdown and JSON schema files, scans for secrets and\nruns pre-commit hooks.\n\nFindings are returned as a report. A linter that could not run is an error:\nits report would look clean.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Linting", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
+				dag.TypeDef().WithObject("Linting", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("LintMarkdown",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("markdown.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("markdown.go", 10, 2)}).
-							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "LintMarkdown lints Markdown files in the provided directory", SourceMap: dag.SourceMap("markdown.go", 14, 2), DefaultValue: dagger.JSON("\".mdlrc\"")}).
-							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("markdown.go", 17, 2), DefaultValue: dagger.JSON("\"markdown-findings.txt\"")})).
+							WithDescription("LintMarkdown lints Markdown files with mdl and returns the findings.").
+							WithSourceMap(dag.SourceMap("markdown.go", 10, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to lint", SourceMap: dag.SourceMap("markdown.go", 13, 2)}).
+							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Configuration in the source. Without the default one, mdl uses all its rules", SourceMap: dag.SourceMap("markdown.go", 17, 2), DefaultValue: dagger.JSON("\".mdlrc\"")}).
+							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the report", SourceMap: dag.SourceMap("markdown.go", 21, 2), DefaultValue: dagger.JSON("\"markdown-findings.txt\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if something is found. The error contains the report", SourceMap: dag.SourceMap("markdown.go", 25, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("LintYAML",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("yaml.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("yaml.go", 10, 2)}).
-							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "LintYAML lints YAML files in the provided directory", SourceMap: dag.SourceMap("yaml.go", 14, 2), DefaultValue: dagger.JSON("\".yamllint\"")}).
-							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("yaml.go", 17, 2), DefaultValue: dagger.JSON("\"yamllint-findings.txt\"")})).
+							WithDescription("LintYAML lints YAML files with yamllint and returns the findings.").
+							WithSourceMap(dag.SourceMap("yaml.go", 10, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to lint", SourceMap: dag.SourceMap("yaml.go", 13, 2)}).
+							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Configuration in the source. Without the default one, yamllint uses its own rules", SourceMap: dag.SourceMap("yaml.go", 17, 2), DefaultValue: dagger.JSON("\".yamllint\"")}).
+							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the report", SourceMap: dag.SourceMap("yaml.go", 21, 2), DefaultValue: dagger.JSON("\"yamllint-findings.txt\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail for errors, not for warnings. The error contains the report", SourceMap: dag.SourceMap("yaml.go", 25, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("RunPreCommit",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("LintPreCommit runs pre-commit hooks on the provided directory").
-							WithSourceMap(dag.SourceMap("precommit.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("precommit.go", 11, 2)}).
-							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("precommit.go", 14, 2), DefaultValue: dagger.JSON("\".pre-commit-config.yaml\"")}).
-							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("precommit.go", 17, 2), DefaultValue: dagger.JSON("\"pre-commit-findings.txt\"")}).
-							WithArg("skipHooks", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("precommit.go", 19, 2)})).
+							WithDescription("RunPreCommit runs all pre-commit hooks and returns their output. A hook that\nfixes files fails, the output contains the diff.").
+							WithSourceMap(dag.SourceMap("precommit.go", 18, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Git repository, including .git", SourceMap: dag.SourceMap("precommit.go", 21, 2)}).
+							WithArg("configPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Configuration in the source", SourceMap: dag.SourceMap("precommit.go", 25, 2), DefaultValue: dagger.JSON("\".pre-commit-config.yaml\"")}).
+							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the report", SourceMap: dag.SourceMap("precommit.go", 29, 2), DefaultValue: dagger.JSON("\"pre-commit-findings.txt\"")}).
+							WithArg("skipHooks", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "IDs of hooks to skip", SourceMap: dag.SourceMap("precommit.go", 32, 2)}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if a hook fails. The error contains the report", SourceMap: dag.SourceMap("precommit.go", 36, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Longest run time of all hooks together, e.g. 90s or 15m. Without the\ninstallation of pre-commit", SourceMap: dag.SourceMap("precommit.go", 41, 2), DefaultValue: dagger.JSON("\"15m\"")}).
+							WithArg("hookDetails", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Show the ID and duration of every hook", SourceMap: dag.SourceMap("precommit.go", 45, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("ScanSecrets",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("ScanSecrets runs detect-secrets scan on the provided directory and returns a JSON findings report.").
-							WithSourceMap(dag.SourceMap("secrets.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("secrets.go", 11, 2)}).
-							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("secrets.go", 14, 2), DefaultValue: dagger.JSON("\"secret-findings.json\"")}).
-							WithArg("excludeFiles", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("secrets.go", 16, 2)})).
+							WithDescription("ScanSecrets looks for secrets with detect-secrets and returns its JSON\nreport.").
+							WithSourceMap(dag.SourceMap("secrets.go", 12, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to scan", SourceMap: dag.SourceMap("secrets.go", 15, 2)}).
+							WithArg("outputFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the report", SourceMap: dag.SourceMap("secrets.go", 19, 2), DefaultValue: dagger.JSON("\"secret-findings.json\"")}).
+							WithArg("excludeFiles", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Regular expression for paths to leave out", SourceMap: dag.SourceMap("secrets.go", 22, 2)}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if something is found. The error contains the report", SourceMap: dag.SourceMap("secrets.go", 26, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("ValidateJsonSchema",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ValidateJsonSchema runs `jq empty` over every file under src whose basename\nmatches glob. Acts as a fast JSON-syntax gate for *.schema.json files.\nExits non-zero if any matched file fails to parse.\nExported as ValidateJsonSchema (not ValidateJSONSchema) so Dagger's name\nnormalizer produces the kebab form `validate-json-schema` rather than\n`validate-jsonschema` — keeps the CLI call matching the issue's spec.").
-							WithSourceMap(dag.SourceMap("validate_json_schema.go", 15, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("validate_json_schema.go", 17, 2)}).
-							WithArg("glob", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Basename glob passed to `find -name`. A leading `**/` is stripped since\nfind already recurses by default.", SourceMap: dag.SourceMap("validate_json_schema.go", 22, 2), DefaultValue: dagger.JSON("\"**/*.schema.json\"")})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 18, 2)})), nil
+							WithDescription("ValidateJsonSchema checks that JSON files can be parsed. It names all broken\nfiles. It does not check them against a schema.\n\nExported as ValidateJsonSchema (not ValidateJSONSchema) so Dagger's name\nnormalizer produces validate-json-schema rather than validate-jsonschema.").
+							WithSourceMap(dag.SourceMap("validate_json_schema.go", 16, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to search", SourceMap: dag.SourceMap("validate_json_schema.go", 19, 2)}).
+							WithArg("glob", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Pattern for the file name. All subdirectories are searched", SourceMap: dag.SourceMap("validate_json_schema.go", 23, 2), DefaultValue: dagger.JSON("\"**/*.schema.json\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

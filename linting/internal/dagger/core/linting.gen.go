@@ -12,7 +12,6 @@ import (
 type Linting struct { // linting (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage          *string
 	id                 *ID
 	validateJsonSchema *string
 }
@@ -21,18 +20,6 @@ func (r *Linting) WithGraphQLQuery(q *querybuilder.Selection) *Linting {
 	return &Linting{
 		query: q,
 	}
-}
-
-func (r *Linting) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // A unique identifier for this Linting.
@@ -86,15 +73,19 @@ func (r *Linting) UnmarshalJSON(bs []byte) error {
 
 // LintingLintMarkdownOpts contains options for Linting.LintMarkdown
 type LintingLintMarkdownOpts struct {
-	// LintMarkdown lints Markdown files in the provided directory
+	// Configuration in the source. Without the default one, mdl uses all its rules
 	//
 	// Default: ".mdlrc"
 	ConfigPath string
-
+	// Name of the report
+	//
 	// Default: "markdown-findings.txt"
 	OutputFile string
+	// Fail if something is found. The error contains the report
+	FailOnFinding bool
 }
 
+// LintMarkdown lints Markdown files with mdl and returns the findings.
 func (r *Linting) LintMarkdown(src *Directory, opts ...LintingLintMarkdownOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("lintMarkdown")
@@ -107,6 +98,10 @@ func (r *Linting) LintMarkdown(src *Directory, opts ...LintingLintMarkdownOpts) 
 		if !querybuilder.IsZeroValue(opts[i].OutputFile) {
 			q = q.Arg("outputFile", opts[i].OutputFile)
 		}
+		// `failOnFinding` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
+			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -117,15 +112,19 @@ func (r *Linting) LintMarkdown(src *Directory, opts ...LintingLintMarkdownOpts) 
 
 // LintingLintYamlOpts contains options for Linting.LintYaml
 type LintingLintYamlOpts struct {
-	// LintYAML lints YAML files in the provided directory
+	// Configuration in the source. Without the default one, yamllint uses its own rules
 	//
 	// Default: ".yamllint"
 	ConfigPath string
-
+	// Name of the report
+	//
 	// Default: "yamllint-findings.txt"
 	OutputFile string
+	// Fail for errors, not for warnings. The error contains the report
+	FailOnFinding bool
 }
 
+// LintYAML lints YAML files with yamllint and returns the findings.
 func (r *Linting) LintYaml(src *Directory, opts ...LintingLintYamlOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("lintYaml")
@@ -138,6 +137,10 @@ func (r *Linting) LintYaml(src *Directory, opts ...LintingLintYamlOpts) *File {
 		if !querybuilder.IsZeroValue(opts[i].OutputFile) {
 			q = q.Arg("outputFile", opts[i].OutputFile)
 		}
+		// `failOnFinding` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
+			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -148,17 +151,29 @@ func (r *Linting) LintYaml(src *Directory, opts ...LintingLintYamlOpts) *File {
 
 // LintingRunPreCommitOpts contains options for Linting.RunPreCommit
 type LintingRunPreCommitOpts struct {
-
+	// Configuration in the source
+	//
 	// Default: ".pre-commit-config.yaml"
 	ConfigPath string
-
+	// Name of the report
+	//
 	// Default: "pre-commit-findings.txt"
 	OutputFile string
-
+	// IDs of hooks to skip
 	SkipHooks []string
+	// Fail if a hook fails. The error contains the report
+	FailOnFinding bool
+	// Longest run time of all hooks together, e.g. 90s or 15m. Without the
+	// installation of pre-commit
+	//
+	// Default: "15m"
+	Timeout string
+	// Show the ID and duration of every hook
+	HookDetails bool
 }
 
-// LintPreCommit runs pre-commit hooks on the provided directory
+// RunPreCommit runs all pre-commit hooks and returns their output. A hook that
+// fixes files fails, the output contains the diff.
 func (r *Linting) RunPreCommit(src *Directory, opts ...LintingRunPreCommitOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("runPreCommit")
@@ -175,6 +190,18 @@ func (r *Linting) RunPreCommit(src *Directory, opts ...LintingRunPreCommitOpts) 
 		if !querybuilder.IsZeroValue(opts[i].SkipHooks) {
 			q = q.Arg("skipHooks", opts[i].SkipHooks)
 		}
+		// `failOnFinding` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
+			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
+		}
+		// `timeout` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Timeout) {
+			q = q.Arg("timeout", opts[i].Timeout)
+		}
+		// `hookDetails` optional argument
+		if !querybuilder.IsZeroValue(opts[i].HookDetails) {
+			q = q.Arg("hookDetails", opts[i].HookDetails)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -185,14 +212,18 @@ func (r *Linting) RunPreCommit(src *Directory, opts ...LintingRunPreCommitOpts) 
 
 // LintingScanSecretsOpts contains options for Linting.ScanSecrets
 type LintingScanSecretsOpts struct {
-
+	// Name of the report
+	//
 	// Default: "secret-findings.json"
 	OutputFile string
-
+	// Regular expression for paths to leave out
 	ExcludeFiles string
+	// Fail if something is found. The error contains the report
+	FailOnFinding bool
 }
 
-// ScanSecrets runs detect-secrets scan on the provided directory and returns a JSON findings report.
+// ScanSecrets looks for secrets with detect-secrets and returns its JSON
+// report.
 func (r *Linting) ScanSecrets(src *Directory, opts ...LintingScanSecretsOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("scanSecrets")
@@ -205,6 +236,10 @@ func (r *Linting) ScanSecrets(src *Directory, opts ...LintingScanSecretsOpts) *F
 		if !querybuilder.IsZeroValue(opts[i].ExcludeFiles) {
 			q = q.Arg("excludeFiles", opts[i].ExcludeFiles)
 		}
+		// `failOnFinding` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
+			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -215,19 +250,17 @@ func (r *Linting) ScanSecrets(src *Directory, opts ...LintingScanSecretsOpts) *F
 
 // LintingValidateJSONSchemaOpts contains options for Linting.ValidateJSONSchema
 type LintingValidateJSONSchemaOpts struct {
-	// Basename glob passed to `find -name`. A leading `**/` is stripped since
-	// find already recurses by default.
+	// Pattern for the file name. All subdirectories are searched
 	//
 	// Default: "**/*.schema.json"
 	Glob string
 }
 
-// ValidateJsonSchema runs `jq empty` over every file under src whose basename
-// matches glob. Acts as a fast JSON-syntax gate for *.schema.json files.
-// Exits non-zero if any matched file fails to parse.
+// ValidateJsonSchema checks that JSON files can be parsed. It names all broken
+// files. It does not check them against a schema.
+//
 // Exported as ValidateJsonSchema (not ValidateJSONSchema) so Dagger's name
-// normalizer produces the kebab form `validate-json-schema` rather than
-// `validate-jsonschema` — keeps the CLI call matching the issue's spec.
+// normalizer produces validate-json-schema rather than validate-jsonschema.
 func (r *Linting) ValidateJSONSchema(ctx context.Context, src *Directory, opts ...LintingValidateJSONSchemaOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.validateJsonSchema != nil {
