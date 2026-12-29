@@ -25,12 +25,12 @@ func (r *Dependencies) WithGraphQLQuery(q *querybuilder.Selection) *Dependencies
 
 // DependenciesApplyAnsibleUpdatesOpts contains options for Dependencies.ApplyAnsibleUpdates
 type DependenciesApplyAnsibleUpdatesOpts struct {
-	// Optional: GitHub token for checking custom collection releases
+	// GitHub token, for private repositories and a higher rate limit
 	GithubToken *Secret
 }
 
-// ApplyAnsibleUpdates checks for updates and applies ALL available updates to the requirements file
-// This is a convenience function that automatically updates all collections to their latest versions
+// ApplyAnsibleUpdates updates all collections and returns the changed
+// requirements file.
 func (r *Dependencies) ApplyAnsibleUpdates(requirementsFile *File, opts ...DependenciesApplyAnsibleUpdatesOpts) *File {
 	assertNotNil("requirementsFile", requirementsFile)
 	q := r.query.Select("applyAnsibleUpdates")
@@ -98,11 +98,12 @@ func (r *Dependencies) UnmarshalJSON(bs []byte) error {
 
 // DependenciesRenovateDryRunOpts contains options for Dependencies.RenovateDryRun
 type DependenciesRenovateDryRunOpts struct {
-	// Optional: Renovate configuration file from the repository
+	// Global Renovate configuration. The one in the repository is always used
 	Config *File
 }
 
-// DryRun runs Renovate in dry-run mode against a repository and returns all findings
+// RenovateDryRun runs Renovate against a GitHub repository without changing
+// it and returns the log. "DRY-RUN" marks what Renovate would do.
 func (r *Dependencies) RenovateDryRun(ctx context.Context, repo string, githubToken *Secret, opts ...DependenciesRenovateDryRunOpts) (string, error) {
 	assertNotNil("githubToken", githubToken)
 	if r.renovateDryRun != nil {
@@ -126,12 +127,12 @@ func (r *Dependencies) RenovateDryRun(ctx context.Context, repo string, githubTo
 
 // DependenciesUpdateAnsibleRequirementsOpts contains options for Dependencies.UpdateAnsibleRequirements
 type DependenciesUpdateAnsibleRequirementsOpts struct {
-	// Optional: GitHub token for checking custom collection releases
+	// GitHub token, for private repositories and a higher rate limit
 	GithubToken *Secret
 }
 
-// UpdateAnsibleRequirements checks for updates to Ansible collections in requirements.yaml
-// and returns a report of available updates
+// UpdateAnsibleRequirements reports outdated collections in a requirements
+// file. It does not change the file.
 func (r *Dependencies) UpdateAnsibleRequirements(ctx context.Context, requirementsFile *File, opts ...DependenciesUpdateAnsibleRequirementsOpts) (string, error) {
 	assertNotNil("requirementsFile", requirementsFile)
 	if r.updateAnsibleRequirements != nil {
@@ -154,11 +155,12 @@ func (r *Dependencies) UpdateAnsibleRequirements(ctx context.Context, requiremen
 
 // DependenciesUpdateAnsibleRequirementsAndApplyOpts contains options for Dependencies.UpdateAnsibleRequirementsAndApply
 type DependenciesUpdateAnsibleRequirementsAndApplyOpts struct {
-	// Optional: GitHub token for checking custom collection releases
+	// GitHub token, for private repositories and a higher rate limit
 	GithubToken *Secret
 }
 
-// UpdateAnsibleRequirementsAndApply checks for updates and applies them to the requirements file
+// UpdateAnsibleRequirementsAndApply updates the given collections and returns
+// the changed requirements file.
 func (r *Dependencies) UpdateAnsibleRequirementsAndApply(requirementsFile *File, collectionsToUpdate string, opts ...DependenciesUpdateAnsibleRequirementsAndApplyOpts) *File {
 	assertNotNil("requirementsFile", requirementsFile)
 	q := r.query.Select("updateAnsibleRequirementsAndApply")
@@ -176,8 +178,31 @@ func (r *Dependencies) UpdateAnsibleRequirementsAndApply(requirementsFile *File,
 	}
 }
 
-func (r *Query) Dependencies() *Dependencies { // dependencies (../../../../:0:0)
+// DependenciesOpts contains options for Query.Dependencies
+type DependenciesOpts struct {
+	// Version of Renovate
+	// renovate: datasource=docker depName=renovate/renovate
+	//
+	// Default: "45.57.0"
+	RenovateVersion string
+	// Ansible Galaxy server
+	//
+	// Default: "https://galaxy.ansible.com"
+	GalaxyURL string
+}
+
+func (r *Query) Dependencies(opts ...DependenciesOpts) *Dependencies { // dependencies (../../../../:0:0)
 	q := r.query.Select("dependencies")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `renovateVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].RenovateVersion) {
+			q = q.Arg("renovateVersion", opts[i].RenovateVersion)
+		}
+		// `galaxyUrl` optional argument
+		if !querybuilder.IsZeroValue(opts[i].GalaxyURL) {
+			q = q.Arg("galaxyUrl", opts[i].GalaxyURL)
+		}
+	}
 
 	return &Dependencies{
 		query: q,

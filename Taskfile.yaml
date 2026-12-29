@@ -661,6 +661,11 @@ tasks:
     cmds:
       - ./tests/smoke/clusterbook.sh
 
+  test-dependencies:
+    desc: Test dependencies
+    cmds:
+      - ./tests/smoke/dependencies.sh
+
   test-release:
     desc: Test release
     cmds:

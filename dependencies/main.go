@@ -1,17 +1,27 @@
-// A generated module for Dependencies functions
+// Dependencies finds outdated dependencies: Ansible collections in a
+// requirements file, which it can also update, and everything Renovate knows,
+// as a dry run.
 //
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
-
+// All functions compare with what is published right now, so nothing is cached.
 package main
 
-type Dependencies struct{}
+type Dependencies struct {
+	// +private
+	RenovateVersion string
+	// +private
+	GalaxyURL string
+}
+
+func New(
+	// Version of Renovate
+	// renovate: datasource=docker depName=renovate/renovate
+	// +optional
+	// +default="45.57.0"
+	renovateVersion string,
+	// Ansible Galaxy server
+	// +optional
+	// +default="https://galaxy.ansible.com"
+	galaxyUrl string,
+) *Dependencies {
+	return &Dependencies{RenovateVersion: renovateVersion, GalaxyURL: galaxyUrl}
+}
