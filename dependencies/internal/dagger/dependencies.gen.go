@@ -19,3 +19,6 @@ type DependenciesUpdateAnsibleRequirementsOpts = core.DependenciesUpdateAnsibleR
 
 // DependenciesUpdateAnsibleRequirementsAndApplyOpts contains options for Dependencies.UpdateAnsibleRequirementsAndApply
 type DependenciesUpdateAnsibleRequirementsAndApplyOpts = core.DependenciesUpdateAnsibleRequirementsAndApplyOpts
+
+// DependenciesOpts contains options for Query.Dependencies
+type DependenciesOpts = core.DependenciesOpts
