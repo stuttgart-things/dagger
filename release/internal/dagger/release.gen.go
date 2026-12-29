@@ -6,10 +6,10 @@ import (
 	"dagger/release/internal/dagger/core"
 )
 
-type Release = core.Release
+// ReleaseOpts contains options for Query.Release
+type ReleaseOpts = core.ReleaseOpts
 
-// ReleaseDeleteTagOpts contains options for Release.DeleteTag
-type ReleaseDeleteTagOpts = core.ReleaseDeleteTagOpts
+type Release = core.Release
 
 // ReleaseSemanticOpts contains options for Release.Semantic
 type ReleaseSemanticOpts = core.ReleaseSemanticOpts

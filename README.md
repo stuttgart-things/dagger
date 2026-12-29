@@ -23,7 +23,7 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [Trivy](./trivy/README.md)         | Security Scanning               | Vulnerability scan, container, compliance |
 | [Cosign](./cosign/README.md)       | Supply-Chain Signing            | Keyless sign by digest, SBOM attestation, verify and prove refusal |
 | [SOPS](./sops/README.md)           | Secret Management               | Encryption, K8s secrets, key management |
-| [Release](./release/README.md)     | Release Automation              | Semver, changelog, GitHub release |
+| [Release](./release/README.md)     | Release Automation              | semantic-release, delete release tags |
 | [Git](./git/README.md)             | Git Operations                  | Repo, branch, tag, remote, sync |
 | [Crane](./crane/README.md)         | Registry Operations             | Image copy, manifest, multi-arch |
 | [KCL](./kcl/README.md)             | KCL Config & CRD Conversion     | KCL CLI, CRD2KCL, validation, OCI push |
@@ -91,28 +91,6 @@ For comprehensive use cases and advanced configurations, see the individual modu
 - Troubleshooting guides
 
 ## 📖 Legacy Examples
-
-<details><summary><b>RELEASE</b></summary>
-
-```bash
-# SEMANTIC RELEASE
-dagger call -m release semantic \
---src ~/projects/k2n/ \
---token env://GITHUB_TOKEN \
---progress plain -vv
-```
-
-```bash
-# DELETE EXISTING TAG
-dagger call -m release delete-tag \
---src ~/projects/k2n/ \
---release-tag v1.0.0 \
---git-config file://~/.gitconfig \
--vv --progress plain \
-export --path ~/projects/k2n/
-```
-
-</details>
 
 <details><summary><b>TRIVY</b></summary>
 
