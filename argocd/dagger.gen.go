@@ -208,13 +208,6 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg clusterName", err))
 				}
 			}
-			var baseImage string
-			if inputArgs["baseImage"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["baseImage"]), &baseImage)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg baseImage", err))
-				}
-			}
 			var plaintext bool
 			if inputArgs["plaintext"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["plaintext"]), &plaintext)
@@ -243,6 +236,20 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg labels", err))
 				}
 			}
+			var upsert bool
+			if inputArgs["upsert"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["upsert"]), &upsert)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg upsert", err))
+				}
+			}
+			var argocdVersion string
+			if inputArgs["argocdVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["argocdVersion"]), &argocdVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg argocdVersion", err))
+				}
+			}
 			var argocdDownloadUrl string
 			if inputArgs["argocdDownloadURL"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["argocdDownloadURL"]), &argocdDownloadUrl)
@@ -250,18 +257,18 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg argocdDownloadURL", err))
 				}
 			}
-			return (*Argocd).AddCluster(&parent, ctx, kubeConfig, argocdServer, username, password, clusterName, baseImage, plaintext, insecure, sourceContext, labels, argocdDownloadUrl)
+			return (*Argocd).AddCluster(&parent, ctx, kubeConfig, argocdServer, username, password, clusterName, plaintext, insecure, sourceContext, labels, upsert, argocdVersion, argocdDownloadUrl)
 		case "BaseContainer":
 			var parent Argocd
 			err = json.Unmarshal(parentJSON, &parent)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
-			var baseImage string
-			if inputArgs["baseImage"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["baseImage"]), &baseImage)
+			var argocdVersion string
+			if inputArgs["argocdVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["argocdVersion"]), &argocdVersion)
 				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg baseImage", err))
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg argocdVersion", err))
 				}
 			}
 			var argocdDownloadUrl string
@@ -271,7 +278,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg argocdDownloadURL", err))
 				}
 			}
-			return (*Argocd).BaseContainer(&parent, baseImage, argocdDownloadUrl), nil
+			return (*Argocd).BaseContainer(&parent, argocdVersion, argocdDownloadUrl), nil
 		case "VerifyCatalog":
 			var parent Argocd
 			err = json.Unmarshal(parentJSON, &parent)
@@ -312,41 +319,43 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Argocd functions\n\nThis module has been generated via dagger init and serves as a reference to\nbasic module structure as you get started with Dagger.\n\nTwo functions have been pre-created. You can modify, delete, or add to them,\nas needed. They demonstrate usage of arguments and return types using simple\necho and grep commands. The functions can be called from the dagger CLI or\nfrom one of the SDKs.\n\nThe first line in this comment block is a short description line and the\nrest is a long description with more detail on the module's purpose or usage,\nif appropriate. All modules should have a short description.\n").
+			WithDescription("Argocd registers clusters in Argo CD and verifies catalogs of Argo CD\napplications.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Argocd", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 24, 6)}).
+				dag.TypeDef().WithObject("Argocd", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 14, 6)}).
 					WithFunction(
 						dag.Function("AddCluster",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("AddCluster registers a Kubernetes cluster in ArgoCD via `argocd cluster add`.\n\nBuilds a Wolfi-based container, installs kubectl and the argocd CLI (downloaded\ndirectly from the upstream GitHub release), logs in to the ArgoCD server, renames\nthe kubeconfig context to clusterName when needed (handy for k3s/k3d kubeconfigs\nwhose context is just \"default\"), and runs `argocd cluster add <clusterName> --yes`.\nWhen labels are provided, `argocd cluster set` is invoked afterwards to apply them.").
-							WithSourceMap(dag.SourceMap("main.go", 33, 1)).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Kubeconfig of the target cluster to register", SourceMap: dag.SourceMap("main.go", 36, 2)}).
-							WithArg("argocdServer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "ArgoCD server address (host[:port], no scheme)", SourceMap: dag.SourceMap("main.go", 38, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "ArgoCD username", SourceMap: dag.SourceMap("main.go", 40, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ArgoCD password", SourceMap: dag.SourceMap("main.go", 42, 2)}).
-							WithArg("clusterName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Display name for the cluster in ArgoCD (also the renamed kubeconfig context)", SourceMap: dag.SourceMap("main.go", 44, 2)}).
-							WithArg("baseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 47, 2), DefaultValue: dagger.JSON("\"cgr.dev/chainguard/wolfi-base:latest\"")}).
-							WithArg("plaintext", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Use plain HTTP to talk to the ArgoCD server.", SourceMap: dag.SourceMap("main.go", 51, 2), DefaultValue: dagger.JSON("true")}).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip TLS verification when talking to the ArgoCD server (ignored if plaintext).", SourceMap: dag.SourceMap("main.go", 55, 2), DefaultValue: dagger.JSON("true")}).
-							WithArg("sourceContext", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Existing context in the kubeconfig to rename to clusterName. Defaults to \"default\"\nto match k3s/k3d kubeconfigs. Set empty to skip the rename.", SourceMap: dag.SourceMap("main.go", 60, 2), DefaultValue: dagger.JSON("\"default\"")}).
-							WithArg("labels", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Labels to apply to the registered cluster via `argocd cluster set --label`.\nEach entry is key=value, e.g. [\"auto-project=true\", \"env=prod\"].", SourceMap: dag.SourceMap("main.go", 64, 2)}).
-							WithArg("argocdDownloadURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Download URL for the argocd CLI binary.", SourceMap: dag.SourceMap("main.go", 68, 2), DefaultValue: dagger.JSON("\"https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64\"")})).
+							WithDescription("AddCluster registers a cluster in Argo CD and sets its labels. It creates a\nservice account for Argo CD in the cluster.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 42, 1)).
+							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Kubeconfig of the cluster", SourceMap: dag.SourceMap("main.go", 45, 2)}).
+							WithArg("argocdServer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Address of the Argo CD server without scheme, e.g. argocd.example.com:443", SourceMap: dag.SourceMap("main.go", 47, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "User of Argo CD", SourceMap: dag.SourceMap("main.go", 49, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Password of the user", SourceMap: dag.SourceMap("main.go", 51, 2)}).
+							WithArg("clusterName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the cluster in Argo CD, and of the context in the kubeconfig", SourceMap: dag.SourceMap("main.go", 53, 2)}).
+							WithArg("plaintext", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Connect without TLS", SourceMap: dag.SourceMap("main.go", 57, 2), DefaultValue: dagger.JSON("true")}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Do not verify the certificate of the server. Has no effect with plaintext", SourceMap: dag.SourceMap("main.go", 61, 2), DefaultValue: dagger.JSON("true")}).
+							WithArg("sourceContext", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Context to rename to the name of the cluster, if it exists. Empty: keep the names", SourceMap: dag.SourceMap("main.go", 65, 2), DefaultValue: dagger.JSON("\"default\"")}).
+							WithArg("labels", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Labels as key=value, e.g. env=dev", SourceMap: dag.SourceMap("main.go", 68, 2)}).
+							WithArg("upsert", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Update a cluster that is already registered with different settings", SourceMap: dag.SourceMap("main.go", 72, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("argocdVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of the argocd CLI\nrenovate: datasource=github-releases depName=argoproj/argo-cd", SourceMap: dag.SourceMap("main.go", 77, 2), DefaultValue: dagger.JSON("\"v3.6.7\"")}).
+							WithArg("argocdDownloadURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "URL of the argocd CLI, e.g. of a mirror. Replaces the version", SourceMap: dag.SourceMap("main.go", 80, 2)})).
 					WithFunction(
 						dag.Function("BaseContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("BaseContainer returns a Wolfi-based container with curl, git, kubectl and the\nargocd CLI installed. The argocd binary is fetched from the given download URL\nand placed at /usr/local/bin/argocd.").
-							WithSourceMap(dag.SourceMap("container.go", 17, 1)).
-							WithArg("baseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 20, 2), DefaultValue: dagger.JSON("\"cgr.dev/chainguard/wolfi-base:latest\"")}).
-							WithArg("argocdDownloadURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Download URL for the argocd CLI binary.", SourceMap: dag.SourceMap("container.go", 24, 2), DefaultValue: dagger.JSON("\"https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64\"")})).
+							WithDescription("BaseContainer returns a container with argocd, kubectl, curl and git.").
+							WithSourceMap(dag.SourceMap("container.go", 13, 1)).
+							WithArg("argocdVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of the argocd CLI\nrenovate: datasource=github-releases depName=argoproj/argo-cd", SourceMap: dag.SourceMap("container.go", 18, 2), DefaultValue: dagger.JSON("\"v3.6.7\"")}).
+							WithArg("argocdDownloadURL", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "URL of the argocd CLI, e.g. of a mirror. Replaces the version", SourceMap: dag.SourceMap("container.go", 21, 2)})).
 					WithFunction(
 						dag.Function("VerifyCatalog",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("VerifyCatalog is the catalog-wide gate for an argocd app-of-apps tree.\n\nPipeline (fail-fast):\n 1. linting.ValidateJsonSchema — every *.schema.json under src parses.\n 2. Chart discovery + Chart.yaml name uniqueness pre-flight.\n 3. Per chart: helm.Lint + helm.Kubeconform (with ci/default-values.yaml\n    when present so charts with required values still render).\n 4. argocd#41 regression guard: render each chart twice with different\n    destination.server values and assert the rendered Application\n    metadata.name set differs. Charts that emit no Application resources\n    are skipped.\n\nA chart is any directory containing a Chart.yaml.").
-							WithSourceMap(dag.SourceMap("verify_catalog.go", 34, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Root of the argocd catalog (expected to contain Chart.yaml files in subdirs).", SourceMap: dag.SourceMap("verify_catalog.go", 37, 2)}).
-							WithArg("schemaLocations", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Schema locations passed through to kubeconform. Empty uses helm module defaults.", SourceMap: dag.SourceMap("verify_catalog.go", 40, 2)}).
-							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry secret forwarded to helm functions for private OCI dependencies.", SourceMap: dag.SourceMap("verify_catalog.go", 43, 2)}).
-							WithArg("schemaGlob", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Basename glob for JSON-schema validation, forwarded to linting.ValidateJsonSchema.", SourceMap: dag.SourceMap("verify_catalog.go", 47, 2), DefaultValue: dagger.JSON("\"**/*.schema.json\"")}))), nil
+							WithDescription("VerifyCatalog verifies all Helm charts of a catalog.\n\n  - All JSON schemas can be parsed.\n  - No two charts have the same name.\n  - Every chart passes helm lint and kubeconform, with the values of\n    ci/default-values.yaml if the chart has them.\n  - Every chart names its Applications differently for different clusters\n    (stuttgart-things/argocd#41).\n\nThe error names all charts that failed.").
+							WithSourceMap(dag.SourceMap("verify_catalog.go", 41, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the charts, in any subdirectories", SourceMap: dag.SourceMap("verify_catalog.go", 44, 2)}).
+							WithArg("schemaLocations", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Schema locations for kubeconform. Default: those of the helm module", SourceMap: dag.SourceMap("verify_catalog.go", 47, 2)}).
+							WithArg("registrySecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json for dependencies in private registries", SourceMap: dag.SourceMap("verify_catalog.go", 50, 2)}).
+							WithArg("schemaGlob", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Pattern for the names of the JSON schemas", SourceMap: dag.SourceMap("verify_catalog.go", 54, 2), DefaultValue: dagger.JSON("\"**/*.schema.json\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

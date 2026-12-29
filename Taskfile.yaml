@@ -106,24 +106,15 @@ tasks:
       SCHEMAS_SRC: '{{ .SCHEMAS_SRC | default "../argocd" }}'
 
   test-argocd:
-    desc: Test argocd.VerifyCatalog against happy-path and duplicate-name fixtures
+    desc: Smoke test the argocd module and render a clusterbook cluster
     cmds:
-      - |
-        # happy path: unique chart names, all schemas valid, all charts render+pass kubeconform
-        dagger call -m argocd \
-        verify-catalog --src {{ .HAPPY_DIR }}
-      - |
-        # regression: duplicate Chart.yaml names must fail the step (issue stuttgart-things/argocd#41)
-        ! dagger call -m argocd \
-        verify-catalog --src {{ .DUP_DIR }}
+      - ./tests/smoke/argocd.sh
       - |
         # render the clusterbook-cluster-gen module against the philly fixture
         dagger call -m kcl render-clusterbook-cluster \
         --parameters-file {{ .CLUSTERBOOK_PARAMS }} \
         export --path={{ .CLUSTERBOOK_OUTPUT }}
     vars:
-      HAPPY_DIR: tests/argocd/verify-catalog-happy/
-      DUP_DIR: tests/argocd/verify-catalog-dup/
       CLUSTERBOOK_PARAMS: tests/argocd/clusterbook-cluster-philly.yaml
       CLUSTERBOOK_OUTPUT: /tmp/dagger/clusterbook-cluster-philly.yaml
 
