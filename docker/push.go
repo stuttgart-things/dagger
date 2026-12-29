@@ -1,76 +1,87 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"dagger/docker/internal/dagger"
+	"errors"
 	"fmt"
-
-	"emperror.dev/errors"
-	"github.com/coreos/go-semver/semver"
+	"strings"
 )
 
-type ImageBuild struct {
-	// +private
-	Container *dagger.Container
-}
-
-// GetContainer permit to get the container
-func (m *ImageBuild) GetContainer() *dagger.Container {
-	return m.Container
-}
-
-// Push permits pushing an image to a registry, with support for insecure registries
+// Push pushes the image and returns its reference with tag and digest.
+// +cache="never"
 func (m *ImageBuild) Push(
 	ctx context.Context,
-	// The repository name
+	// Repository, e.g. stuttgart-things/test
 	repositoryName string,
-	// The tag
+	// Tag. The "+" of a semantic version is not allowed in tags and becomes "-"
 	tag string,
-	// The registry username
+	// User for the registry
 	// +optional
 	registryUsername *dagger.Secret,
-	// The registry password
+	// Password for the registry
 	// +optional
 	registryPassword *dagger.Secret,
-	// The registry URL
+	// Registry, e.g. ghcr.io
 	registryUrl string,
 ) (string, error) {
+	ctr := m.Container
 
-	// Mitigate semver tag
-	semtag, err := semver.NewVersion(tag)
-	if err == nil {
-		var buffer bytes.Buffer
-
-		fmt.Fprintf(&buffer, "%d.%d.%d", semtag.Major, semtag.Minor, semtag.Patch)
-
-		if semtag.PreRelease != "" {
-			fmt.Fprintf(&buffer, "-%s", semtag.PreRelease)
-		}
-		if semtag.Metadata != "" {
-			fmt.Fprintf(&buffer, "-%s", semtag.Metadata)
-		}
-
-		tag = buffer.String()
+	// With only one of them the push would silently be anonymous.
+	if (registryUsername == nil) != (registryPassword == nil) {
+		return "", errors.New("registry-username and registry-password have to be set together")
 	}
-
-	// Configure registry authentication (if credentials are provided)
-	if registryUsername != nil && registryPassword != nil { // pragma: allowlist secret
+	if registryUsername != nil {
 		username, err := registryUsername.Plaintext(ctx)
 		if err != nil {
-			return "", errors.Wrap(err, "Error when getting registry username")
+			return "", fmt.Errorf("read registry username: %w", err)
 		}
-		m.Container = m.Container.WithRegistryAuth(registryUrl, username, registryPassword)
+		ctr = ctr.WithRegistryAuth(registryUrl, username, registryPassword)
 	}
 
-	// Publish the image
-	return m.Container.Publish(
-		ctx,
-		fmt.Sprintf(
-			"%s/%s:%s",
-			registryUrl,
-			repositoryName,
-			tag),
-	)
-	// pragma: allowlist secret
+	return ctr.Publish(ctx, fmt.Sprintf("%s/%s:%s",
+		registryUrl, repositoryName, strings.ReplaceAll(tag, "+", "-")))
+}
+
+// BuildAndPush builds an image from a Dockerfile, pushes it and returns a
+// message with its reference.
+// +cache="never"
+func (m *Docker) BuildAndPush(
+	ctx context.Context,
+	// Build context
+	source *dagger.Directory,
+	// Repository, e.g. stuttgart-things/test
+	repositoryName string,
+	// Tag. The "+" of a semantic version is not allowed in tags and becomes "-"
+	tag string,
+	// User for the registry
+	// +optional
+	registryUsername *dagger.Secret,
+	// Password for the registry
+	// +optional
+	registryPassword *dagger.Secret,
+	// Registry, e.g. ghcr.io
+	registryUrl string,
+	// Path of the Dockerfile in the source
+	// +optional
+	// +default="Dockerfile"
+	dockerfile string,
+	// Directories whose content is added to the root of the build context
+	// +optional
+	withDirectories []*dagger.Directory,
+	// Build arguments as NAME=VALUE. Not for secrets: they stay in the image history
+	// +optional
+	buildArgs []string,
+) (string, error) {
+	image, err := m.Build(source, dockerfile, withDirectories, buildArgs)
+	if err != nil {
+		return "", err
+	}
+
+	ref, err := image.Push(ctx, repositoryName, tag, registryUsername, registryPassword, registryUrl)
+	if err != nil {
+		return "", fmt.Errorf("push failed: %w", err)
+	}
+
+	return "Successfully built and pushed " + ref, nil
 }
