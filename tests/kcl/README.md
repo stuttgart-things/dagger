@@ -8,7 +8,7 @@ This directory contains test files and examples for the KCL Dagger module locate
 - `test-kcl-project/` - Sample KCL project for testing basic KCL operations
   - `main.k` - Simple KCL configuration example
 - `test-kustomize-project/` - KCL project for testing kustomize base rendering
-  - `main.k` - Produces a Deployment and Service as multi-document YAML
+  - `main.k` - Produces a list of a Deployment and a Service
   - `params.yaml` - Test parameters (name, namespace, image, port, replicas)
 
 ## Running Tests
@@ -16,11 +16,8 @@ This directory contains test files and examples for the KCL Dagger module locate
 All tests are executed via the main Taskfile in the repository root:
 
 ```bash
-# Run all KCL tests (includes CRD conversion)
+# Run all KCL tests
 task test-kcl
-
-# Test kustomize base rendering (render + verify output files)
-task test-kcl-kustomize
 
 # Render kustomize base with custom source
 task render-kustomize-base SOURCE=./my-project PROFILE=./my-params.yaml

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // An inline `:tag` in an OCI source is not a pin -- kcl reads the version only
 // from a `tag` query parameter, so the suffix stays part of the repository
@@ -36,13 +39,16 @@ func TestNormalizeOciSource(t *testing.T) {
 	}
 }
 
-func TestShellQuote(t *testing.T) {
-	// `?` is a glob character, so the rewritten source must reach `sh -c`
-	// quoted rather than relying on an unmatched glob passing through.
-	if got, want := shellQuote("oci://ghcr.io/o/m?tag=1.0"), `'oci://ghcr.io/o/m?tag=1.0'`; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	if got, want := shellQuote("it's"), `'it'"'"'s'`; got != want {
-		t.Errorf("got %q, want %q", got, want)
+func TestSplitParameters(t *testing.T) {
+	for in, want := range map[string][]string{
+		"":                              nil,
+		"a=1":                           {"a=1"},
+		"a=1, b=x y ,":                  {"a=1", "b=x y"},
+		`a=["x","y"],b={"k":"v,w"},c=1`: {`a=["x","y"]`, `b={"k":"v,w"}`, "c=1"},
+		"a=it's,b=ü":                    {"a=it's", "b=ü"},
+	} {
+		if got := splitParameters(in); !slices.Equal(got, want) {
+			t.Errorf("splitParameters(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

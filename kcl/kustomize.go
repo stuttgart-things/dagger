@@ -3,273 +3,219 @@ package main
 import (
 	"context"
 	"dagger/kcl/internal/dagger"
+	"errors"
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 )
 
-// RenderKustomizeBase renders KCL output into a kustomize base directory.
-// It calls Run() internally to produce multi-document YAML, then splits it
-// into individual kind-name.yaml files and generates a kustomization.yaml.
-//
-// Example usage:
-//
-//	dagger call render-kustomize-base \
-//	  --source ./deployment \
-//	  --parameters-file ./tests/kcl-deploy-profile.yaml \
-//	  export --path=/tmp/kustomize-base
+// renovate: datasource=docker depName=ghcr.io/oras-project/oras
+const orasVersion = "v1.5.0"
+
+// RenderKustomizeBase renders a configuration as a kustomize base: one file
+// per resource and a kustomization.yaml.
 func (m *Kcl) RenderKustomizeBase(
 	ctx context.Context,
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	// +optional
 	source *dagger.Directory,
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	// +optional
 	ociSource string,
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	// +optional
 	parameters string,
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	// +optional
 	parametersFile *dagger.File,
-	// Entry point file name
+	// File to render, for a directory
 	// +optional
 	// +default="main.k"
 	entrypoint string,
-	// Sub-path inside source to cd into before running kcl. Enables KCL
-	// packages with relative path deps pointing outside their own directory.
+	// Directory of the configuration inside the source
 	// +optional
 	subpath string,
 ) (*dagger.Directory, error) {
-	return m.renderKustomizeBase(ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath, nil)
+	return m.kustomizeBase(ctx, renderInput{source, ociSource, parameters, parametersFile, entrypoint, subpath, nil})
 }
 
-// renderKustomizeBase is RenderKustomizeBase with optional registry
-// credentials for the kcl render (see registryAuth).
-func (m *Kcl) renderKustomizeBase(
-	ctx context.Context,
-	source *dagger.Directory,
-	ociSource string,
-	parameters string,
-	parametersFile *dagger.File,
-	entrypoint string,
-	subpath string,
-	auth *registryAuth,
-) (*dagger.Directory, error) {
-
-	// Run KCL with formatOutput=true and outputFormat="yaml" to get clean multi-doc YAML
-	renderedFile, err := m.run(ctx, source, ociSource, parameters, parametersFile, true, "yaml", entrypoint, subpath, auth)
+func (m *Kcl) kustomizeBase(ctx context.Context, in renderInput) (*dagger.Directory, error) {
+	rendered, err := m.run(ctx, in, true, "yaml")
+	if err != nil {
+		return nil, err
+	}
+	manifests, err := rendered.Contents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	files, err := kustomizeFiles(manifests)
 	if err != nil {
 		return nil, err
 	}
 
-	ctr := m.container().
-		WithMountedFile("/rendered.yaml", renderedFile).
-		WithWorkdir("/output")
-
-	// Split multi-doc YAML into individual kind-name.yaml files and generate kustomization.yaml.
-	// - Iterates over each YAML document using yq document index
-	// - Skips null/empty documents
-	// - Names files as lowercase kind-name.yaml with collision fallback (-N suffix)
-	// - Writes kustomization.yaml listing all resource files
-	splitScript := `#!/bin/sh
-set -e
-
-DOC_COUNT=$(yq eval-all '[.] | length' /rendered.yaml)
-
-for i in $(seq 0 $((DOC_COUNT - 1))); do
-  DOC=$(yq eval-all "select(documentIndex == $i)" /rendered.yaml)
-
-  # Skip null or empty documents
-  if [ "$DOC" = "null" ] || [ -z "$DOC" ]; then
-    continue
-  fi
-
-  KIND=$(echo "$DOC" | yq eval '.kind // ""' -)
-  NAME=$(echo "$DOC" | yq eval '.metadata.name // ""' -)
-
-  if [ -z "$KIND" ] || [ -z "$NAME" ]; then
-    continue
-  fi
-
-  # Lowercase kind
-  KIND_LOWER=$(echo "$KIND" | tr '[:upper:]' '[:lower:]')
-
-  # Sanitize name: lowercase, non-alphanumeric to dash, collapse dashes, trim
-  NAME_SAFE=$(echo "$NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//')
-
-  FILENAME="${KIND_LOWER}-${NAME_SAFE}.yaml"
-
-  # Collision fallback: append document index if file exists
-  if [ -f "/output/${FILENAME}" ]; then
-    FILENAME="${KIND_LOWER}-${NAME_SAFE}-${i}.yaml"
-  fi
-
-  echo "$DOC" > "/output/${FILENAME}"
-done
-
-# Generate kustomization.yaml from all resource files
-echo "apiVersion: kustomize.config.k8s.io/v1beta1" > /output/kustomization.yaml
-echo "kind: Kustomization" >> /output/kustomization.yaml
-echo "resources:" >> /output/kustomization.yaml
-
-for f in /output/*.yaml; do
-  BASENAME=$(basename "$f")
-  if [ "$BASENAME" != "kustomization.yaml" ]; then
-    echo "  - ${BASENAME}" >> /output/kustomization.yaml
-  fi
-done
-`
-
-	ctr = ctr.WithNewFile("/split.sh", splitScript, dagger.ContainerWithNewFileOpts{Permissions: 0o755}).
-		WithExec([]string{"sh", "/split.sh"})
-
-	return ctr.Directory("/output"), nil
+	base := dag.Directory()
+	for name, content := range files {
+		base = base.WithNewFile(name, content)
+	}
+	return base, nil
 }
 
-// RenderInstallYAML renders the KCL → kustomize base and then runs
-// `kustomize build` against it to produce a single flat multi-doc YAML
-// suitable for `kubectl apply -f install.yaml` deployments.
-//
-// The use case is operator-style releases where users want a one-line
-// install path (`kubectl apply -f https://.../install.yaml`) without
-// having to learn kustomize or pull an OCI artifact. Pair it with a
-// `gh release upload` step in CI to attach it to the GitHub release.
-//
-// Example usage:
-//
-//	dagger call render-install-yaml \
-//	  --source ./kcl \
-//	  --parameters-file /tmp/release/profile.yaml \
-//	  export --path=/tmp/install.yaml
+var unsafeChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+// kustomizeFiles returns the files of a kustomize base for a stream of
+// resources. Documents without a kind are values of the configuration, not
+// resources.
+func kustomizeFiles(manifests string) (map[string]string, error) {
+	files := map[string]string{}
+	docs, err := decodeAll(manifests)
+	if err != nil {
+		return nil, fmt.Errorf("the output is not valid YAML: %w", err)
+	}
+	for i, doc := range docs {
+		var resource struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+		}
+		if doc.Decode(&resource) != nil || resource.Kind == "" {
+			continue
+		}
+		if resource.Metadata.Name == "" {
+			return nil, fmt.Errorf("document %d (%s) has no metadata.name", i+1, resource.Kind)
+		}
+
+		name := strings.ToLower(resource.Kind) + "-" +
+			strings.Trim(unsafeChars.ReplaceAllString(strings.ToLower(resource.Metadata.Name), "-"), "-")
+		if _, exists := files[name+".yaml"]; exists {
+			name = fmt.Sprintf("%s-%d", name, i)
+		}
+		if files[name+".yaml"], err = encode(doc); err != nil {
+			return nil, err
+		}
+	}
+	if len(files) == 0 {
+		return nil, errors.New("the configuration contains no Kubernetes resources")
+	}
+
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, "  - "+name)
+	}
+	slices.Sort(names)
+	files["kustomization.yaml"] = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n" +
+		strings.Join(names, "\n") + "\n"
+	return files, nil
+}
+
+// RenderInstallYAML renders a configuration as a kustomize base and builds it.
+// The result is one file for kubectl apply -f.
 func (m *Kcl) RenderInstallYAML(
 	ctx context.Context,
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	// +optional
 	source *dagger.Directory,
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	// +optional
 	ociSource string,
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	// +optional
 	parameters string,
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	// +optional
 	parametersFile *dagger.File,
-	// Entry point file name
+	// File to render, for a directory
 	// +optional
 	// +default="main.k"
 	entrypoint string,
-	// Sub-path inside source to cd into before running kcl.
+	// Directory of the configuration inside the source
 	// +optional
 	subpath string,
-	// Kustomize binary version pinned into the render container.
+	// Version of kustomize
 	// +optional
-	// +default="v5.4.3"
+	// renovate: datasource=docker depName=registry.k8s.io/kustomize/kustomize
+	// +default="v5.8.3"
 	kustomizeVersion string,
 ) (*dagger.File, error) {
-
-	baseDir, err := m.RenderKustomizeBase(ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath)
+	base, err := m.RenderKustomizeBase(ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath)
 	if err != nil {
 		return nil, err
 	}
-
-	// Install kustomize, then run `kustomize build` against the rendered
-	// base. The result is one multi-doc YAML written to /out/install.yaml.
-	// Pinning the version keeps releases reproducible.
-	installCmd := fmt.Sprintf(
-		"curl -sL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/%s/kustomize_%s_linux_amd64.tar.gz | tar xz -C /usr/local/bin kustomize",
-		kustomizeVersion, kustomizeVersion,
-	)
-
-	ctr := m.container().
-		WithExec([]string{"sh", "-c", installCmd}).
-		WithMountedDirectory("/base", baseDir).
-		WithExec([]string{"sh", "-c", "mkdir -p /out && kustomize build /base > /out/install.yaml"})
-
-	return ctr.File("/out/install.yaml"), nil
+	return dag.Container().
+		From("registry.k8s.io/kustomize/kustomize:"+kustomizeVersion).
+		WithMountedDirectory("/base", base).
+		WithExec([]string{"/app/kustomize", "build", "/base", "--output", "/install.yaml"}).
+		File("/install.yaml"), nil
 }
 
-// PushKustomizeBase renders a kustomize base from KCL and pushes it as an OCI artifact.
-// It calls RenderKustomizeBase() internally, then uses oras to push the result.
-//
-// Example usage:
-//
-//	dagger call push-kustomize-base \
-//	  --source ./deployment \
-//	  --parameters-file ./tests/kcl-deploy-profile.yaml \
-//	  --address ghcr.io/stuttgart-things/my-app-kustomize \
-//	  --tag v1.0.0 \
-//	  --user env://GITHUB_USER \
-//	  --password env://GITHUB_TOKEN
+// PushKustomizeBase renders a configuration as a kustomize base and pushes it
+// as an OCI artifact. The render uses the login too. Returns the reference.
+// +cache="never"
 func (m *Kcl) PushKustomizeBase(
 	ctx context.Context,
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	// +optional
 	source *dagger.Directory,
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	// +optional
 	ociSource string,
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	// +optional
 	parameters string,
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	// +optional
 	parametersFile *dagger.File,
-	// Entry point file name
+	// File to render, for a directory
 	// +optional
 	// +default="main.k"
 	entrypoint string,
-	// Sub-path inside source to cd into before running kcl. Enables KCL
-	// packages with relative path deps pointing outside their own directory.
+	// Directory of the configuration inside the source
 	// +optional
 	subpath string,
-	// OCI address (e.g., ghcr.io/stuttgart-things/my-app-kustomize)
+	// Address of the artifact, e.g. ghcr.io/stuttgart-things/my-app-kustomize
 	address string,
-	// Version tag (e.g., v1.0.0)
+	// Tag of the artifact
 	tag string,
-	// Environment variable name for registry username
+	// Name of the environment variable for the user
 	// +optional
 	// +default="GITHUB_USER"
 	userName string,
-	// Registry username as a secret
+	// User of the registry
 	// +optional
 	user *dagger.Secret,
-	// Environment variable name for registry password
+	// Name of the environment variable for the password
 	// +optional
 	// +default="GITHUB_TOKEN"
 	passwordName string,
-	// Registry password as a secret
+	// Password of the registry
 	// +optional
 	password *dagger.Secret,
+	// Push without TLS, e.g. to a local registry
+	// +optional
+	// +default=false
+	plainHttp bool,
 ) (string, error) {
-
-	// Extract registry host from address (e.g., "ghcr.io/org/repo" -> "ghcr.io")
-	registry := registryHost(address)
-
-	// Render with the push's credentials: kcl pulls its dependencies while it
-	// renders, and anonymous pulls from ghcr are throttled into 429s
-	// (stuttgart-things/dagger#391).
-	auth := &registryAuth{registry: registry, userName: userName, user: user, passwordName: passwordName, password: password}
-	baseDir, err := m.renderKustomizeBase(ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath, auth)
+	auth, err := newRegistryAuth(address, userName, user, passwordName, password)
+	if err != nil {
+		return "", err
+	}
+	ref := strings.TrimPrefix(address, "oci://") + ":" + tag
+	// There are no dependencies in a registry without TLS.
+	renderAuth, login, push := auth, "oras login", []string{"oras", "push", ref, "."}
+	if plainHttp {
+		renderAuth, login, push = nil, login+" --plain-http", append(push, "--plain-http")
+	}
+	base, err := m.kustomizeBase(ctx, renderInput{source, ociSource, parameters, parametersFile, entrypoint, subpath, renderAuth})
 	if err != nil {
 		return "", err
 	}
 
-	ref := fmt.Sprintf("%s:%s", address, tag)
-
-	// Install oras, login, and push
-	ctr := m.container().
-		WithExec([]string{"sh", "-c", "curl -sL https://github.com/oras-project/oras/releases/download/v1.2.2/oras_1.2.2_linux_amd64.tar.gz | tar xz -C /usr/local/bin oras"}).
-		WithMountedDirectory("/kustomize-base", baseDir).
-		WithWorkdir("/kustomize-base").
-		WithSecretVariable(userName, user).
-		WithSecretVariable(passwordName, password).
-		WithExec([]string{"sh", "-c", fmt.Sprintf("oras login %s -u $%s -p $%s", registry, userName, passwordName)}).
-		WithExec([]string{"sh", "-c", fmt.Sprintf("oras push %s .", ref)})
-
-	_, err = ctr.Stdout(ctx)
-	if err != nil {
+	ctr := uncached(dag.Container().From("ghcr.io/oras-project/oras:"+orasVersion)).
+		WithMountedDirectory("/base", base).
+		WithWorkdir("/base")
+	if _, err := auth.login(ctr, login).WithExec(push).Sync(ctx); err != nil {
 		return "", err
 	}
-
 	return ref, nil
 }

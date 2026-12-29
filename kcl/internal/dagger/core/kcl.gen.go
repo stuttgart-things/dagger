@@ -12,15 +12,11 @@ import (
 type Kcl struct { // kcl (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage              *string
-	createKubeconfigSecret *string
-	dependencyRepo         *string
-	id                     *ID
-	kclVersion             *string
-	pushKustomizeBase      *string
-	pushModule             *string
-	testKcl                *string
-	validateKcl            *string
+	id                *ID
+	kclVersion        *string
+	pushKustomizeBase *string
+	pushModule        *string
+	validateKcl       *string
 }
 
 func (r *Kcl) WithGraphQLQuery(q *querybuilder.Selection) *Kcl {
@@ -29,27 +25,15 @@ func (r *Kcl) WithGraphQLQuery(q *querybuilder.Selection) *Kcl {
 	}
 }
 
-func (r *Kcl) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // KclConvertCrdOpts contains options for Kcl.ConvertCrd
 type KclConvertCrdOpts struct {
+	// URL of the CRD
 	CrdSource string
-
+	// File with the CRD
 	CrdFile *File
 }
 
-// ConvertCrd converts a single CRD file (local or web source) to KCL models
-// Returns a directory containing the generated models/v1beta1/ structure
+// ConvertCrd converts a CRD to KCL schemas.
 func (r *Kcl) ConvertCrd(opts ...KclConvertCrdOpts) *Directory {
 	q := r.query.Select("convertCrd")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -66,115 +50,6 @@ func (r *Kcl) ConvertCrd(opts ...KclConvertCrdOpts) *Directory {
 	return &Directory{
 		query: q,
 	}
-}
-
-// KclConvertCrdToDirectoryOpts contains options for Kcl.ConvertCrdToDirectory
-type KclConvertCrdToDirectoryOpts struct {
-	CrdSource string
-
-	CrdFile *File
-
-	OutputPath string
-}
-
-// ConvertCrdToDirectory converts a CRD and outputs the models to a specified working directory
-// This version gives more control over the output structure and allows custom organization
-func (r *Kcl) ConvertCrdToDirectory(workdir *Directory, opts ...KclConvertCrdToDirectoryOpts) *Directory {
-	assertNotNil("workdir", workdir)
-	q := r.query.Select("convertCrdToDirectory")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `crdSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].CrdSource) {
-			q = q.Arg("crdSource", opts[i].CrdSource)
-		}
-		// `crdFile` optional argument
-		if !querybuilder.IsZeroValue(opts[i].CrdFile) {
-			q = q.Arg("crdFile", opts[i].CrdFile)
-		}
-		// `outputPath` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OutputPath) {
-			q = q.Arg("outputPath", opts[i].OutputPath)
-		}
-	}
-	q = q.Arg("workdir", workdir)
-
-	return &Directory{
-		query: q,
-	}
-}
-
-// KclCreateKubeconfigSecretOpts contains options for Kcl.CreateKubeconfigSecret
-type KclCreateKubeconfigSecretOpts struct {
-	// Kubernetes namespace where secret will be created
-	//
-	// Default: "crossplane-system"
-	Namespace string
-	// Name of the secret to create
-	//
-	// Default: "kubeconfig"
-	SecretName string
-	// Kubeconfig secret for kubectl authentication
-	KubeConfig *Secret
-}
-
-// CreateKubeconfigSecret creates or updates a Kubernetes secret from a kubeconfig secret
-// This is an idempotent operation using kubectl apply
-//
-// Example usage:
-//
-//	dagger call -m kcl create-kubeconfig-secret \
-//	  --namespace crossplane-system \
-//	  --secret-name dev \
-//	  --kubeconfig-secret env://KUBECONFIG_SECRET \
-//	  --kube-config env://KUBECONFIG_SECRET
-//
-// Parameters:
-// - namespace: Kubernetes namespace where the secret will be created
-// - secretName: Name of the secret to create
-// - kubeconfigSecret: kubeconfig secret to use as secret data
-// - kubeConfig: kubeconfig secret for kubectl authentication
-//
-// Returns the secret creation status
-func (r *Kcl) CreateKubeconfigSecret(ctx context.Context, kubeconfigSecret *Secret, opts ...KclCreateKubeconfigSecretOpts) (string, error) {
-	assertNotNil("kubeconfigSecret", kubeconfigSecret)
-	if r.createKubeconfigSecret != nil {
-		return *r.createKubeconfigSecret, nil
-	}
-	q := r.query.Select("createKubeconfigSecret")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `namespace` optional argument
-		if !querybuilder.IsZeroValue(opts[i].Namespace) {
-			q = q.Arg("namespace", opts[i].Namespace)
-		}
-		// `secretName` optional argument
-		if !querybuilder.IsZeroValue(opts[i].SecretName) {
-			q = q.Arg("secretName", opts[i].SecretName)
-		}
-		// `kubeConfig` optional argument
-		if !querybuilder.IsZeroValue(opts[i].KubeConfig) {
-			q = q.Arg("kubeConfig", opts[i].KubeConfig)
-		}
-	}
-	q = q.Arg("kubeconfigSecret", kubeconfigSecret)
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// DependencyRepo is where kcl resolves kcl-lang dependencies
-// (ghcr.io/<DependencyRepo>/k8s and friends), see container().
-func (r *Kcl) DependencyRepo(ctx context.Context) (string, error) {
-	if r.dependencyRepo != nil {
-		return *r.dependencyRepo, nil
-	}
-	q := r.query.Select("dependencyRepo")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // A unique identifier for this Kcl.
@@ -226,7 +101,7 @@ func (r *Kcl) UnmarshalJSON(bs []byte) error {
 	return nil
 }
 
-// KclVersion returns the installed KCL version
+// KclVersion returns the version of KCL.
 func (r *Kcl) KclVersion(ctx context.Context) (string, error) {
 	if r.kclVersion != nil {
 		return *r.kclVersion, nil
@@ -241,47 +116,38 @@ func (r *Kcl) KclVersion(ctx context.Context) (string, error) {
 
 // KclPushKustomizeBaseOpts contains options for Kcl.PushKustomizeBase
 type KclPushKustomizeBaseOpts struct {
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	Source *Directory
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	OciSource string
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	Parameters string
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	ParametersFile *File
-	// Entry point file name
+	// File to render, for a directory
 	//
 	// Default: "main.k"
 	Entrypoint string
-	// Sub-path inside source to cd into before running kcl. Enables KCL
-	// packages with relative path deps pointing outside their own directory.
+	// Directory of the configuration inside the source
 	Subpath string
-	// Environment variable name for registry username
+	// Name of the environment variable for the user
 	//
 	// Default: "GITHUB_USER"
 	UserName string
-	// Registry username as a secret
+	// User of the registry
 	User *Secret
-	// Environment variable name for registry password
+	// Name of the environment variable for the password
 	//
 	// Default: "GITHUB_TOKEN"
 	PasswordName string
-	// Registry password as a secret
+	// Password of the registry
 	Password *Secret
+	// Push without TLS, e.g. to a local registry
+	PlainHTTP bool
 }
 
-// PushKustomizeBase renders a kustomize base from KCL and pushes it as an OCI artifact.
-// It calls RenderKustomizeBase() internally, then uses oras to push the result.
-//
-// Example usage:
-//
-//	dagger call push-kustomize-base \
-//	  --source ./deployment \
-//	  --parameters-file ./tests/kcl-deploy-profile.yaml \
-//	  --address ghcr.io/stuttgart-things/my-app-kustomize \
-//	  --tag v1.0.0 \
-//	  --user env://GITHUB_USER \
-//	  --password env://GITHUB_TOKEN
+// PushKustomizeBase renders a configuration as a kustomize base and pushes it
+// as an OCI artifact. The render uses the login too. Returns the reference.
 func (r *Kcl) PushKustomizeBase(ctx context.Context, address string, tag string, opts ...KclPushKustomizeBaseOpts) (string, error) {
 	if r.pushKustomizeBase != nil {
 		return *r.pushKustomizeBase, nil
@@ -328,6 +194,10 @@ func (r *Kcl) PushKustomizeBase(ctx context.Context, address string, tag string,
 		if !querybuilder.IsZeroValue(opts[i].Password) {
 			q = q.Arg("password", opts[i].Password)
 		}
+		// `plainHttp` optional argument
+		if !querybuilder.IsZeroValue(opts[i].PlainHTTP) {
+			q = q.Arg("plainHttp", opts[i].PlainHTTP)
+		}
 	}
 	q = q.Arg("address", address)
 	q = q.Arg("tag", tag)
@@ -340,18 +210,24 @@ func (r *Kcl) PushKustomizeBase(ctx context.Context, address string, tag string,
 
 // KclPushModuleOpts contains options for Kcl.PushModule
 type KclPushModuleOpts struct {
-
+	// Name of the environment variable for the user
+	//
 	// Default: "GITHUB_USER"
 	UserName string
-
+	// User of the registry
 	User *Secret
-
+	// Name of the environment variable for the password
+	//
 	// Default: "GITHUB_TOKEN"
 	PasswordName string
-
+	// Password of the registry
 	Password *Secret
+	// Push without TLS, e.g. to a local registry
+	PlainHTTP bool
 }
 
+// PushModule pushes a KCL module to a registry. The version is that of its
+// kcl.mod.
 func (r *Kcl) PushModule(ctx context.Context, src *Directory, address string, moduleName string, opts ...KclPushModuleOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.pushModule != nil {
@@ -375,6 +251,10 @@ func (r *Kcl) PushModule(ctx context.Context, src *Directory, address string, mo
 		if !querybuilder.IsZeroValue(opts[i].Password) {
 			q = q.Arg("password", opts[i].Password)
 		}
+		// `plainHttp` optional argument
+		if !querybuilder.IsZeroValue(opts[i].PlainHTTP) {
+			q = q.Arg("plainHttp", opts[i].PlainHTTP)
+		}
 	}
 	q = q.Arg("src", src)
 	q = q.Arg("address", address)
@@ -388,30 +268,21 @@ func (r *Kcl) PushModule(ctx context.Context, src *Directory, address string, mo
 
 // KclRenderClusterbookClusterOpts contains options for Kcl.RenderClusterbookCluster
 type KclRenderClusterbookClusterOpts struct {
-	// OCI source path for the clusterbook-cluster-gen module.
+	// Module in a registry
 	//
 	// Default: "ghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0"
 	OciSource string
-	// KCL parameters as comma-separated key=value pairs.
+	// Parameters as key=value, separated by commas
 	Parameters string
-	// YAML/JSON file containing KCL parameters as key-value pairs.
+	// YAML or JSON file with parameters
 	ParametersFile *File
-	// Output format: yaml or json.
+	// yaml or json
 	//
 	// Default: "yaml"
 	OutputFormat string
 }
 
-// RenderClusterbookCluster renders the clusterbook-cluster-gen KCL module
-// from its OCI artifact and returns the rendered YAML file. It is a thin
-// wrapper around Run() with the OCI source pinned to
-// ghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0 by default.
-//
-// Example usage:
-//
-//	dagger call -m ./kcl render-clusterbook-cluster \
-//	  --parameters 'clusterName=demo,networkKey=net-a,providerConfigRef={"name":"default"},kubeconfigSecretRef={"name":"kubeconfig","namespace":"default"}' \
-//	  export --path=/tmp/clusterbook-cluster.yaml
+// RenderClusterbookCluster renders the module clusterbook-cluster-gen.
 func (r *Kcl) RenderClusterbookCluster(opts ...KclRenderClusterbookClusterOpts) *File {
 	q := r.query.Select("renderClusterbookCluster")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -440,41 +311,29 @@ func (r *Kcl) RenderClusterbookCluster(opts ...KclRenderClusterbookClusterOpts) 
 
 // KclRenderInstallYamlOpts contains options for Kcl.RenderInstallYaml
 type KclRenderInstallYamlOpts struct {
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	Source *Directory
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	OciSource string
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	Parameters string
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	ParametersFile *File
-	// Entry point file name
+	// File to render, for a directory
 	//
 	// Default: "main.k"
 	Entrypoint string
-	// Sub-path inside source to cd into before running kcl.
+	// Directory of the configuration inside the source
 	Subpath string
-	// Kustomize binary version pinned into the render container.
+	// Version of kustomize
+	// renovate: datasource=docker depName=registry.k8s.io/kustomize/kustomize
 	//
-	// Default: "v5.4.3"
+	// Default: "v5.8.3"
 	KustomizeVersion string
 }
 
-// RenderInstallYAML renders the KCL → kustomize base and then runs
-// `kustomize build` against it to produce a single flat multi-doc YAML
-// suitable for `kubectl apply -f install.yaml` deployments.
-//
-// The use case is operator-style releases where users want a one-line
-// install path (`kubectl apply -f https://.../install.yaml`) without
-// having to learn kustomize or pull an OCI artifact. Pair it with a
-// `gh release upload` step in CI to attach it to the GitHub release.
-//
-// Example usage:
-//
-//	dagger call render-install-yaml \
-//	  --source ./kcl \
-//	  --parameters-file /tmp/release/profile.yaml \
-//	  export --path=/tmp/install.yaml
+// RenderInstallYAML renders a configuration as a kustomize base and builds it.
+// The result is one file for kubectl apply -f.
 func (r *Kcl) RenderInstallYaml(opts ...KclRenderInstallYamlOpts) *File {
 	q := r.query.Select("renderInstallYaml")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -515,33 +374,24 @@ func (r *Kcl) RenderInstallYaml(opts ...KclRenderInstallYamlOpts) *File {
 
 // KclRenderKustomizeBaseOpts contains options for Kcl.RenderKustomizeBase
 type KclRenderKustomizeBaseOpts struct {
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	Source *Directory
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)
+	// Module in a registry instead of a directory
 	OciSource string
-	// KCL parameters as comma-separated key=value pairs
+	// Parameters as key=value, separated by commas
 	Parameters string
-	// YAML/JSON file containing KCL parameters as key-value pairs
+	// YAML or JSON file with parameters
 	ParametersFile *File
-	// Entry point file name
+	// File to render, for a directory
 	//
 	// Default: "main.k"
 	Entrypoint string
-	// Sub-path inside source to cd into before running kcl. Enables KCL
-	// packages with relative path deps pointing outside their own directory.
+	// Directory of the configuration inside the source
 	Subpath string
 }
 
-// RenderKustomizeBase renders KCL output into a kustomize base directory.
-// It calls Run() internally to produce multi-document YAML, then splits it
-// into individual kind-name.yaml files and generates a kustomization.yaml.
-//
-// Example usage:
-//
-//	dagger call render-kustomize-base \
-//	  --source ./deployment \
-//	  --parameters-file ./tests/kcl-deploy-profile.yaml \
-//	  export --path=/tmp/kustomize-base
+// RenderKustomizeBase renders a configuration as a kustomize base: one file
+// per resource and a kustomization.yaml.
 func (r *Kcl) RenderKustomizeBase(opts ...KclRenderKustomizeBaseOpts) *Directory {
 	q := r.query.Select("renderKustomizeBase")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -578,68 +428,39 @@ func (r *Kcl) RenderKustomizeBase(opts ...KclRenderKustomizeBaseOpts) *Directory
 
 // KclRunOpts contains options for Kcl.Run
 type KclRunOpts struct {
-	// Local source directory (optional if using OCI source)
+	// Directory with the configuration
 	Source *Directory
-	// OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance).
-	// A version may be given as ?tag=0.3.0 or as an inline :0.3.0 -- the
-	// inline form is rewritten to the query form, because kcl reads the
-	// version only from a tag query parameter and would otherwise resolve to
-	// the newest published tag.
+	// Module in a registry instead of a directory, e.g.
+	// ghcr.io/stuttgart-things/kcl-flux-instance:0.3.4. Without a version it is
+	// the latest one
 	OciSource string
-	// KCL parameters as comma-separated key=value pairs
-	// For complex JSON structures, you can use JSON syntax
-	// Example: "name=my-flux,namespace=flux-system,storage={size:20Mi,mode:ReadWriteOnce}"
-	// Takes precedence over parametersFile
+	// Parameters as key=value, separated by commas. Lists and objects are JSON,
+	// e.g. name=demo,modes=["a","b"]
 	Parameters string
-	// YAML/JSON file containing KCL parameters as key-value pairs
-	// File format example:
-	//   pipelineRunName: run-ansible-test-6
-	//   namespace: tekton-ci
-	//   ansiblePlaybooks:
-	//     - sthings.baseos.setup
-	// Parameters from --parameters flag override values from this file
+	// YAML or JSON file with parameters
 	ParametersFile *File
-
-	// Default: "true"
+	// Turn a list of resources, like items or manifests, into one YAML document
+	// per resource. Everything else stays as it is
+	//
+	// Default: true
 	FormatOutput bool
-	// Output format: yaml or json
+	// yaml or json. JSON is never formatted
 	//
 	// Default: "yaml"
 	OutputFormat string
-	// Entry point file name
+	// File to render, for a directory
 	//
 	// Default: "main.k"
 	Entrypoint string
-	// Sub-path inside source to cd into before running kcl. Enables KCL
-	// packages with relative path deps pointing outside their own directory
-	// (e.g. shared modules in a monorepo). Pass the repo root as source and
-	// the sub-package path as subpath.
+	// Directory of the configuration inside the source. For configurations that
+	// use others next to them: pass the common directory as source
 	Subpath string
 }
 
-// Run executes KCL code from a provided directory or OCI source with parameters
-// Supports three methods of passing parameters (in order of precedence):
-// 1. CLI parameters (--parameters flag) - highest priority
-// 2. Parameters file (--parametersFile) - middle priority
-// 3. Default values in KCL code - lowest priority
+// Run renders a KCL configuration from a directory or an OCI registry.
 //
-// Example usage with inline parameters:
-//
-//	dagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \
-//	  --parameters 'pipelineRunName=run-test,namespace=tekton-ci'
-//
-// Example usage with parameters file:
-//
-//	dagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \
-//	  --parametersFile ./params.yaml
-//
-// Example usage with both (CLI parameters override file values):
-//
-//	dagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \
-//	  --parametersFile ./params.yaml \
-//	  --parameters 'namespace=custom-namespace'
-//
-// Returns a Dagger file containing the rendered output (YAML by default)
+// Parameters are the options of the configuration. Those in --parameters take
+// precedence over the file, and the file over the defaults in the code.
 func (r *Kcl) Run(opts ...KclRunOpts) *File {
 	q := r.query.Select("run")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -682,26 +503,33 @@ func (r *Kcl) Run(opts ...KclRunOpts) *File {
 	}
 }
 
-// TestKcl runs a basic KCL test to verify the container and CLI are working
-func (r *Kcl) TestKcl(ctx context.Context) (string, error) {
-	if r.testKcl != nil {
-		return *r.testKcl, nil
-	}
-	q := r.query.Select("testKcl")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+// KclValidateKclOpts contains options for Kcl.ValidateKcl
+type KclValidateKclOpts struct {
+	// File to render
+	//
+	// Default: "main.k"
+	Entrypoint string
+	// Directory of the configuration inside the source
+	Subpath string
 }
 
-// ValidateKcl validates KCL configuration files by compiling them
-func (r *Kcl) ValidateKcl(ctx context.Context, source *Directory) (string, error) {
+// ValidateKcl checks that a configuration can be rendered without parameters.
+func (r *Kcl) ValidateKcl(ctx context.Context, source *Directory, opts ...KclValidateKclOpts) (string, error) {
 	assertNotNil("source", source)
 	if r.validateKcl != nil {
 		return *r.validateKcl, nil
 	}
 	q := r.query.Select("validateKcl")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `entrypoint` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Entrypoint) {
+			q = q.Arg("entrypoint", opts[i].Entrypoint)
+		}
+		// `subpath` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Subpath) {
+			q = q.Arg("subpath", opts[i].Subpath)
+		}
+	}
 	q = q.Arg("source", source)
 
 	var response string
@@ -710,8 +538,34 @@ func (r *Kcl) ValidateKcl(ctx context.Context, source *Directory) (string, error
 	return response, q.Execute(ctx)
 }
 
-func (r *Query) Kcl() *Kcl { // kcl (../../../../:0:0)
+// KclOpts contains options for Query.Kcl
+type KclOpts struct {
+	// Version of KCL, a tag of kcllang/kcl. v0.13 renames the schemas of
+	// convert-crd, and since v0.13.1 a module can no longer use private values
+	// (_name) of another one
+	// renovate: datasource=docker depName=kcllang/kcl
+	//
+	// Default: "v0.12.10"
+	KclVersion string
+	// Repository on ghcr.io for the packages of kcl-lang, e.g. k8s. The default
+	// is a mirror, because ghcr.io throttles the original one at times
+	//
+	// Default: "stuttgart-things/kcl-mirror"
+	DependencyRepo string
+}
+
+func (r *Query) Kcl(opts ...KclOpts) *Kcl { // kcl (../../../../:0:0)
 	q := r.query.Select("kcl")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `kclVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].KclVersion) {
+			q = q.Arg("kclVersion", opts[i].KclVersion)
+		}
+		// `dependencyRepo` optional argument
+		if !querybuilder.IsZeroValue(opts[i].DependencyRepo) {
+			q = q.Arg("dependencyRepo", opts[i].DependencyRepo)
+		}
+	}
 
 	return &Kcl{
 		query: q,
