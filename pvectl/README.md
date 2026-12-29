@@ -15,6 +15,8 @@ pvectl prints with `-o json`.
   switch.
 - **`template-promote` writes nothing without `--apply`.** By default it
   returns the plan (`--dry-run`).
+- **Nothing comes from the Dagger cache.** Every call asks Proxmox, and every
+  `--apply` is carried out.
 - A non-zero pvectl exit fails the call with the exit code and the JSON
   pvectl printed (see [exit codes](https://github.com/stuttgart-things/pvectl#exit-codes)).
 
@@ -29,7 +31,7 @@ pvectl prints with `-o json`.
 | `password` | Secret | | instead of a token |
 | `ca-cert` | Secret | | cluster CA (`/etc/pve/pve-root-ca.pem`), PEM; survives certificate renewals |
 | `fingerprint` | string | | SHA-256 of the API certificate (`AB:CD:…`, as in the web UI under node > System > Certificates) |
-| `image` | string | `ghcr.io/stuttgart-things/pvectl:v0.6.1` | pvectl image; API tokens need v0.5.0 or later |
+| `image` | string | `ghcr.io/stuttgart-things/pvectl` in a tested version | pvectl image; API tokens need v0.5.0 or later |
 
 Credentials: a token (`token-id` + `token-secret`) or `user` + `password`.
 `tls` needs neither.
@@ -72,3 +74,9 @@ sops exec-env $E "dagger call ... template-promote --vmid 290 --apply" | jq .pla
 
 With the cluster CA instead of a fingerprint: `--ca-cert file://./pve-root-ca.pem`
 (or `env://PVE_CA_CERT`).
+
+## Test
+
+```bash
+./tests/smoke/pvectl.sh   # against a fake of the Proxmox API, no secrets
+```

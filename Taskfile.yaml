@@ -336,6 +336,11 @@ tasks:
     cmds:
       - ./tests/smoke/docker.sh
 
+  test-pvectl:
+    desc: Smoke test the pvectl module
+    cmds:
+      - ./tests/smoke/pvectl.sh
+
   test-homerun:
     desc: Smoke test the homerun module
     cmds:
