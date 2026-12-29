@@ -2,7 +2,7 @@
 
 Thin Dagger wrapper around the [clusterbook](https://github.com/stuttgart-things/clusterbook) HTTP API for managing cluster IP allocations. Use it from CI to query networks, allocate IPs to a cluster, and release them on teardown.
 
-All functions take `--server` and return the raw JSON response from the server.
+All functions take `--server`, always run and, except `reserve-ip`, return the raw JSON response from the server.
 
 `--server` accepts either a bare `host:port` (assumed `http://`, the historical
 behaviour) or a full URL. Pass `--insecure` **before** the function name when the
@@ -18,6 +18,7 @@ dagger call -m clusterbook --insecure list-networks \
 ### Networks
 | Function | Purpose |
 |----------|---------|
+| `get-zone` | Show the DNS providers and zones of the server. |
 | `list-networks` | List all network pools with stats. |
 | `get-network-ips` | List IPs in a network with status and assigned cluster. |
 | `create-network` | Create a network from a flat list of last-octet IPs. |
@@ -33,8 +34,9 @@ dagger call -m clusterbook --insecure list-networks \
 ### IPs
 | Function | Purpose |
 |----------|---------|
-| `assign-ip` | Assign a **specific** IP to a cluster (`PENDING` or `ASSIGNED`), optionally creating a DNS record. |
-| `reserve-ip` | Allocate the **next free** IP to a cluster, optionally creating its wildcard DNS record. Idempotent. |
+| `assign-ip` | Assign a **specific** IP to a cluster (`PENDING` or `ASSIGNED`), optionally creating a DNS record. **Overwrites** an existing assignment. |
+| `reserve-ip` | Allocate a **free** IP to a cluster, optionally creating its wildcard DNS record. Idempotent. |
+| `renew-ip` | Extend the lease of an assigned IP. |
 | `release-ip` | Release an IP back to the pool. |
 | `add-ips` | Add IPs to an existing network. |
 | `delete-ip` | Remove an IP from a network. |
@@ -98,5 +100,30 @@ IP and a second DNS record — with nothing anywhere reporting a failure.
 network and returns it if so, marked `"reused": true`. Both paths return the
 same five keys, so a caller never has to know which one ran.
 
-Use `assign-ip` instead when the address is already decided; use `reserve-ip`
-when clusterbook should decide.
+For an address that is reused:
+
+- `--create-dns` writes its DNS record again, or for the first time
+- `--lease-duration-seconds` renews its lease
+- if the cluster holds several in the network, the lowest one is returned
+
+`--ip 10.31.104.15` reserves this address instead of any free one. It fails if
+another cluster holds it, while `assign-ip` overwrites the assignment. This
+needs a clusterbook server with support for it, v1.29.0 works.
+
+## Failures
+
+The server saves an address before it writes the DNS record, and answers 200
+even if DNS fails. All functions turn that into an error. The address is saved
+then: call `reserve-ip` again to retry the record. After a failed `release-ip`
+or `assign-ip`, check the DNS zone for a leftover record.
+
+If several writes hit the server at the same time, it rejects all but one of
+them. The module tries those again.
+
+## Test
+
+```bash
+./tests/smoke/clusterbook.sh
+```
+
+It starts throwaway clusterbook servers and needs no secrets.

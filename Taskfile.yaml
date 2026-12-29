@@ -656,6 +656,11 @@ tasks:
     cmds:
       - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
 
+  test-clusterbook:
+    desc: Test clusterbook
+    cmds:
+      - ./tests/smoke/clusterbook.sh
+
   test-release:
     desc: Test release
     cmds:

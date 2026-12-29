@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"net/http"
 )
 
 // ListClusters returns all clusters with their IP counts
@@ -11,7 +11,7 @@ func (c *Clusterbook) ListClusters(
 	// clusterbook server address (e.g. "localhost:8080")
 	server string,
 ) (string, error) {
-	return c.doGet(ctx, server, "/api/v1/clusters")
+	return c.request(ctx, http.MethodGet, server, nil, "clusters")
 }
 
 // GetCluster returns all IPs assigned to a specific cluster
@@ -22,5 +22,5 @@ func (c *Clusterbook) GetCluster(
 	// cluster name
 	clusterName string,
 ) (string, error) {
-	return c.doGet(ctx, server, fmt.Sprintf("/api/v1/clusters/%s", clusterName))
+	return c.request(ctx, http.MethodGet, server, nil, "clusters", clusterName)
 }
