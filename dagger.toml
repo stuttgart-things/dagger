@@ -32,7 +32,6 @@ is-module = true
 is-module = true
 
 [sdks.go.scopes.go]
-clients = ["github.com/sagikazarmark/daggerverse/golangci-lint@b45dbd7448bb967aca4a538af9ce7f042abf0316"]
 is-module = true
 
 [sdks.go.scopes.homerun]

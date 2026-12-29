@@ -254,9 +254,6 @@ type GitRefID string
 type GitRepositoryID string
 
 // A unique identifier for an object.
-type GolangciLintID string
-
-// A unique identifier for an object.
 type HTTPStateID string
 
 // A unique identifier for an object.
@@ -10705,16 +10702,6 @@ func (r *Query) LoadGitRepositoryFromID(id GitRepositoryID) *GitRepository {
 	q = q.Arg("id", id)
 
 	return &GitRepository{
-		query: q,
-	}
-}
-
-// Load a GolangciLint from its ID.
-func (r *Query) LoadGolangciLintFromID(id GolangciLintID) *GolangciLint {
-	q := r.query.Select("loadGolangciLintFromID")
-	q = q.Arg("id", id)
-
-	return &GolangciLint{
 		query: q,
 	}
 }

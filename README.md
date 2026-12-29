@@ -494,57 +494,6 @@ Signing (`sign`, `attest`) needs an OIDC token from CI; see [cosign/README.md](.
 
 </details>
 
-<details><summary><b>GO</b></summary>
-
-### LINT PROJECT
-
-```bash
-dagger call -m go \
-lint --src "." \
---timeout 300s \
---progress plain \
--vv
-```
-
-### BUILD PROJECT
-
-```bash
-dagger call -m go \
-build-binary \
---src "." \
---os linux \
---arch amd64 \
---ldflags "cmd.version=1.278910; cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
---package-name github.com/stuttgart-things/k2n \
---go-main-file main.go \
---bin-name k2 \
---go-version 1.27.1 \
-export --path=/tmp/go/build/ \
---progress plain \
--vv
-```
-
-### KO BUILD
-
-```bash
-# BUILD JUST LOCAL
-dagger call -m go ko-build \
---src tests/go/calculator/ \
---push="false" \
---progress plain -vv
-```
-
-```bash
-# BUILD + PUSH
-dagger call -m go ko-build \
---src tests/go/calculator/ \
---token=env://GITHUB_TOKEN \
---repo ghcr.io/stuttgart-things/machineshop \
---progress plain -vv
-```
-
-</details>
-
 <details><summary><b>ANSIBLE</b></summary>
 
 ### EXECUTE ANSIBLE
