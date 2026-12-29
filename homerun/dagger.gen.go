@@ -201,7 +201,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Homerun).RedisCli(&parent, version, password), nil
+			return (*Homerun).RedisCli(&parent, version, password)
 		case "RedisService":
 			var parent Homerun
 			err = json.Unmarshal(parentJSON, &parent)
@@ -222,7 +222,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Homerun).RedisService(&parent, version, password), nil
+			return (*Homerun).RedisService(&parent, version, password)
 		case "RunRedis":
 			var parent Homerun
 			err = json.Unmarshal(parentJSON, &parent)
@@ -250,7 +250,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Homerun).RunRedis(&parent, version, port, password), nil
+			return (*Homerun).RunRedis(&parent, version, port, password)
 		case "RunTestWithRedis":
 			var parent Homerun
 			err = json.Unmarshal(parentJSON, &parent)
@@ -312,52 +312,56 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Homerun provides Redis-backed test scaffolding for other Dagger modules.\n\nIt exposes a Redis service (optionally password-protected), a randomly\ngenerated password helper, an interactive redis-cli container, a one-shot\nconnectivity probe, and a `RunTestWithRedis` runner that wires a Redis\nservice into a Go test container — all without requiring an external Redis.\n").
+			WithDescription("Homerun runs Redis for tests and for local development.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Homerun", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 18, 6)}).
+				dag.TypeDef().WithObject("Homerun", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 20, 6)}).
 					WithFunction(
 						dag.Function("GeneratePassword",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("GeneratePassword generates a random password of specified length\n\nUseful for creating secure passwords for Redis or other services").
-							WithSourceMap(dag.SourceMap("main.go", 45, 1)).
-							WithArg("length", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 48, 2), DefaultValue: dagger.JSON("16")})).
+							WithDescription("GeneratePassword returns a random password.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 57, 1)).
+							WithArg("length", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Number of characters", SourceMap: dag.SourceMap("main.go", 61, 2), DefaultValue: dagger.JSON("16")})).
 					WithFunction(
 						dag.Function("RedisCli",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("RedisCli opens an interactive redis-cli shell connected to a Redis service\n\nThis is useful for debugging and manual interaction with Redis").
-							WithSourceMap(dag.SourceMap("main.go", 81, 1)).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 84, 2), DefaultValue: dagger.JSON("\"7.2.0-v18\"")}).
-							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 86, 2)})).
+							WithDescription("RedisCli returns a container with redis-cli, connected to a new Redis. Use it\nwith terminal.").
+							WithSourceMap(dag.SourceMap("main.go", 68, 1)).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image redis/redis-stack-server\nrenovate: datasource=docker depName=redis/redis-stack-server", SourceMap: dag.SourceMap("main.go", 73, 2), DefaultValue: dagger.JSON("\"7.2.0-v20\"")}).
+							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of Redis, by default none. Without spaces and quotes", SourceMap: dag.SourceMap("main.go", 76, 2)})).
 					WithFunction(
 						dag.Function("RedisService",
 							dag.TypeDef().WithObject("Service")).
-							WithDescription("RedisService creates a Redis service with optional password protection\n\nReturns a Redis service that can be bound to other containers for testing").
+							WithDescription("RedisService returns Redis as a service for other containers.").
 							WithSourceMap(dag.SourceMap("main.go", 23, 1)).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 26, 2), DefaultValue: dagger.JSON("\"7.2.0-v18\"")}).
-							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 28, 2)})).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image redis/redis-stack-server\nrenovate: datasource=docker depName=redis/redis-stack-server", SourceMap: dag.SourceMap("main.go", 28, 2), DefaultValue: dagger.JSON("\"7.2.0-v20\"")}).
+							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password, by default none. Without spaces and quotes", SourceMap: dag.SourceMap("main.go", 31, 2)})).
 					WithFunction(
 						dag.Function("RunRedis",
 							dag.TypeDef().WithObject("Service")).
-							WithDescription("RunRedis starts a Redis service that can be accessed with 'dagger up'\n\nExample: dagger call -m homerun run-redis --port 6379 --password \"mypass\" up").
-							WithSourceMap(dag.SourceMap("main.go", 56, 1)).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 59, 2), DefaultValue: dagger.JSON("\"7.2.0-v18\"")}).
-							WithArg("port", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 62, 2), DefaultValue: dagger.JSON("6379")}).
-							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 64, 2)})).
+							WithDescription("RunRedis returns Redis as a service for the own computer. Use it with up.").
+							WithSourceMap(dag.SourceMap("main.go", 37, 1)).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image redis/redis-stack-server\nrenovate: datasource=docker depName=redis/redis-stack-server", SourceMap: dag.SourceMap("main.go", 42, 2), DefaultValue: dagger.JSON("\"7.2.0-v20\"")}).
+							WithArg("port", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Port", SourceMap: dag.SourceMap("main.go", 46, 2), DefaultValue: dagger.JSON("6379")}).
+							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password, by default none. Without spaces and quotes", SourceMap: dag.SourceMap("main.go", 49, 2)})).
 					WithFunction(
 						dag.Function("RunTestWithRedis",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("main.go", 133, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 135, 2)}).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Go version of the golang test image\nrenovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("main.go", 140, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("redisVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 143, 2), DefaultValue: dagger.JSON("\"7.2.0-v18\"")}).
-							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 144, 2)})).
+							WithDescription("RunTestWithRedis runs the tests of a Go project next to a new Redis with a\nrandom password. They get REDIS_ADDR, REDIS_PORT, REDIS_PASSWORD and\nREDIS_STREAM.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 119, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 122, 2)}).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Go\nrenovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("main.go", 127, 2), DefaultValue: dagger.JSON("\"1.27.5\"")}).
+							WithArg("redisVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image redis/redis-stack-server\nrenovate: datasource=docker depName=redis/redis-stack-server", SourceMap: dag.SourceMap("main.go", 132, 2), DefaultValue: dagger.JSON("\"7.2.0-v20\"")}).
+							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Packages to test, e.g. ./...", SourceMap: dag.SourceMap("main.go", 134, 2)})).
 					WithFunction(
 						dag.Function("TestRedisConnection",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("TestRedisConnection tests if Redis service is reachable and working\n\nThis is useful to verify the Redis service is up and accessible from the CLI").
-							WithSourceMap(dag.SourceMap("main.go", 108, 1)).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 112, 2), DefaultValue: dagger.JSON("\"7.2.0-v18\"")}).
-							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 114, 2)}))), nil
+							WithDescription("TestRedisConnection starts Redis and returns its answer to a ping.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 95, 1)).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image redis/redis-stack-server\nrenovate: datasource=docker depName=redis/redis-stack-server", SourceMap: dag.SourceMap("main.go", 101, 2), DefaultValue: dagger.JSON("\"7.2.0-v20\"")}).
+							WithArg("password", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of Redis, by default none. Without spaces and quotes", SourceMap: dag.SourceMap("main.go", 104, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

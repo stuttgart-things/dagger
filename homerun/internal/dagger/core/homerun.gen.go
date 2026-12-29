@@ -26,14 +26,13 @@ func (r *Homerun) WithGraphQLQuery(q *querybuilder.Selection) *Homerun {
 
 // HomerunGeneratePasswordOpts contains options for Homerun.GeneratePassword
 type HomerunGeneratePasswordOpts struct {
-
+	// Number of characters
+	//
 	// Default: 16
 	Length int
 }
 
-// GeneratePassword generates a random password of specified length
-//
-// Useful for creating secure passwords for Redis or other services
+// GeneratePassword returns a random password.
 func (r *Homerun) GeneratePassword(ctx context.Context, opts ...HomerunGeneratePasswordOpts) (string, error) {
 	if r.generatePassword != nil {
 		return *r.generatePassword, nil
@@ -103,16 +102,17 @@ func (r *Homerun) UnmarshalJSON(bs []byte) error {
 
 // HomerunRedisCliOpts contains options for Homerun.RedisCli
 type HomerunRedisCliOpts struct {
-
-	// Default: "7.2.0-v18"
+	// Tag of the image redis/redis-stack-server
+	// renovate: datasource=docker depName=redis/redis-stack-server
+	//
+	// Default: "7.2.0-v20"
 	Version string
-
+	// Password of Redis, by default none. Without spaces and quotes
 	Password string
 }
 
-// RedisCli opens an interactive redis-cli shell connected to a Redis service
-//
-// This is useful for debugging and manual interaction with Redis
+// RedisCli returns a container with redis-cli, connected to a new Redis. Use it
+// with terminal.
 func (r *Homerun) RedisCli(opts ...HomerunRedisCliOpts) *Container {
 	q := r.query.Select("redisCli")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -133,16 +133,16 @@ func (r *Homerun) RedisCli(opts ...HomerunRedisCliOpts) *Container {
 
 // HomerunRedisServiceOpts contains options for Homerun.RedisService
 type HomerunRedisServiceOpts struct {
-
-	// Default: "7.2.0-v18"
+	// Tag of the image redis/redis-stack-server
+	// renovate: datasource=docker depName=redis/redis-stack-server
+	//
+	// Default: "7.2.0-v20"
 	Version string
-
+	// Password, by default none. Without spaces and quotes
 	Password string
 }
 
-// RedisService creates a Redis service with optional password protection
-//
-// Returns a Redis service that can be bound to other containers for testing
+// RedisService returns Redis as a service for other containers.
 func (r *Homerun) RedisService(opts ...HomerunRedisServiceOpts) *Service {
 	q := r.query.Select("redisService")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -163,19 +163,20 @@ func (r *Homerun) RedisService(opts ...HomerunRedisServiceOpts) *Service {
 
 // HomerunRunRedisOpts contains options for Homerun.RunRedis
 type HomerunRunRedisOpts struct {
-
-	// Default: "7.2.0-v18"
+	// Tag of the image redis/redis-stack-server
+	// renovate: datasource=docker depName=redis/redis-stack-server
+	//
+	// Default: "7.2.0-v20"
 	Version string
-
+	// Port
+	//
 	// Default: 6379
 	Port int
-
+	// Password, by default none. Without spaces and quotes
 	Password string
 }
 
-// RunRedis starts a Redis service that can be accessed with 'dagger up'
-//
-// Example: dagger call -m homerun run-redis --port 6379 --password "mypass" up
+// RunRedis returns Redis as a service for the own computer. Use it with up.
 func (r *Homerun) RunRedis(opts ...HomerunRunRedisOpts) *Service {
 	q := r.query.Select("runRedis")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -200,16 +201,21 @@ func (r *Homerun) RunRedis(opts ...HomerunRunRedisOpts) *Service {
 
 // HomerunRunTestWithRedisOpts contains options for Homerun.RunTestWithRedis
 type HomerunRunTestWithRedisOpts struct {
-	// Go version of the golang test image
+	// Version of Go
 	// renovate: datasource=golang-version depName=golang
 	//
-	// Default: "1.27.3"
+	// Default: "1.27.5"
 	GoVersion string
-
-	// Default: "7.2.0-v18"
+	// Tag of the image redis/redis-stack-server
+	// renovate: datasource=docker depName=redis/redis-stack-server
+	//
+	// Default: "7.2.0-v20"
 	RedisVersion string
 }
 
+// RunTestWithRedis runs the tests of a Go project next to a new Redis with a
+// random password. They get REDIS_ADDR, REDIS_PORT, REDIS_PASSWORD and
+// REDIS_STREAM.
 func (r *Homerun) RunTestWithRedis(ctx context.Context, source *Directory, testPath string, opts ...HomerunRunTestWithRedisOpts) (string, error) {
 	assertNotNil("source", source)
 	if r.runTestWithRedis != nil {
@@ -237,16 +243,16 @@ func (r *Homerun) RunTestWithRedis(ctx context.Context, source *Directory, testP
 
 // HomerunTestRedisConnectionOpts contains options for Homerun.TestRedisConnection
 type HomerunTestRedisConnectionOpts struct {
-
-	// Default: "7.2.0-v18"
+	// Tag of the image redis/redis-stack-server
+	// renovate: datasource=docker depName=redis/redis-stack-server
+	//
+	// Default: "7.2.0-v20"
 	Version string
-
+	// Password of Redis, by default none. Without spaces and quotes
 	Password string
 }
 
-// TestRedisConnection tests if Redis service is reachable and working
-//
-// This is useful to verify the Redis service is up and accessible from the CLI
+// TestRedisConnection starts Redis and returns its answer to a ping.
 func (r *Homerun) TestRedisConnection(ctx context.Context, opts ...HomerunTestRedisConnectionOpts) (string, error) {
 	if r.testRedisConnection != nil {
 		return *r.testRedisConnection, nil
