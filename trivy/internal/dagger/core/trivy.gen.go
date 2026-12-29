@@ -80,10 +80,11 @@ func (r *Trivy) UnmarshalJSON(bs []byte) error {
 
 // TrivySbomOpts contains options for Trivy.Sbom
 type TrivySbomOpts struct {
+	// User for the registry
 	RegistryUser *Secret
-
+	// Password for the registry
 	RegistryPassword *Secret
-	// The one platform the document covers
+	// Platform of the image
 	//
 	// Default: "linux/amd64"
 	Platform string
@@ -91,32 +92,18 @@ type TrivySbomOpts struct {
 	//
 	// Default: "cyclonedx"
 	Format string
-
-	// Default: "0.64.1"
+	// Version of trivy
+	// renovate: datasource=docker depName=ghcr.io/aquasecurity/trivy
+	//
+	// Default: "0.77.0"
 	TrivyVersion string
 }
 
-// Sbom writes a software bill of materials for one platform of a published
-// image -- the document a signed attestation on that image's digest carries.
+// Sbom writes a bill of materials for one platform of an image in a registry.
 //
-// The result covers exactly one platform, linux/amd64 unless told otherwise.
-// A multi-arch release is an index, and an SBOM describes an image, not an
-// index: left to itself trivy resolves the index to the platform it happens to
-// run on, so the same call would describe a different image on a different
-// runner. For another platform, call again. A platform the index does not
-// carry is an error.
-//
-// imageRef has to be pinned to a digest (repo@sha256:...). An inventory of
-// whatever a tag pointed at while this ran is an inventory of nothing in
-// particular, and could not be attached to the digest it claims to describe.
-// Resolve a tag first, e.g. with the crane module's Digest.
-//
-// Unlike ScanImage, trivy's exit code is not discarded. An SBOM run that cannot
-// pull the image must not hand back an empty document: attested and signed, an
-// empty inventory is a signed claim that the image contains nothing.
-//
-// The image is always read from the registry (--image-src remote), never from
-// a local daemon, so the document describes what was published.
+// The image needs a digest, because a tag can point at another image tomorrow.
+// The digest function of the crane module resolves one. For the other platforms
+// of an image, call it again.
 func (r *Trivy) Sbom(imageRef string, opts ...TrivySbomOpts) *File {
 	q := r.query.Select("sbom")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -150,45 +137,24 @@ func (r *Trivy) Sbom(imageRef string, opts ...TrivySbomOpts) *File {
 
 // TrivyScanFilesystemOpts contains options for Trivy.ScanFilesystem
 type TrivyScanFilesystemOpts struct {
-
+	// Severities, separated by commas: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL
+	//
 	// Default: "HIGH,CRITICAL"
 	Severity string
-
-	// Default: "0.64.1"
+	// Version of trivy
+	// renovate: datasource=docker depName=ghcr.io/aquasecurity/trivy
+	//
+	// Default: "0.77.0"
 	TrivyVersion string
-	// Fail when the scan finds anything at the requested severities. Off by
-	// default so that adopting a newer module version cannot turn a green
-	// pipeline red on its own; callers that want a gate ask for one.
+	// Fail for vulnerabilities and secrets. The error lists them, there is no
+	// report then
 	FailOnFinding bool
+	// Leave out vulnerabilities without a fix
+	IgnoreUnfixed bool
 }
 
-// ScanFilesystem scans a directory and returns Trivy's JSON report, enriched
-// with a ParsedSummary listing the findings at the requested severities.
-//
-// A filesystem scan turns up two unrelated kinds of finding: package
-// vulnerabilities read out of lockfiles, and secrets matched in the files
-// themselves. Until now only the secrets were parsed, so a directory whose
-// go.sum pinned a vulnerable dependency produced ParsedSummary: null and a
-// successful exit -- the report carried the CVE while the summary said
-// nothing. Both kinds are collected now. Secrets keep their existing
-// "[SECRET] ..." prefix, so the two remain distinguishable in one list and
-// ParsedSummary stays the array it always was.
-//
-// Trivy's own exit code is deliberately discarded (`|| true`): it exits 0 on
-// findings anyway unless asked otherwise, and swallowing it keeps a scan that
-// found something from being confused with a scan that could not run. The
-// verdict is taken from the parsed report instead, which is what makes the
-// summary and the gate agree by construction.
-//
-// A scan that cannot run at all is still an error -- unparseable output leaves
-// nothing to reason about, and reporting that as "nothing found" would be the
-// worst answer available.
-//
-// With failOnFinding set this returns an error, so a `dagger call
-// scan-filesystem ... export --path report.json` never reaches the export. To
-// both keep the report and gate the build, call twice -- once to export, once
-// to gate. The second call hits Dagger's cache and costs nothing. ScanImage
-// and the go module's Govulncheck have the same shape for the same reason.
+// ScanFilesystem scans a directory and returns the JSON report of trivy. Its
+// ParsedSummary has one line per vulnerability of a dependency and per secret.
 func (r *Trivy) ScanFilesystem(src *Directory, opts ...TrivyScanFilesystemOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("scanFilesystem")
@@ -205,6 +171,10 @@ func (r *Trivy) ScanFilesystem(src *Directory, opts ...TrivyScanFilesystemOpts) 
 		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
 			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
 		}
+		// `ignoreUnfixed` optional argument
+		if !querybuilder.IsZeroValue(opts[i].IgnoreUnfixed) {
+			q = q.Arg("ignoreUnfixed", opts[i].IgnoreUnfixed)
+		}
 	}
 	q = q.Arg("src", src)
 
@@ -215,40 +185,32 @@ func (r *Trivy) ScanFilesystem(src *Directory, opts ...TrivyScanFilesystemOpts) 
 
 // TrivyScanImageOpts contains options for Trivy.ScanImage
 type TrivyScanImageOpts struct {
+	// User for the registry
 	RegistryUser *Secret
-
+	// Password for the registry
 	RegistryPassword *Secret
-
+	// Severities, separated by commas: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL
+	//
 	// Default: "HIGH,CRITICAL"
 	Severity string
-
-	// Default: "0.64.1"
+	// Version of trivy
+	// renovate: datasource=docker depName=ghcr.io/aquasecurity/trivy
+	//
+	// Default: "0.77.0"
 	TrivyVersion string
-	// Fail when the scan finds anything at the requested severities. Off by
-	// default so that adopting a newer module version cannot turn a green
-	// pipeline red on its own; callers that want a gate ask for one.
+	// Fail for vulnerabilities. The error lists them, there is no report then
 	FailOnFinding bool
+	// Leave out vulnerabilities without a fix
+	IgnoreUnfixed bool
+	// Platform of the image. Default: that of the engine
+	Platform string
 }
 
-// ScanImage scans a published container image and returns Trivy's JSON
-// report, enriched with a ParsedSummary listing the findings at the requested
-// severities.
+// ScanImage scans an image in a registry and returns the JSON report of trivy.
+// Its ParsedSummary has one line per vulnerability.
 //
-// Trivy's own exit code is deliberately discarded (`|| true`): it exits 0 on
-// findings anyway unless asked otherwise, and swallowing it keeps a scan that
-// found something from being confused with a scan that could not run. The
-// verdict is taken from the parsed report instead, which is also what makes
-// the summary and the gate agree by construction.
-//
-// A scan that cannot run at all is still an error -- an unreachable registry
-// or an image that does not exist leaves no parseable JSON behind, and
-// reporting that as "nothing found" would be the worst answer available.
-//
-// With failOnFinding set this returns an error, so a `dagger call scan-image
-// ... export --path report.json` never reaches the export. To both keep the
-// report and gate the build, call twice -- once to export, once to gate. The
-// second call hits Dagger's cache and costs nothing. Govulncheck in the go
-// module has the same shape for the same reason.
+// Secrets in the image are in the report, but not in the summary, and they do
+// not fail the call.
 func (r *Trivy) ScanImage(imageRef string, opts ...TrivyScanImageOpts) *File {
 	q := r.query.Select("scanImage")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -271,6 +233,14 @@ func (r *Trivy) ScanImage(imageRef string, opts ...TrivyScanImageOpts) *File {
 		// `failOnFinding` optional argument
 		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
 			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
+		}
+		// `ignoreUnfixed` optional argument
+		if !querybuilder.IsZeroValue(opts[i].IgnoreUnfixed) {
+			q = q.Arg("ignoreUnfixed", opts[i].IgnoreUnfixed)
+		}
+		// `platform` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Platform) {
+			q = q.Arg("platform", opts[i].Platform)
 		}
 	}
 	q = q.Arg("imageRef", imageRef)

@@ -1,169 +1,75 @@
-# Trivy Dagger Module
+# trivy
 
-This module provides Dagger functions for Trivy security scanning including filesystem scans, container image scans, and vulnerability reporting.
+Scans images and directories with [trivy](https://trivy.dev) and writes bills
+of materials.
 
-## Features
+| Function | |
+|---|---|
+| `scan-image` | scan an image in a registry for vulnerabilities |
+| `scan-filesystem` | scan a directory for vulnerable dependencies and secrets |
+| `sbom` | write a bill of materials for one platform of an image |
 
-- ✅ Filesystem vulnerability scanning (local and remote)
-- ✅ Container image security scanning
-- ✅ SBOM generation (CycloneDX, SPDX) for one platform of a published image
-- ✅ Registry authentication support
-- ✅ Git repository scanning
-- ✅ JSON report generation
-- ✅ Multi-format output support
+All calls run every time, they are never served from the cache: tags move, and
+there are new vulnerabilities every day. Only the database of vulnerabilities
+is kept between calls. Failures of the connection or the server, and rate
+limits, are retried up to three times after 5, 15 and 45 seconds.
 
-## Prerequisites
-
-- Dagger CLI installed
-- Docker runtime available
-- Registry credentials (for private images)
-
-## Quick Start
-
-### Filesystem Scan (Local)
+## Scans
 
 ```bash
-# Scan local filesystem
-dagger call -m trivy scan-filesystem \
-  --src /home/user/projects/myproject \
-  --progress plain \
-  export --path=/tmp/trivy-fs.json
-
-cat /tmp/trivy-fs.json
-```
-
-### Filesystem Scan (Remote Git)
-
-```bash
-# Scan remote Git repository
-dagger call -m trivy scan-filesystem \
-  --src git://github.com/stuttgart-things/ansible.git \
-  --progress plain \
-  export --path=/tmp/trivy-fs.json
-
-cat /tmp/trivy-fs.json
-```
-
-### Image Scan
-
-```bash
-# Scan container image with registry auth
-export REG_USER="myuser"
-export REG_PW="mypassword"
-
 dagger call -m trivy scan-image \
-  --image-ref nginx:latest \
-  --registry-user env://REG_USER \
-  --registry-password env://REG_PW \
-  --progress plain \
-  export --path=/tmp/image-nginx.json
+  --image-ref ghcr.io/myorg/app:1.2.3 \
+  --registry-user env://REGISTRY_USER --registry-password env://REGISTRY_PASSWORD \
+  export --path report.json
 
-cat /tmp/image-nginx.json
+dagger call -m trivy scan-filesystem --src . export --path report.json
 ```
 
-## API Reference
+The result is the JSON report of trivy with an additional `ParsedSummary`, which
+has one line per finding:
 
-### Filesystem Scanning
+```json
+"ParsedSummary": [
+  "[HIGH] CVE-2022-28948 in gopkg.in/yaml.v3 v3.0.0 (fixed in 3.0.1) -- go.mod",
+  "[SECRET] CRITICAL: AWS Access Key ID (in config.txt at line 1)"
+]
+```
+
+Secrets in an image are in the report, but not in the summary.
+
+| Flag | Default | |
+|---|---|---|
+| `--severity` | `HIGH,CRITICAL` | severities to report |
+| `--fail-on-finding` | `false` | fail if the summary is not empty |
+| `--ignore-unfixed` | `false` | leave out vulnerabilities without a fix |
+| `--platform` | that of the engine | platform of the image, only for `scan-image` |
+| `--trivy-version` | | version of trivy |
+
+With `--fail-on-finding`, the error lists the findings, but there is no report.
+To keep it, export it without the flag and check the summary:
 
 ```bash
-# Local filesystem scan
-dagger call -m trivy scan-filesystem \
-  --src ./project-directory \
-  export --path=/tmp/scan-results.json
-
-# Remote Git repository scan
-dagger call -m trivy scan-filesystem \
-  --src git://github.com/user/repo.git \
-  export --path=/tmp/scan-results.json
+dagger call -m trivy scan-image --image-ref nginx:1.29 export --path report.json
+jq -e '.ParsedSummary == []' report.json
 ```
 
-### Container Image Scanning
+A scan that could not run is always an error. `scan-filesystem` uses a
+`.trivyignore` in the directory.
 
-```bash
-# Public image scan
-dagger call -m trivy scan-image \
-  --image-ref alpine:latest \
-  export --path=/tmp/image-scan.json
-
-# Private image scan with authentication
-dagger call -m trivy scan-image \
-  --image-ref myregistry.com/private/image:tag \
-  --registry-user env://REGISTRY_USER \
-  --registry-password env://REGISTRY_PASSWORD \
-  export --path=/tmp/private-scan.json
-```
-
-### SBOM
-
-`sbom` writes a software bill of materials for **one platform** of a published
-image — the document a signed attestation on the image digest carries.
+## sbom
 
 ```bash
 dagger call -m trivy sbom \
-  --image-ref ghcr.io/myorg/app@sha256:… \
-  --platform linux/amd64 \
-  export --path=/tmp/sbom.cdx.json
+  --image-ref ghcr.io/myorg/app@sha256:... --platform linux/amd64 \
+  export --path sbom.cdx.json
 ```
 
-- `--image-ref` has to be pinned to a digest; a tag is refused. Resolve one
-  with `dagger call -m crane digest --ref ghcr.io/myorg/app:1.2.3`.
-- `--platform` (default `linux/amd64`) selects the image inside a multi-arch
-  index. The document covers that platform only; call again for another. A
-  platform the index does not carry is an error.
-- `--format` is `cyclonedx` (default) or `spdx-json`.
-- Unlike `scan-image`, trivy's exit code is honoured: an image that cannot be
-  pulled is an error, never an empty document.
-- Registry credentials go in as `--registry-user` / `--registry-password`
-  secrets, as for `scan-image`.
+The image needs a digest, a tag is refused. This returns the one of a tag:
+`dagger call -m crane digest --ref ghcr.io/myorg/app:1.2.3`. `--format` is
+`cyclonedx` (default) or `spdx-json`.
 
-## Report Analysis
+## Test
 
-Trivy generates comprehensive JSON reports including:
-
-- **Vulnerabilities**: CVE details with severity levels
-- **Package Information**: Affected packages and versions
-- **Fix Information**: Available patches and updates
-- **Metadata**: Scan timestamp and configuration
-
-**Example Report Structure:**
-```json
-{
-  "SchemaVersion": 2,
-  "ArtifactName": "nginx:latest",
-  "ArtifactType": "container_image",
-  "Results": [
-    {
-      "Target": "nginx:latest (debian 11.6)",
-      "Class": "os-pkgs",
-      "Type": "debian",
-      "Vulnerabilities": [
-        {
-          "VulnerabilityID": "CVE-2023-1234",
-          "PkgName": "libssl1.1",
-          "Severity": "HIGH",
-          "FixedVersion": "1.1.1n-0+deb11u4"
-        }
-      ]
-    }
-  ]
-}
+```bash
+./tests/smoke/trivy.sh
 ```
-
-## Supported Registries
-
-- **Docker Hub** (`docker.io`)
-- **GitHub Container Registry** (`ghcr.io`)
-- **AWS ECR**
-- **Google Container Registry** (`gcr.io`)
-- **Harbor** (custom registries)
-- **Azure Container Registry** (`*.azurecr.io`)
-
-## Examples
-
-See the [main README](../README.md#trivy) for detailed usage examples.
-
-## Resources
-
-- [Trivy Documentation](https://trivy.dev/)
-- [Vulnerability Database](https://github.com/aquasecurity/trivy-db)
-- [Security Best Practices](https://trivy.dev/latest/docs/)
