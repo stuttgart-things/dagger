@@ -25,7 +25,7 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [SOPS](./sops/README.md)           | Secret Management               | Encryption, K8s secrets, key management |
 | [Release](./release/README.md)     | Release Automation              | semantic-release, delete release tags |
 | [Git](./git/README.md)             | Git Operations                  | Repo, branch, tag, remote, sync |
-| [Crane](./crane/README.md)         | Registry Operations             | Image copy, manifest, multi-arch |
+| [Crane](./crane/README.md)         | Registry Operations             | Image copy, digests, multi-arch |
 | [KCL](./kcl/README.md)             | KCL Config & CRD Conversion     | KCL CLI, CRD2KCL, validation, OCI push |
 | [OCI](./oci/README.md)             | OCI Artifact Management         | Flux push, batch push, local TLS registry testing |
 | [Slidev](./slidev/README.md)       | Presentations / Decks           | Scaffold, dev server, static build from a single `slides.md` |

@@ -9,17 +9,13 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
-// Crane installs Crane CLI on a Wolfi base image at runtime
-// @module
 type Crane struct { // crane (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage  *string
 	copy_      *string
 	digest     *string
 	id         *ID
 	sameDigest *string
-	version    *string
 }
 
 func (r *Crane) WithGraphQLQuery(q *querybuilder.Selection) *Crane {
@@ -28,42 +24,35 @@ func (r *Crane) WithGraphQLQuery(q *querybuilder.Selection) *Crane {
 	}
 }
 
-// Base Wolfi image to use
-func (r *Crane) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // CraneCopyOpts contains options for Crane.Copy
 type CraneCopyOpts struct {
+	// Registry of the source. Default: that of the reference
 	SourceRegistry string
-
+	// User for the registry of the source
 	SourceUsername string
-
+	// Password for the registry of the source
 	SourcePassword *Secret
-
+	// Registry of the target. Default: that of the reference
 	TargetRegistry string
-
+	// User for the registry of the target
 	TargetUsername string
-
+	// Password for the registry of the target
 	TargetPassword *Secret
-
+	// Allow registries without TLS or with an invalid certificate
 	Insecure bool
-
+	// Platform to copy, or all
+	//
 	// Default: "linux/amd64"
 	Platform string
-	// NEW: Docker config.json secret
+	// Docker config.json with logins. The other logins are added to it
 	DockerConfigSecret *Secret
 }
 
-// Copy copies an image between registries with authentication
+// Copy copies an image to another registry or tag and returns the target with
+// its digest.
+//
+// By default it only copies the image for linux/amd64, also from an image for
+// several platforms. Use the platform all for the whole image.
 func (r *Crane) Copy(ctx context.Context, source string, target string, opts ...CraneCopyOpts) (string, error) {
 	if r.copy_ != nil {
 		return *r.copy_, nil
@@ -118,36 +107,22 @@ func (r *Crane) Copy(ctx context.Context, source string, target string, opts ...
 
 // CraneDigestOpts contains options for Crane.Digest
 type CraneDigestOpts struct {
-	// Resolve to this platform's manifest instead of the index. Empty, unlike
-	// Copy: a multi-arch release is signed on its index digest.
+	// Platform. Has no effect on an image for only one platform
 	Platform string
-	// Registry to log in to; derived from ref when empty
+	// Registry to log in to. Default: that of the reference
 	Registry string
-
+	// User for the registry
 	Username string
-
+	// Password for the registry
 	Password *Secret
-
+	// Allow registries without TLS or with an invalid certificate
 	Insecure bool
 }
 
-// Digest resolves a reference to the digest it currently points at and returns
-// it bare ("sha256:..."), so a caller can write ref@<digest> without parsing.
+// Digest returns the digest a reference points at right now, e.g. sha256:....
 //
-// platform defaults to empty, unlike Copy, where it defaults to linux/amd64.
-// That difference is deliberate: a signature on a multi-arch release is made on
-// the index digest, and resolving to one platform's manifest returns a digest
-// that nothing signed. Set platform only when one platform's manifest is what
-// you are after. For a reference that is a single manifest rather than an
-// index, crane does not check platform at all and returns that manifest's
-// digest whatever platform was asked for.
-//
-// A reference that does not exist is an error carrying the registry's message
-// (e.g. MANIFEST_UNKNOWN), never an empty string a caller would concatenate
-// into "repo@".
-//
-// The answer is never taken from cache: a tag moves, and the digest it pointed
-// at on an earlier run is not necessarily the one it points at now.
+// For an image for several platforms, it is the digest of the index, which is
+// the one that is signed. With a platform, it is that of its image.
 func (r *Crane) Digest(ctx context.Context, ref string, opts ...CraneDigestOpts) (string, error) {
 	if r.digest != nil {
 		return *r.digest, nil
@@ -234,23 +209,20 @@ func (r *Crane) UnmarshalJSON(bs []byte) error {
 
 // CraneSameDigestOpts contains options for Crane.SameDigest
 type CraneSameDigestOpts struct {
+	// Platform. Has no effect on an image for only one platform
 	Platform string
-	// Registry to log in to; derived from each ref when empty
+	// Registry to log in to. Default: those of the references
 	Registry string
-
+	// User for the registry
 	Username string
-
+	// Password for the registry
 	Password *Secret
-
+	// Allow registries without TLS or with an invalid certificate
 	Insecure bool
 }
 
-// SameDigest checks that two references point at the same digest right now and
-// returns that digest. When they do not, the error names both.
-//
-// This is the check for a moving tag: latest and a release tag can both report
-// a successful push while naming different images. platform, the credentials
-// and insecure apply to both references, and mean what they mean for Digest.
+// SameDigest checks that two references point at the same image right now, e.g.
+// latest and a release, and returns its digest. The login is used for both.
 func (r *Crane) SameDigest(ctx context.Context, refA string, refB string, opts ...CraneSameDigestOpts) (string, error) {
 	if r.sameDigest != nil {
 		return *r.sameDigest, nil
@@ -287,23 +259,23 @@ func (r *Crane) SameDigest(ctx context.Context, refA string, refB string, opts .
 	return response, q.Execute(ctx)
 }
 
-// Crane version to install, as a go-containerregistry release (e.g.,
-// "0.22.1") or "latest". The binary comes from that release's image, so
-// the version does not depend on the day the container is built.
-func (r *Crane) Version(ctx context.Context) (string, error) {
-	if r.version != nil {
-		return *r.version, nil
-	}
-	q := r.query.Select("version")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+// CraneOpts contains options for Query.Crane
+type CraneOpts struct {
+	// Version of crane
+	// renovate: datasource=github-releases depName=google/go-containerregistry
+	//
+	// Default: "0.22.1"
+	Version string
 }
 
-func (r *Query) Crane() *Crane { // crane (../../../../:0:0)
+func (r *Query) Crane(opts ...CraneOpts) *Crane { // crane (../../../../:0:0)
 	q := r.query.Select("crane")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `version` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Version) {
+			q = q.Arg("version", opts[i].Version)
+		}
+	}
 
 	return &Crane{
 		query: q,

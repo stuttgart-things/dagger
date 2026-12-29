@@ -3,176 +3,107 @@ package main
 import (
 	"context"
 	"dagger/crane/internal/dagger"
-	"errors"
 	"fmt"
-	"slices"
-	"strconv"
-	"strings"
-	"time"
 )
 
-// Digest resolves a reference to the digest it currently points at and returns
-// it bare ("sha256:..."), so a caller can write ref@<digest> without parsing.
+// Digest returns the digest a reference points at right now, e.g. sha256:....
 //
-// platform defaults to empty, unlike Copy, where it defaults to linux/amd64.
-// That difference is deliberate: a signature on a multi-arch release is made on
-// the index digest, and resolving to one platform's manifest returns a digest
-// that nothing signed. Set platform only when one platform's manifest is what
-// you are after. For a reference that is a single manifest rather than an
-// index, crane does not check platform at all and returns that manifest's
-// digest whatever platform was asked for.
-//
-// A reference that does not exist is an error carrying the registry's message
-// (e.g. MANIFEST_UNKNOWN), never an empty string a caller would concatenate
-// into "repo@".
-//
-// The answer is never taken from cache: a tag moves, and the digest it pointed
-// at on an earlier run is not necessarily the one it points at now.
+// For an image for several platforms, it is the digest of the index, which is
+// the one that is signed. With a platform, it is that of its image.
 // +cache="never"
 func (m *Crane) Digest(
 	ctx context.Context,
+	// Reference to resolve
 	ref string,
-	// Resolve to this platform's manifest instead of the index. Empty, unlike
-	// Copy: a multi-arch release is signed on its index digest.
+	// Platform. Has no effect on an image for only one platform
 	// +optional
 	platform string,
-	// Registry to log in to; derived from ref when empty
+	// Registry to log in to. Default: that of the reference
 	// +optional
 	registry string,
+	// User for the registry
 	// +optional
 	username string,
+	// Password for the registry
 	// +optional
 	password *dagger.Secret,
+	// Allow registries without TLS or with an invalid certificate
 	// +optional
-	// +flag
 	// +default=false
 	insecure bool,
 ) (string, error) {
-	ctr := m.resolver(registry, username, password, insecure, ref)
-	return resolveDigest(ctx, ctr, ref, platform, insecure)
+	digests, err := m.digests(ctx, platform, registry, username, password, insecure, ref)
+	if err != nil {
+		return "", err
+	}
+	return digests[0], nil
 }
 
-// SameDigest checks that two references point at the same digest right now and
-// returns that digest. When they do not, the error names both.
-//
-// This is the check for a moving tag: latest and a release tag can both report
-// a successful push while naming different images. platform, the credentials
-// and insecure apply to both references, and mean what they mean for Digest.
+// SameDigest checks that two references point at the same image right now, e.g.
+// latest and a release, and returns its digest. The login is used for both.
 // +cache="never"
 func (m *Crane) SameDigest(
 	ctx context.Context,
+	// First reference
 	refA string,
+	// Second reference
 	refB string,
+	// Platform. Has no effect on an image for only one platform
 	// +optional
 	platform string,
-	// Registry to log in to; derived from each ref when empty
+	// Registry to log in to. Default: those of the references
 	// +optional
 	registry string,
+	// User for the registry
 	// +optional
 	username string,
+	// Password for the registry
 	// +optional
 	password *dagger.Secret,
+	// Allow registries without TLS or with an invalid certificate
 	// +optional
-	// +flag
 	// +default=false
 	insecure bool,
 ) (string, error) {
-	ctr := m.resolver(registry, username, password, insecure, refA, refB)
-
-	digestA, err := resolveDigest(ctx, ctr, refA, platform, insecure)
+	digests, err := m.digests(ctx, platform, registry, username, password, insecure, refA, refB)
 	if err != nil {
 		return "", err
 	}
-	digestB, err := resolveDigest(ctx, ctr, refB, platform, insecure)
-	if err != nil {
-		return "", err
-	}
-
-	if digestA != digestB {
+	if digests[0] != digests[1] {
 		return "", fmt.Errorf("%s and %s point at different digests:\n  %s  %s\n  %s  %s",
-			refA, refB, digestA, refA, digestB, refB)
+			refA, refB, digests[0], refA, digests[1], refB)
 	}
-
-	return digestA, nil
+	return digests[0], nil
 }
 
-// resolver returns a crane container logged in, with the same credentials, to
-// every registry the references live on -- or only to registry, when given.
-func (m *Crane) resolver(
-	registry string,
-	username string,
+func (m *Crane) digests(
+	ctx context.Context,
+	platform, registry, username string,
 	password *dagger.Secret,
 	insecure bool,
 	refs ...string,
-) *dagger.Container {
-	ctr := m.container(insecure)
-
-	// crane version prints a commit hash, so the image tag is what makes the
-	// version behind an answer knowable.
-	fmt.Println("Resolving digests with", craneImage(m.Version))
-
-	if username == "" || password == nil { // pragma: allowlist secret
-		return ctr
-	}
-
-	registries := []string{registry}
-	if registry == "" {
-		registries = nil
-		for _, ref := range refs {
-			if r := extractRegistry(ref); r != "" && !slices.Contains(registries, r) {
-				registries = append(registries, r)
-			}
+) ([]string, error) {
+	logins := make([]*login, len(refs))
+	for i, ref := range refs {
+		var err error
+		if logins[i], err = newLogin(registry, ref, username, password); err != nil {
+			return nil, err
 		}
 	}
-
-	for _, r := range registries {
-		ctr = authenticate(ctr, &RegistryAuth{
-			URL:      r,
-			Username: username,
-			Password: password,
-		}, insecure)
-	}
-
-	return ctr
-}
-
-// resolveDigest runs crane digest for one reference.
-func resolveDigest(
-	ctx context.Context,
-	ctr *dagger.Container,
-	ref string,
-	platform string,
-	insecure bool,
-) (string, error) {
-	cmd := []string{"crane", "digest"}
-	if platform != "" {
-		cmd = append(cmd, "--platform", platform)
-	}
-	if insecure {
-		cmd = append(cmd, "--insecure")
-	}
-	cmd = append(cmd, ref)
-
-	fmt.Println("Executing command:", strings.Join(cmd, " "))
-
-	out, err := ctr.
-		// CACHE_BUSTER forces a fresh lookup: an identical exec would
-		// otherwise be answered from cache after the tag has moved.
-		WithEnvVariable("CACHE_BUSTER", strconv.FormatInt(time.Now().UnixNano(), 10)).
-		WithExec(cmd).
-		Stdout(ctx)
+	ctr, err := m.container(ctx, nil, logins...)
 	if err != nil {
-		var execErr *dagger.ExecError
-		if errors.As(err, &execErr) {
-			return "", fmt.Errorf("cannot resolve %s: %s", ref, strings.TrimSpace(execErr.Stderr))
+		return nil, err
+	}
+
+	args := []string{"digest"}
+	if platform != "" {
+		args = append(args, "--platform", platform)
+	}
+	digests := make([]string, len(refs))
+	for i, ref := range refs {
+		if digests[i], err = crane(ctx, ctr, insecure, append(args, ref)...); err != nil {
+			return nil, fmt.Errorf("cannot resolve %s: %w", ref, err)
 		}
-		return "", fmt.Errorf("cannot resolve %s: %w", ref, err)
 	}
-
-	digest := strings.TrimSpace(out)
-	if !strings.HasPrefix(digest, "sha256:") {
-		return "", fmt.Errorf("crane returned %q for %s, not a sha256 digest", digest, ref)
-	}
-
-	return digest, nil
+	return digests, nil
 }

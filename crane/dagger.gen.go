@@ -61,24 +61,20 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Crane) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage string
-		Version   string
+		Version string
 	}
-	concrete.BaseImage = r.BaseImage
 	concrete.Version = r.Version
 	return json.Marshal(&concrete)
 }
 
 func (r *Crane) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage string
-		Version   string
+		Version string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	r.Version = concrete.Version
 	return nil
 }
@@ -366,57 +362,75 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Crane).SameDigest(&parent, ctx, refA, refB, platform, registry, username, password, insecure)
+		case "":
+			var parent Crane
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var version string
+			if inputArgs["version"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["version"]), &version)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg version", err))
+				}
+			}
+			return New(version), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Crane module for cross-registry image transfers\n\nThis module provides functionality for copying container images between\nregistries, and for resolving a tag to the digest it currently points at,\nusing Google’s `crane` CLI, wrapped in a Dagger pipeline.\nIt supports authentication, platform targeting, and insecure registry access.\n\nThe module is ideal for scenarios where images need to be promoted between\nenvironments (e.g., dev → staging → production) or mirrored across\ndifferent registry backends.\n\nTypical usage includes:\n  - Copying an image from one registry to another (e.g., Harbor to GHCR)\n  - Providing credentials for source and/or target registries\n  - Optionally specifying platform (e.g., \"linux/amd64\")\n  - Allowing insecure registries in air-gapped or self-hosted setups\n\nThis module is designed to be used as part of a CI/CD pipeline via the\nDagger CLI or SDKs.\n").
+			WithDescription("Crane copies images between registries and resolves tags to digests, without\na Docker daemon.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Crane", dagger.TypeDefWithObjectOpts{Description: "Crane installs Crane CLI on a Wolfi base image at runtime\n@module", SourceMap: dag.SourceMap("main.go", 29, 6)}).
+				dag.TypeDef().WithObject("Crane", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
 					WithFunction(
 						dag.Function("Copy",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Copy copies an image between registries with authentication").
-							WithSourceMap(dag.SourceMap("copy.go", 12, 1)).
-							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 14, 2)}).
-							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 15, 2)}).
-							WithArg("sourceRegistry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 17, 2)}).
-							WithArg("sourceUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 19, 2)}).
-							WithArg("sourcePassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 21, 2)}).
-							WithArg("targetRegistry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 23, 2)}).
-							WithArg("targetUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 25, 2)}).
-							WithArg("targetPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 27, 2)}).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 31, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("copy.go", 35, 2), DefaultValue: dagger.JSON("\"linux/amd64\"")}).
-							WithArg("dockerConfigSecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "NEW: Docker config.json secret", SourceMap: dag.SourceMap("copy.go", 37, 2)})).
+							WithDescription("Copy copies an image to another registry or tag and returns the target with\nits digest.\n\nBy default it only copies the image for linux/amd64, also from an image for\nseveral platforms. Use the platform all for the whole image.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("copy.go", 15, 1)).
+							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image to copy, e.g. nginx:1.29", SourceMap: dag.SourceMap("copy.go", 18, 2)}).
+							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Reference of the copy, e.g. ghcr.io/stuttgart-things/nginx:1.29", SourceMap: dag.SourceMap("copy.go", 20, 2)}).
+							WithArg("sourceRegistry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry of the source. Default: that of the reference", SourceMap: dag.SourceMap("copy.go", 23, 2)}).
+							WithArg("sourceUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry of the source", SourceMap: dag.SourceMap("copy.go", 26, 2)}).
+							WithArg("sourcePassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry of the source", SourceMap: dag.SourceMap("copy.go", 29, 2)}).
+							WithArg("targetRegistry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry of the target. Default: that of the reference", SourceMap: dag.SourceMap("copy.go", 32, 2)}).
+							WithArg("targetUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry of the target", SourceMap: dag.SourceMap("copy.go", 35, 2)}).
+							WithArg("targetPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry of the target", SourceMap: dag.SourceMap("copy.go", 38, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Allow registries without TLS or with an invalid certificate", SourceMap: dag.SourceMap("copy.go", 42, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform to copy, or all", SourceMap: dag.SourceMap("copy.go", 46, 2), DefaultValue: dagger.JSON("\"linux/amd64\"")}).
+							WithArg("dockerConfigSecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Docker config.json with logins. The other logins are added to it", SourceMap: dag.SourceMap("copy.go", 49, 2)})).
 					WithFunction(
 						dag.Function("Digest",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Digest resolves a reference to the digest it currently points at and returns\nit bare (\"sha256:...\"), so a caller can write ref@<digest> without parsing.\n\nplatform defaults to empty, unlike Copy, where it defaults to linux/amd64.\nThat difference is deliberate: a signature on a multi-arch release is made on\nthe index digest, and resolving to one platform's manifest returns a digest\nthat nothing signed. Set platform only when one platform's manifest is what\nyou are after. For a reference that is a single manifest rather than an\nindex, crane does not check platform at all and returns that manifest's\ndigest whatever platform was asked for.\n\nA reference that does not exist is an error carrying the registry's message\n(e.g. MANIFEST_UNKNOWN), never an empty string a caller would concatenate\ninto \"repo@\".\n\nThe answer is never taken from cache: a tag moves, and the digest it pointed\nat on an earlier run is not necessarily the one it points at now.").
+							WithDescription("Digest returns the digest a reference points at right now, e.g. sha256:....\n\nFor an image for several platforms, it is the digest of the index, which is\nthe one that is signed. With a platform, it is that of its image.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("digest.go", 32, 1)).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 34, 2)}).
-							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Resolve to this platform's manifest instead of the index. Empty, unlike\nCopy: a multi-arch release is signed on its index digest.", SourceMap: dag.SourceMap("digest.go", 38, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("digest.go", 41, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 43, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 45, 2)}).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 49, 2), DefaultValue: dagger.JSON("false")})).
+							WithSourceMap(dag.SourceMap("digest.go", 14, 1)).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Reference to resolve", SourceMap: dag.SourceMap("digest.go", 17, 2)}).
+							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform. Has no effect on an image for only one platform", SourceMap: dag.SourceMap("digest.go", 20, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to. Default: that of the reference", SourceMap: dag.SourceMap("digest.go", 23, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("digest.go", 26, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("digest.go", 29, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Allow registries without TLS or with an invalid certificate", SourceMap: dag.SourceMap("digest.go", 33, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("SameDigest",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("SameDigest checks that two references point at the same digest right now and\nreturns that digest. When they do not, the error names both.\n\nThis is the check for a moving tag: latest and a release tag can both report\na successful push while naming different images. platform, the credentials\nand insecure apply to both references, and mean what they mean for Digest.").
+							WithDescription("SameDigest checks that two references point at the same image right now, e.g.\nlatest and a release, and returns its digest. The login is used for both.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("digest.go", 62, 1)).
-							WithArg("refA", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 64, 2)}).
-							WithArg("refB", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 65, 2)}).
-							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 67, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from each ref when empty", SourceMap: dag.SourceMap("digest.go", 70, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 72, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 74, 2)}).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("digest.go", 78, 2), DefaultValue: dagger.JSON("false")})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base Wolfi image to use", SourceMap: dag.SourceMap("main.go", 33, 2)}).
-					WithField("Version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Crane version to install, as a go-containerregistry release (e.g.,\n\"0.22.1\") or \"latest\". The binary comes from that release's image, so\nthe version does not depend on the day the container is built.", SourceMap: dag.SourceMap("main.go", 39, 2)})), nil
+							WithSourceMap(dag.SourceMap("digest.go", 45, 1)).
+							WithArg("refA", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "First reference", SourceMap: dag.SourceMap("digest.go", 48, 2)}).
+							WithArg("refB", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Second reference", SourceMap: dag.SourceMap("digest.go", 50, 2)}).
+							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform. Has no effect on an image for only one platform", SourceMap: dag.SourceMap("digest.go", 53, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to. Default: those of the references", SourceMap: dag.SourceMap("digest.go", 56, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("digest.go", 59, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("digest.go", 62, 2)}).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Allow registries without TLS or with an invalid certificate", SourceMap: dag.SourceMap("digest.go", 66, 2), DefaultValue: dagger.JSON("false")})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Crane")).
+							WithSourceMap(dag.SourceMap("main.go", 22, 1)).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of crane\nrenovate: datasource=github-releases depName=google/go-containerregistry", SourceMap: dag.SourceMap("main.go", 27, 2), DefaultValue: dagger.JSON("\"0.22.1\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
