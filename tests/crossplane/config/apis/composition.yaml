@@ -1,0 +1,44 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: smoke
+spec:
+  compositeTypeRef:
+    apiVersion: example.stuttgart-things.com/v1alpha1
+    kind: Smoke
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              annotations:
+                {{ setResourceNameAnnotation "configmap" }}
+            spec:
+              providerConfigRef:
+                name: in-cluster
+                kind: ClusterProviderConfig
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: ConfigMap
+                  metadata:
+                    name: smoke
+                    namespace: default
+                  data:
+                    text: {{ .observed.composite.resource.spec.text | quote }}
+            ---
+            apiVersion: example.stuttgart-things.com/v1alpha1
+            kind: Smoke
+            status:
+              configMap: smoke

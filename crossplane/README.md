@@ -1,237 +1,95 @@
-# Crossplane Dagger Module
+# crossplane
 
-This module provides Dagger functions for Crossplane package management including initialization, building, and publishing to OCI registries.
+Builds, verifies and pushes [Crossplane](https://docs.crossplane.io) packages.
 
-## Features
+| Function | |
+|---|---|
+| `verify` | check a Configuration without a cluster |
+| `package` | build a package |
+| `push` | build a package and push it |
+| `push-preview` | push a package without a login for a while, e.g. for a pull request |
+| `generate-definition` | create a definition (XRD) from a KCL schema |
+| `modify-definition` | change a definition, by default to one for Crossplane v2 |
+| `get-xplane-container` | the container with all tools |
 
-- ✅ Crossplane package initialization and scaffolding
-- ✅ Package building and validation
-- ✅ Offline three-layer verification (XRD ↔ XR, provider CRD, embedded manifests)
-- ✅ OCI registry publishing with authentication
-- ✅ Anonymous ephemeral preview publishing (ttl.sh) for per-PR packages
-- ✅ Custom package type creation
-- ✅ Multi-registry support (GitHub, Harbor, etc.)
-- ✅ Package dependency management
-
-## Prerequisites
-
-- Dagger CLI installed
-- Docker runtime available
-- Registry credentials for publishing
-
-## Quick Start
-
-### Initialize Package
+## verify
 
 ```bash
-# Initialize new Crossplane package
-dagger call -m crossplane init-package \
-  --name mypackage \
-  --progress plain \
-  export --path=/tmp/crossplane
+dagger call -m crossplane verify --src ./k8s/cloud-config
 ```
-
-### Build Package
-
-```bash
-# Build existing package
-dagger call -m crossplane package \
-  --src tests/registry \
-  --progress plain \
-  export --path=/tmp/crossplane/built
-```
-
-### Push to Registry
-
-```bash
-# Push package to GitHub Container Registry
-dagger call -m crossplane push \
-  --src tests/registry \
-  --username stuttgart-things \
-  --password env://GITHUB_TOKEN \
-  --registry ghcr.io \
-  --destination ghcr.io/stuttgart-things/xplane-registry \
-  --progress plain
-```
-
-### Push a Preview Package
-
-Build a single Configuration and push it **anonymously** to an ephemeral
-registry ([ttl.sh](https://ttl.sh) by default) for try-it-on-a-cluster preview
-iteration — e.g. a per-PR preview package in CI. No credentials are required;
-the image is served publicly for the lifetime encoded in the tag (max `24h`).
-The package name is read from `crossplane.yaml`, so you only pass a path prefix
-and a TTL. Returns the ready-to-apply install manifest.
-
-```bash
-dagger call -m crossplane push-preview \
-  --src tests/registry \
-  --prefix stuttgart-things/crossplane-configurations-pr42-abc1234 \
-  --ttl 1h
-```
-
-```yaml
-apiVersion: pkg.crossplane.io/v1
-kind: Configuration
-metadata:
-  name: registry-preview
-spec:
-  package: ttl.sh/stuttgart-things/crossplane-configurations-pr42-abc1234/registry:1h
-```
-
-### Verify a Configuration
-
-Offline check of a single Configuration directory before push/PR-merge. Runs
-`crossplane xpkg build`, validates each `examples/xr*.yaml` against the
-Configuration's own XRD, renders the composition, and runs `kubeconform`
-against the rendered `Object` wrappers, the manifests embedded under
-`spec.forProvider.manifest`, and the **rendered composite's status**. Exits
-non-zero on any failure.
-
-That last one closes a gap that cost a live cluster. Layer 1 checks what goes
-*into* a Configuration; nothing checked what the Composition writes back *out*.
-A status field the Composition sets but the XRD does not declare is not pruned
-— the structural schema fails the whole status apply, and with it every
-compose. `Ready` then stays `True` on the last good result while `Synced` goes
-`False`, so `kubectl get` shows a healthy-looking XR that has silently stopped
-reconciling ([crossplane-configurations#283](https://github.com/stuttgart-things/crossplane-configurations/issues/283)).
-
-Only the status subtree is validated, wrapped in a synthetic kind. The whole XR
-cannot be: Crossplane injects fields into both `spec` (`resourceRefs`,
-`compositionRef`, …) and `status` (`conditions`, `connectionDetails`) when it
-generates the CRD, and none of them appear in the XRD an author writes — a
-strict check of the full object would fail every Configuration on fields nobody
-wrote. Those two status fields are added to the schema for the same reason.
-
-```bash
-dagger call -m crossplane verify \
-  --src ./k8s/cloud-config
-
-# Pin provider-kubernetes CRD schemas to match dependsOn in crossplane.yaml
-dagger call -m crossplane verify \
-  --src ./k8s/cloud-config \
-  --provider-kubernetes-version v1.2.0
-```
-
-Sample output:
 
 ```
 Configuration: cloud-config
   ✓ xpkg build
   ✓ xr-min.yaml: XRD-valid, render-ok, object-valid, status-valid, embedded-valid
-  ✓ xr.yaml:     XRD-valid, render-ok, object-valid, status-valid, embedded-valid
-  ✗ xr-max.yaml: XRD-valid, render-ok, object-valid, status-valid, embedded-INVALID
-      Secret/max-cloud-init.stringData.userdata: invalid YAML at line 42
+  ✗ xr.yaml: XRD-valid, render-ok, object-valid, status-INVALID, embedded-valid
+      ... at '/status': additional properties 'fluxApps' not allowed
 ```
 
-A status the XRD does not declare reads like this — the field is named, so the
-fix is the line to add to `apis/definition.yaml`:
+The directory needs `crossplane.yaml`, `apis/definition.yaml`,
+`apis/composition.yaml` and `examples/` with `functions.yaml` and at least one
+`xr*.yaml`. After building the package, each example is rendered and checked:
 
-```
-  ✗ xr.yaml: XRD-valid, render-ok, status-INVALID
-      RenderedStatus rendered-status is invalid: jsonschema:
-      '/status/components/fluxApps' does not validate with
-      .../renderedstatus_v1alpha1.json#/properties/status/properties/components/properties/fluxApps/additionalProperties:
-      additionalProperties 'pendingSubstitutions' not allowed
-```
+| Check | |
+|---|---|
+| `XRD-valid` | the example matches the definition |
+| `render-ok` | the composition renders |
+| `object-valid` | the `Object`s match the CRD of provider-kubernetes |
+| `status-valid` | the rendered status matches the definition. In a cluster, one unknown field stops the updates of the whole resource |
+| `embedded-valid` | the manifests in the `Object`s match Kubernetes. Kinds without a known schema are skipped |
 
-A docker-in-docker service runs inside the call so `crossplane render` can
-pull and execute composition functions without needing a Docker socket on the
-host. No Kubernetes cluster is required.
+A check that has nothing to do is left out. Other files in `examples/`, e.g. an
+`EnvironmentConfig`, are passed to the functions as extra resources.
 
-### Test Module
+`--provider-kubernetes-version` should be the version in `dependsOn` of
+`crossplane.yaml`.
 
-```bash
-# Run comprehensive tests
-task test-crossplane
-```
-
-## API Reference
-
-### Create Definition
-
-```bash
-# Initialize new defintion by kcl file
-dagger call -m crossplane init-package \
-  --name mypackage \
-  --progress plain \
-  export --path=/tmp/crossplane
-```
-
-### Modify Definition
-
-```bash
-# Modify xrd for api version2
-dagger call -m crossplane modify-definition \
-  --xrd /tmp/schema.yaml \
-  --singular-name=cloudinit \
-  --progress plain -vv \
-  export --path=/tmp/xrd-v2.yaml
-```
-
-### Package Initialization
-
-```bash
-dagger call -m crossplane init-package \
-  --name mypackage \
-  export --path=/tmp/crossplane/
-```
-
-### Package Building
-
-```bash
-dagger call -m crossplane package \
-  --src ./crossplane-package \
-  export --path=/tmp/built-package/
-```
-
-### Registry Publishing
+## push
 
 ```bash
 dagger call -m crossplane push \
-  --src ./crossplane-package \
-  --username myuser \
-  --password env://REGISTRY_TOKEN \
-  --registry ghcr.io \
-  --destination ghcr.io/myorg/mypackage:v1.0.0 \
-  --progress plain
+  --src ./k8s/cloud-config \
+  --registry ghcr.io --username myuser --password env://GITHUB_TOKEN \
+  --destination ghcr.io/myorg/cloud-config:v1.0.0
 ```
 
-## Package Structure
-
-A typical Crossplane package structure:
-
-```
-crossplane-package/
-├── crossplane.yaml     # Package metadata
-├── compositions/       # Composition resources
-│   └── *.yaml
-├── functions/          # Composition functions
-│   └── *.yaml
-└── examples/          # Usage examples
-    └── *.yaml
-```
-
-## Registry Support
-
-- **GitHub Container Registry** (`ghcr.io`)
-- **Harbor** (custom registry)
-- **Docker Hub** (`docker.io`)
-- **AWS ECR**
-- **Google Container Registry** (`gcr.io`)
-
-## Examples
-
-See the [main README](../README.md#crossplane) for detailed usage examples.
-
-## Testing
+This returns the reference with its digest. `push-preview` needs no login, takes
+the name from `crossplane.yaml` and returns the manifest that installs it:
 
 ```bash
-task test-crossplane
+dagger call -m crossplane push-preview \
+  --src ./k8s/cloud-config --prefix myorg/pr42-abc1234 --ttl 1h | kubectl apply -f -
 ```
 
-## Resources
+Pushes run every time, they are never served from the cache. A registry that
+does not answer is an error after three minutes.
 
-- [Crossplane Documentation](https://docs.crossplane.io/)
-- [Crossplane Package Format](https://docs.crossplane.io/latest/concepts/packages/)
-- [Crossplane Marketplace](https://marketplace.upbound.io/)
+## Definitions
+
+```bash
+dagger call -m crossplane generate-definition \
+  --kcl-schema schema.k --cli-flags="-v v1beta1,--with-claims" \
+  export --path definition.yaml
+
+dagger call -m crossplane modify-definition \
+  --xrd definition.yaml --singular-name cloudinit \
+  export --path definition-v2.yaml
+```
+
+`--cli-flags` are the flags of [kcl2xrd](https://github.com/ggkhrmv/kcl2xrd),
+separated by commas.
+
+## Versions
+
+`--cli-version` and `--core-version` set the versions of the Crossplane CLI and
+of the core, which renders the compositions. Both have to be v2.3.0 or later.
+
+```bash
+dagger call -m crossplane --cli-version v2.4.1 --core-version v2.4.0 verify --src ./k8s/cloud-config
+```
+
+## Test
+
+```bash
+./tests/smoke/crossplane.sh
+```
