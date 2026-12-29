@@ -79,6 +79,7 @@ else
   fail=1
 fi
 
+# shellcheck disable=SC2016 # the backticks are part of the title
 expect_pass "get-merge-request-id finds an old merge request" \
   $'\n100' \
   get-merge-request-id "${API[@]}" --project-id "${PROJECT}" \
