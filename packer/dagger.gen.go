@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Packer) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Packer) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -277,7 +271,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg localDir", err))
 				}
 			}
-			return (*Packer).Bake(&parent, ctx, packerVersion, arch, initOnly, force, vaultAddr, vaultRoleId, vaultSecretId, vaultToken, vars, varsFile, sopsFile, sopsAgeKey, buildPath, localDir), nil
+			return (*Packer).Bake(&parent, ctx, packerVersion, arch, initOnly, force, vaultAddr, vaultRoleId, vaultSecretId, vaultToken, vars, varsFile, sopsFile, sopsAgeKey, buildPath, localDir)
 		case "CheckDatastores":
 			var parent Packer
 			err = json.Unmarshal(parentJSON, &parent)
@@ -676,122 +670,132 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			(*Packer).Vcenteroperation(&parent, ctx, operation, source, target, vcenter, username, password)
-			return nil, nil
+			return nil, (*Packer).Vcenteroperation(&parent, ctx, operation, source, target, vcenter, username, password)
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
+			WithDescription("Packer builds templates of VMs, and manages them in vCenter and Proxmox.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Packer", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 11, 6)}).
+				dag.TypeDef().WithObject("Packer", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 13, 6)}).
 					WithFunction(
 						dag.Function("Bake",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("main.go", 18, 1)).
-							WithArg("packerVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Packer version to use", SourceMap: dag.SourceMap("main.go", 23, 2), DefaultValue: dagger.JSON("\"1.12.0\"")}).
-							WithArg("arch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Packer arch", SourceMap: dag.SourceMap("main.go", 27, 2), DefaultValue: dagger.JSON("\"linux_amd64\"")}).
-							WithArg("initOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "If true, only init packer w/out build", SourceMap: dag.SourceMap("main.go", 31, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("force", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "If true, force overwrite of existing template", SourceMap: dag.SourceMap("main.go", 35, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("vaultAddr", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "vaultAddr", SourceMap: dag.SourceMap("main.go", 38, 2)}).
-							WithArg("vaultRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "vaultRoleID", SourceMap: dag.SourceMap("main.go", 41, 2)}).
-							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "vaultSecretID", SourceMap: dag.SourceMap("main.go", 44, 2)}).
-							WithArg("vaultToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "vaultToken", SourceMap: dag.SourceMap("main.go", 47, 2)}).
-							WithArg("vars", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated packer build vars, e.g. \"name=tpl,username=root,password=foo\" # pragma: allowlist secret", SourceMap: dag.SourceMap("main.go", 50, 2)}).
-							WithArg("varsFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path (relative to the packer build dir) to a plain YAML file with build vars", SourceMap: dag.SourceMap("main.go", 53, 2)}).
-							WithArg("sopsFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path (relative to the packer build dir) to a SOPS-encrypted YAML file with secret build vars", SourceMap: dag.SourceMap("main.go", 56, 2)}).
-							WithArg("sopsAgeKey", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Age private key used to decrypt sopsFile (SOPS_AGE_KEY)", SourceMap: dag.SourceMap("main.go", 59, 2)}).
-							WithArg("buildPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 60, 2)}).
-							WithArg("localDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 61, 2)})).
+							WithDescription("Bake builds a template with Packer and returns the log. A failed build is an\nerror with the end of the log.\n\nValues for the variables are taken from vars-file, sops-file and vars. Later\nones override earlier ones.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 31, 1)).
+							WithArg("packerVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Packer\nrenovate: datasource=docker depName=hashicorp/packer", SourceMap: dag.SourceMap("main.go", 37, 2), DefaultValue: dagger.JSON("\"1.16.3\"")}).
+							WithArg("arch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform of the container with Packer", SourceMap: dag.SourceMap("main.go", 41, 2), DefaultValue: dagger.JSON("\"linux_amd64\"")}).
+							WithArg("initOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Only install the plugins, without a build", SourceMap: dag.SourceMap("main.go", 45, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("force", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Replace an existing template", SourceMap: dag.SourceMap("main.go", 49, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("vaultAddr", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Address of Vault", SourceMap: dag.SourceMap("main.go", 52, 2)}).
+							WithArg("vaultRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "ID of the AppRole for Vault", SourceMap: dag.SourceMap("main.go", 55, 2)}).
+							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Secret ID of the AppRole for Vault", SourceMap: dag.SourceMap("main.go", 58, 2)}).
+							WithArg("vaultToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Token for Vault", SourceMap: dag.SourceMap("main.go", 61, 2)}).
+							WithArg("vars", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variables as name=value, separated by commas. Values with commas need a file", SourceMap: dag.SourceMap("main.go", 64, 2)}).
+							WithArg("varsFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML file with variables, relative to the directory of the build", SourceMap: dag.SourceMap("main.go", 67, 2)}).
+							WithArg("sopsFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML file with variables that is encrypted with SOPS, relative to the\ndirectory of the build", SourceMap: dag.SourceMap("main.go", 71, 2)}).
+							WithArg("sopsAgeKey", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Private age key for sops-file", SourceMap: dag.SourceMap("main.go", 74, 2)}).
+							WithArg("buildPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Path of the .pkr.hcl file in local-dir", SourceMap: dag.SourceMap("main.go", 76, 2)}).
+							WithArg("localDir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the build", SourceMap: dag.SourceMap("main.go", 78, 2)})).
 					WithFunction(
 						dag.Function("CheckDatastores",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("CheckDatastores retrieves information about available datastores and their size").
-							WithSourceMap(dag.SourceMap("vcenter.go", 99, 1)).
-							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 101, 2)}).
-							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 102, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 103, 2)}).
-							WithArg("datacenter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The datacenter to query datastores from", SourceMap: dag.SourceMap("vcenter.go", 106, 2)})).
+							WithDescription("CheckDatastores returns a file with the datastores, their size and free space.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("vcenter.go", 104, 1)).
+							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of vCenter", SourceMap: dag.SourceMap("vcenter.go", 107, 2)}).
+							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "User for vCenter", SourceMap: dag.SourceMap("vcenter.go", 109, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Password for vCenter", SourceMap: dag.SourceMap("vcenter.go", 111, 2)}).
+							WithArg("datacenter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Datacenter, needed if there are several", SourceMap: dag.SourceMap("vcenter.go", 114, 2)})).
 					WithFunction(
 						dag.Function("CheckNetworks",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("CheckNetworks retrieves information about available networks").
-							WithSourceMap(dag.SourceMap("vcenter.go", 146, 1)).
-							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 148, 2)}).
-							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 149, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 150, 2)}).
-							WithArg("datacenter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The datacenter to query networks from", SourceMap: dag.SourceMap("vcenter.go", 153, 2)})).
+							WithDescription("CheckNetworks returns a file with the networks and their types.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("vcenter.go", 122, 1)).
+							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of vCenter", SourceMap: dag.SourceMap("vcenter.go", 125, 2)}).
+							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "User for vCenter", SourceMap: dag.SourceMap("vcenter.go", 127, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Password for vCenter", SourceMap: dag.SourceMap("vcenter.go", 129, 2)}).
+							WithArg("datacenter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Datacenter, by default all", SourceMap: dag.SourceMap("vcenter.go", 132, 2)})).
 					WithFunction(
 						dag.Function("CheckProxmoxNetworks",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("CheckProxmoxNetworks lists network interfaces/bridges on a node.").
-							WithSourceMap(dag.SourceMap("proxmox.go", 156, 1)).
-							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 158, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 159, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 160, 2)}).
-							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Node to query (e.g. \"pve1\")", SourceMap: dag.SourceMap("proxmox.go", 162, 2)}).
-							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 165, 2)}).
-							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 168, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("proxmox.go", 168, 1)).
+							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of the API, e.g. https://pve1.example.com:8006", SourceMap: dag.SourceMap("proxmox.go", 171, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ID of the API token, e.g. user@pve!name", SourceMap: dag.SourceMap("proxmox.go", 173, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Secret of the API token", SourceMap: dag.SourceMap("proxmox.go", 175, 2)}).
+							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Node to query (e.g. \"pve1\")", SourceMap: dag.SourceMap("proxmox.go", 177, 2)}).
+							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 180, 2)}).
+							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 183, 2)})).
 					WithFunction(
 						dag.Function("CheckProxmoxStorage",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("CheckProxmoxStorage lists storages with usage: cluster-wide (every node),\nor the VM-disk storages of one node.").
-							WithSourceMap(dag.SourceMap("proxmox.go", 122, 1)).
-							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 124, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 125, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 126, 2)}).
-							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Node to query (e.g. \"pve1\"); if empty, every storage on every node", SourceMap: dag.SourceMap("proxmox.go", 129, 2)}).
-							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 132, 2)}).
-							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 135, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("proxmox.go", 129, 1)).
+							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of the API, e.g. https://pve1.example.com:8006", SourceMap: dag.SourceMap("proxmox.go", 132, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ID of the API token, e.g. user@pve!name", SourceMap: dag.SourceMap("proxmox.go", 134, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Secret of the API token", SourceMap: dag.SourceMap("proxmox.go", 136, 2)}).
+							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Node to query (e.g. \"pve1\"); if empty, every storage on every node", SourceMap: dag.SourceMap("proxmox.go", 139, 2)}).
+							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 142, 2)}).
+							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 145, 2)})).
 					WithFunction(
 						dag.Function("GetProxmoxTemplateIdByName",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("GetProxmoxTemplateIdByName looks up a VM/template VMID by its name.\nErrors if zero or multiple matches are found. Optional pool/node narrow the search.").
-							WithSourceMap(dag.SourceMap("proxmox.go", 186, 1)).
-							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the VM/template to look up", SourceMap: dag.SourceMap("proxmox.go", 189, 2)}).
-							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 190, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 191, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 192, 2)}).
-							WithArg("pool", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Restrict search to this pool", SourceMap: dag.SourceMap("proxmox.go", 195, 2)}).
-							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Restrict search to this node", SourceMap: dag.SourceMap("proxmox.go", 198, 2)}).
-							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 201, 2)}).
-							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 204, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("proxmox.go", 203, 1)).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the VM/template to look up", SourceMap: dag.SourceMap("proxmox.go", 206, 2)}).
+							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of the API, e.g. https://pve1.example.com:8006", SourceMap: dag.SourceMap("proxmox.go", 208, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ID of the API token, e.g. user@pve!name", SourceMap: dag.SourceMap("proxmox.go", 210, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Secret of the API token", SourceMap: dag.SourceMap("proxmox.go", 212, 2)}).
+							WithArg("pool", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Restrict search to this pool", SourceMap: dag.SourceMap("proxmox.go", 215, 2)}).
+							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Restrict search to this node", SourceMap: dag.SourceMap("proxmox.go", 218, 2)}).
+							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 221, 2)}).
+							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 224, 2)})).
 					WithFunction(
 						dag.Function("ListProxmoxResources",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("ListProxmoxResources returns datacenter-wide resources: VMs/templates,\nstorages, nodes.").
-							WithSourceMap(dag.SourceMap("proxmox.go", 222, 1)).
-							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 224, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 225, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 226, 2)}).
-							WithArg("resourceType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Resource type filter: vm | storage | node (empty = all three)", SourceMap: dag.SourceMap("proxmox.go", 229, 2)}).
-							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 232, 2)}).
-							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 235, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("proxmox.go", 244, 1)).
+							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of the API, e.g. https://pve1.example.com:8006", SourceMap: dag.SourceMap("proxmox.go", 247, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ID of the API token, e.g. user@pve!name", SourceMap: dag.SourceMap("proxmox.go", 249, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Secret of the API token", SourceMap: dag.SourceMap("proxmox.go", 251, 2)}).
+							WithArg("resourceType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Resource type filter: vm | storage | node (empty = all three)", SourceMap: dag.SourceMap("proxmox.go", 254, 2)}).
+							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 257, 2)}).
+							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 260, 2)})).
 					WithFunction(
 						dag.Function("Proxmoxoperation",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Proxmoxoperation performs move/rename/delete on a Proxmox VM or template\nand returns the task UPID.").
-							WithSourceMap(dag.SourceMap("proxmox.go", 67, 1)).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Operation: move | rename | delete", SourceMap: dag.SourceMap("proxmox.go", 70, 2)}).
-							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Source node hosting the VM (e.g. \"pve1\")", SourceMap: dag.SourceMap("proxmox.go", 72, 2)}).
-							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "VMID of the VM/template", SourceMap: dag.SourceMap("proxmox.go", 74, 2)}).
-							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "For move: target node. For rename: new name. For delete: ignored.", SourceMap: dag.SourceMap("proxmox.go", 77, 2)}).
-							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 78, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 79, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("proxmox.go", 80, 2)}).
-							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 83, 2)}).
-							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 86, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("proxmox.go", 69, 1)).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "What to do: move, rename or delete", SourceMap: dag.SourceMap("proxmox.go", 72, 2)}).
+							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Source node hosting the VM (e.g. \"pve1\")", SourceMap: dag.SourceMap("proxmox.go", 74, 2)}).
+							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "VMID of the VM/template", SourceMap: dag.SourceMap("proxmox.go", 76, 2)}).
+							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "For move: target node. For rename: new name. For delete: ignored.", SourceMap: dag.SourceMap("proxmox.go", 79, 2)}).
+							WithArg("proxmoxUrl", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of the API, e.g. https://pve1.example.com:8006", SourceMap: dag.SourceMap("proxmox.go", 81, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "ID of the API token, e.g. user@pve!name", SourceMap: dag.SourceMap("proxmox.go", 83, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Secret of the API token", SourceMap: dag.SourceMap("proxmox.go", 85, 2)}).
+							WithArg("proxmoxCaCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (PEM) to verify the API certificate", SourceMap: dag.SourceMap("proxmox.go", 88, 2)}).
+							WithArg("proxmoxFingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), instead of a CA", SourceMap: dag.SourceMap("proxmox.go", 91, 2)})).
 					WithFunction(
 						dag.Function("Vcenteroperation",
 							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
-							WithSourceMap(dag.SourceMap("vcenter.go", 9, 1)).
-							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Vm Operation to perform", SourceMap: dag.SourceMap("vcenter.go", 13, 2)}).
-							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 15, 2)}).
-							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 17, 2)}).
-							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 18, 2)}).
-							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 19, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vcenter.go", 20, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base Wolfi image to use", SourceMap: dag.SourceMap("main.go", 15, 2)})), nil
+							WithDescription("Vcenteroperation moves, renames or deletes a VM or template in vCenter.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("vcenter.go", 31, 1)).
+							WithArg("operation", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to do: move, rename or delete. Deleting something that does not\nexist is not an error", SourceMap: dag.SourceMap("vcenter.go", 36, 2)}).
+							WithArg("source", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the VM or template, e.g. /Datacenter/vm/folder/name", SourceMap: dag.SourceMap("vcenter.go", 39, 2)}).
+							WithArg("target", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "For move the folder, for rename the new name, for delete nothing", SourceMap: dag.SourceMap("vcenter.go", 42, 2)}).
+							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of vCenter", SourceMap: dag.SourceMap("vcenter.go", 44, 2)}).
+							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "User for vCenter", SourceMap: dag.SourceMap("vcenter.go", 46, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Password for vCenter", SourceMap: dag.SourceMap("vcenter.go", 48, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
