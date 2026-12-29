@@ -1,49 +1,60 @@
-# Templating Dagger Module
+# templating
 
-Render Go `text/template` files with variables from YAML, JSON, or CLI key=value pairs. Templates and data files can live in a local directory or be fetched over HTTPS. [sprig](https://masterminds.github.io/sprig/) functions are available in every template.
+Renders [Go templates](https://pkg.go.dev/text/template) with variables from
+YAML, JSON or the command line. All functions of
+[sprig](https://masterminds.github.io/sprig/) are available.
 
-## Functions
+| Function | |
+|---|---|
+| `render` | render files with `--variables` and `--variables-file` |
+| `render-from-file` | render files with a data file |
+| `render-inline` | render a template given as text |
 
-| Function | Purpose |
-|----------|---------|
-| `render` | Render one or more templates using `--variables` (CLI) and/or `--variables-file` (YAML). CLI vars win. |
-| `render-from-file` | Render one or more templates using a YAML or JSON `--data-file`. |
-| `render-inline` | Render a template passed as a string and return the rendered string. |
-
-`.tmpl` is stripped from output filenames automatically (e.g. `values.yaml.tmpl` → `values.yaml`). With `--strict-mode`, missing keys fail; otherwise they render as `<no value>`.
-
-## Quick Start
+## Files
 
 ```bash
-# Render with CLI vars
 dagger call -m templating render \
   --src tests/templating \
-  --templates configmap.yaml.tmpl \
-  --variables "name=patrick,env=dev" \
+  --templates "deployment.yaml.tmpl,service.yaml.tmpl" \
+  --variables-file example-vars.yaml \
+  --variables "appName=myapp,image=nginx" \
   export --path /tmp/rendered
 ```
 
-```bash
-# Render with a YAML/JSON data file (CLI vars override)
-dagger call -m templating render \
-  --src tests/templating \
-  --templates "configmap.yaml.tmpl,deployment.yaml.tmpl" \
-  --variables-file values.yaml \
-  --variables "image_tag=v2" \
-  export --path /tmp/rendered
-```
+The results have the names of the templates without `.tmpl`.
+
+`--variables` override the file. `true` and `false` are booleans, everything
+else is text. A JSON object keeps the types and allows commas:
 
 ```bash
-# Render templates and data file from HTTPS URLs (no --src needed)
+--variables '{"hosts": "a,b", "replicas": 3}'
+```
+
+Templates and data can also be URLs with `https://`. They are written to the
+last part of the URL, and read again in every run, with retries if the server
+does not answer:
+
+```bash
 dagger call -m templating render-from-file \
-  --templates https://example.com/tmpl/values.yaml.tmpl \
-  --data-file https://example.com/data/prod.yaml \
+  --templates https://example.com/values.yaml.tmpl \
+  --data-file https://example.com/prod.yaml \
   export --path /tmp/rendered
 ```
 
+## Text
+
 ```bash
-# One-shot inline render (returns string)
 dagger call -m templating render-inline \
   --template-data 'hello {{ .name | upper }}' \
-  --variables '{"name":"patrick"}'
+  --variables '{"name": "patrick"}'
+```
+
+## Missing variables
+
+They are rendered as `<no value>`. With `--strict-mode` they are an error.
+
+## Test
+
+```bash
+./tests/smoke/templating.sh
 ```

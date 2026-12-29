@@ -271,42 +271,45 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg strictMode", err))
 				}
 			}
-			return (*Templating).RenderInline(&parent, ctx, templateData, variables, strictMode)
+			return (*Templating).RenderInline(&parent, templateData, variables, strictMode)
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A Dagger module for rendering Go templates with variable substitution\n\nThis module provides template rendering capabilities using Go's text/template package.\nIt supports loading templates from local files or HTTPS URLs, and accepts variables\nfrom YAML files or command-line parameters.\n\nTemplates can use any file extension, with optional .tmpl suffix that will be\nautomatically removed in the output. Variables can be provided via a YAML file,\ncommand-line key=value pairs, or both (command-line takes precedence).\n\nThe module can be called from the dagger CLI or from any of the Dagger SDKs.\n").
+			WithDescription("Templating renders Go templates.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Templating", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 15, 6)}).
+				dag.TypeDef().WithObject("Templating", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 12, 6)}).
 					WithFunction(
 						dag.Function("Render",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("RenderTemplates renders Go templates with provided variables\ntemplates: comma-separated list of template paths (local in src or HTTPS URLs)\nvariables: comma-separated list of key=value pairs (e.g., \"name=John,age=30\")\nvariablesFile: optional YAML file with variables (variables parameter has higher priority)\nstrictMode: if true, fail on missing variables; if false, render as \"<no value>\" (default: false)").
-							WithSourceMap(dag.SourceMap("string.go", 19, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("string.go", 21, 2)}).
-							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("string.go", 22, 2)}).
-							WithArg("variables", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("string.go", 24, 2)}).
-							WithArg("variablesFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("string.go", 26, 2)}).
-							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("string.go", 28, 2)})).
+							WithDescription("Render renders templates with variables from a file and from the command\nline. It returns a directory with the results.\n\nNever cached, because templates from a URL can change.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 20, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the local files", SourceMap: dag.SourceMap("main.go", 23, 2)}).
+							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Templates, separated by commas. Each is a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 25, 2)}).
+							WithArg("variables", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variables as key=value, separated by commas, or as a JSON object. They\noverride those of the file", SourceMap: dag.SourceMap("main.go", 29, 2)}).
+							WithArg("variablesFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with variables, a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 32, 2)}).
+							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if a variable is missing, instead of rendering \"<no value>\"", SourceMap: dag.SourceMap("main.go", 35, 2)})).
 					WithFunction(
 						dag.Function("RenderFromFile",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("RenderFromFile renders Go templates with data loaded from a YAML or JSON file\ntemplates: comma-separated list of template paths (local in src or HTTPS URLs)\ndataFile: path to YAML or JSON file containing template data (local in src or HTTPS URL, file extension determines format)\nstrictMode: if true, fail on missing variables; if false, render as \"<no value>\" (default: false)").
-							WithSourceMap(dag.SourceMap("file.go", 22, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("file.go", 25, 2)}).
-							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("file.go", 26, 2)}).
-							WithArg("dataFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("file.go", 27, 2)}).
-							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("file.go", 29, 2)})).
+							WithDescription("RenderFromFile renders templates with the data of a file. It returns a\ndirectory with the results.\n\nNever cached, because templates and data from a URL can change.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 61, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the local files. Not needed if all files are URLs", SourceMap: dag.SourceMap("main.go", 65, 2)}).
+							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Templates, separated by commas. Each is a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 67, 2)}).
+							WithArg("dataFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with the data, a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 69, 2)}).
+							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if a variable is missing, instead of rendering \"<no value>\"", SourceMap: dag.SourceMap("main.go", 72, 2)})).
 					WithFunction(
 						dag.Function("RenderInline",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("RenderInline renders a Go template from an inline string").
-							WithSourceMap(dag.SourceMap("inline.go", 14, 1)).
-							WithArg("templateData", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("inline.go", 16, 2)}).
-							WithArg("variables", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("inline.go", 18, 2)}).
-							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("inline.go", 20, 2)}))), nil
+							WithDescription("RenderInline renders a template given as text and returns the result.\n\nNever cached, because functions like now return something else every time.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 94, 1)).
+							WithArg("templateData", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The template", SourceMap: dag.SourceMap("main.go", 96, 2)}).
+							WithArg("variables", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variables as a JSON or YAML object", SourceMap: dag.SourceMap("main.go", 99, 2)}).
+							WithArg("strictMode", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if a variable is missing, instead of rendering \"<no value>\"", SourceMap: dag.SourceMap("main.go", 102, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

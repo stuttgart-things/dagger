@@ -81,18 +81,19 @@ func (r *Templating) UnmarshalJSON(bs []byte) error {
 
 // TemplatingRenderOpts contains options for Templating.Render
 type TemplatingRenderOpts struct {
+	// Variables as key=value, separated by commas, or as a JSON object. They
+	// override those of the file
 	Variables string
-
+	// YAML or JSON file with variables, a path in src or a URL with https://
 	VariablesFile string
-
+	// Fail if a variable is missing, instead of rendering "<no value>"
 	StrictMode bool
 }
 
-// RenderTemplates renders Go templates with provided variables
-// templates: comma-separated list of template paths (local in src or HTTPS URLs)
-// variables: comma-separated list of key=value pairs (e.g., "name=John,age=30")
-// variablesFile: optional YAML file with variables (variables parameter has higher priority)
-// strictMode: if true, fail on missing variables; if false, render as "<no value>" (default: false)
+// Render renders templates with variables from a file and from the command
+// line. It returns a directory with the results.
+//
+// Never cached, because templates from a URL can change.
 func (r *Templating) Render(src *Directory, templates string, opts ...TemplatingRenderOpts) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("render")
@@ -120,15 +121,16 @@ func (r *Templating) Render(src *Directory, templates string, opts ...Templating
 
 // TemplatingRenderFromFileOpts contains options for Templating.RenderFromFile
 type TemplatingRenderFromFileOpts struct {
+	// Directory with the local files. Not needed if all files are URLs
 	Src *Directory
-
+	// Fail if a variable is missing, instead of rendering "<no value>"
 	StrictMode bool
 }
 
-// RenderFromFile renders Go templates with data loaded from a YAML or JSON file
-// templates: comma-separated list of template paths (local in src or HTTPS URLs)
-// dataFile: path to YAML or JSON file containing template data (local in src or HTTPS URL, file extension determines format)
-// strictMode: if true, fail on missing variables; if false, render as "<no value>" (default: false)
+// RenderFromFile renders templates with the data of a file. It returns a
+// directory with the results.
+//
+// Never cached, because templates and data from a URL can change.
 func (r *Templating) RenderFromFile(templates string, dataFile string, opts ...TemplatingRenderFromFileOpts) *Directory {
 	q := r.query.Select("renderFromFile")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -151,12 +153,15 @@ func (r *Templating) RenderFromFile(templates string, dataFile string, opts ...T
 
 // TemplatingRenderInlineOpts contains options for Templating.RenderInline
 type TemplatingRenderInlineOpts struct {
+	// Variables as a JSON or YAML object
 	Variables string
-
+	// Fail if a variable is missing, instead of rendering "<no value>"
 	StrictMode bool
 }
 
-// RenderInline renders a Go template from an inline string
+// RenderInline renders a template given as text and returns the result.
+//
+// Never cached, because functions like now return something else every time.
 func (r *Templating) RenderInline(ctx context.Context, templateData string, opts ...TemplatingRenderInlineOpts) (string, error) {
 	if r.renderInline != nil {
 		return *r.renderInline, nil
