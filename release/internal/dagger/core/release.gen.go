@@ -9,8 +9,23 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
-func (r *Query) Release() *Release { // release (../../../../:0:0)
+// ReleaseOpts contains options for Query.Release
+type ReleaseOpts struct {
+	// Version of semantic-release. The plugins and Node.js are pinned to match
+	// renovate: datasource=npm depName=semantic-release
+	//
+	// Default: "26.0.3"
+	SemanticReleaseVersion string
+}
+
+func (r *Query) Release(opts ...ReleaseOpts) *Release { // release (../../../../:0:0)
 	q := r.query.Select("release")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `semanticReleaseVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].SemanticReleaseVersion) {
+			q = q.Arg("semanticReleaseVersion", opts[i].SemanticReleaseVersion)
+		}
+	}
 
 	return &Release{
 		query: q,
@@ -20,7 +35,6 @@ func (r *Query) Release() *Release { // release (../../../../:0:0)
 type Release struct { // release (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage              *string
 	id                     *ID
 	semantic               *string
 	semanticReleaseVersion *string
@@ -32,40 +46,13 @@ func (r *Release) WithGraphQLQuery(q *querybuilder.Selection) *Release {
 	}
 }
 
-func (r *Release) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// ReleaseDeleteTagOpts contains options for Release.DeleteTag
-type ReleaseDeleteTagOpts struct {
-	ReleaseTag string
-
-	// Default: "1.0.18-light"
-	SemanticReleaseVersion string
-}
-
-func (r *Release) DeleteTag(src *Directory, gitConfig *Secret, opts ...ReleaseDeleteTagOpts) *Directory {
+// DeleteTag deletes a tag from the remote "origin" and returns the repository
+// without it. GitHub turns a release of that tag into a draft.
+func (r *Release) DeleteTag(releaseTag string, src *Directory, gitConfig *Secret) *Directory {
 	assertNotNil("src", src)
 	assertNotNil("gitConfig", gitConfig)
 	q := r.query.Select("deleteTag")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `releaseTag` optional argument
-		if !querybuilder.IsZeroValue(opts[i].ReleaseTag) {
-			q = q.Arg("releaseTag", opts[i].ReleaseTag)
-		}
-		// `semanticReleaseVersion` optional argument
-		if !querybuilder.IsZeroValue(opts[i].SemanticReleaseVersion) {
-			q = q.Arg("semanticReleaseVersion", opts[i].SemanticReleaseVersion)
-		}
-	}
+	q = q.Arg("releaseTag", releaseTag)
 	q = q.Arg("src", src)
 	q = q.Arg("gitConfig", gitConfig)
 
@@ -125,20 +112,18 @@ func (r *Release) UnmarshalJSON(bs []byte) error {
 
 // ReleaseSemanticOpts contains options for Release.Semantic
 type ReleaseSemanticOpts struct {
-
-	// Default: "1.0.18-light"
-	SemanticReleaseVersion string
-
+	// Environment variable that semantic-release reads the token from
+	//
 	// Default: "GITHUB_TOKEN"
 	TokenName string
-
+	// Only do the dry run
 	DryRunOnly bool
-
+	// Token for pushing and for creating the release
 	Token *Secret
 }
 
-// Semantic runs semantic-release using the specified folder and GitHub token.
-// It first performs a dry run, then a real run with --no-ci.
+// Semantic runs semantic-release: first as a dry run, then for real, unless
+// only the dry run is wanted. Returns the output of both runs.
 func (r *Release) Semantic(ctx context.Context, src *Directory, opts ...ReleaseSemanticOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.semantic != nil {
@@ -146,10 +131,6 @@ func (r *Release) Semantic(ctx context.Context, src *Directory, opts ...ReleaseS
 	}
 	q := r.query.Select("semantic")
 	for i := len(opts) - 1; i >= 0; i-- {
-		// `semanticReleaseVersion` optional argument
-		if !querybuilder.IsZeroValue(opts[i].SemanticReleaseVersion) {
-			q = q.Arg("semanticReleaseVersion", opts[i].SemanticReleaseVersion)
-		}
 		// `tokenName` optional argument
 		if !querybuilder.IsZeroValue(opts[i].TokenName) {
 			q = q.Arg("tokenName", opts[i].TokenName)
@@ -171,7 +152,7 @@ func (r *Release) Semantic(ctx context.Context, src *Directory, opts ...ReleaseS
 	return response, q.Execute(ctx)
 }
 
-// Base Wolfi image to use
+// Version of semantic-release
 func (r *Release) SemanticReleaseVersion(ctx context.Context) (string, error) {
 	if r.semanticReleaseVersion != nil {
 		return *r.semanticReleaseVersion, nil

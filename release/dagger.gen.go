@@ -62,24 +62,20 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 func (r Release) MarshalJSON() ([]byte, error) {
 	var concrete struct {
 		SemanticReleaseVersion string
-		BaseImage              string
 	}
 	concrete.SemanticReleaseVersion = r.SemanticReleaseVersion
-	concrete.BaseImage = r.BaseImage
 	return json.Marshal(&concrete)
 }
 
 func (r *Release) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
 		SemanticReleaseVersion string
-		BaseImage              string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
 	r.SemanticReleaseVersion = concrete.SemanticReleaseVersion
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -190,13 +186,6 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg releaseTag", err))
 				}
 			}
-			var semanticReleaseVersion string
-			if inputArgs["semanticReleaseVersion"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["semanticReleaseVersion"]), &semanticReleaseVersion)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg semanticReleaseVersion", err))
-				}
-			}
 			var src *dagger.Directory
 			if inputArgs["src"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["src"]), &src)
@@ -211,19 +200,12 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg gitConfig", err))
 				}
 			}
-			return (*Release).DeleteTag(&parent, ctx, releaseTag, semanticReleaseVersion, src, gitConfig)
+			return (*Release).DeleteTag(&parent, ctx, releaseTag, src, gitConfig)
 		case "Semantic":
 			var parent Release
 			err = json.Unmarshal(parentJSON, &parent)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var semanticReleaseVersion string
-			if inputArgs["semanticReleaseVersion"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["semanticReleaseVersion"]), &semanticReleaseVersion)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg semanticReleaseVersion", err))
-				}
 			}
 			var src *dagger.Directory
 			if inputArgs["src"] != nil {
@@ -253,35 +235,54 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg token", err))
 				}
 			}
-			return (*Release).Semantic(&parent, ctx, semanticReleaseVersion, src, tokenName, dryRunOnly, token)
+			return (*Release).Semantic(&parent, ctx, src, tokenName, dryRunOnly, token)
+		case "":
+			var parent Release
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var semanticReleaseVersion string
+			if inputArgs["semanticReleaseVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["semanticReleaseVersion"]), &semanticReleaseVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg semanticReleaseVersion", err))
+				}
+			}
+			return New(semanticReleaseVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Release module for automating semantic-release workflows and Git tag management.\n\nThis module provides two main functions:\n  - Semantic: Runs semantic-release to automate versioning, changelog generation, and publishing.\n  - DeleteTag: Deletes a Git tag locally and remotely, refreshing the repository state before and after.\n").
+			WithDescription("Release runs semantic-release for a Git repository and deletes release tags.\n\nBoth functions depend on the state of the remote repository and change it,\nso nothing is cached: a cached call would report a release that was never\nmade.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Release", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 9, 6)}).
+				dag.TypeDef().WithObject("Release", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("DeleteTag",
 							dag.TypeDef().WithObject("Directory")).
-							WithSourceMap(dag.SourceMap("delete.go", 8, 1)).
-							WithArg("releaseTag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("delete.go", 11, 2)}).
-							WithArg("semanticReleaseVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("delete.go", 14, 2), DefaultValue: dagger.JSON("\"1.0.18-light\"")}).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source folder (e.g. \".\")", SourceMap: dag.SourceMap("delete.go", 16, 2)}).
-							WithArg("gitConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("delete.go", 17, 2)})).
+							WithDescription("DeleteTag deletes a tag from the remote \"origin\" and returns the repository\nwithout it. GitHub turns a release of that tag into a draft.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("delete.go", 20, 1)).
+							WithArg("releaseTag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag to delete, e.g. v1.0.0", SourceMap: dag.SourceMap("delete.go", 23, 2)}).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository with the remote \"origin\", including .git", SourceMap: dag.SourceMap("delete.go", 25, 2)}).
+							WithArg("gitConfig", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Git config that grants write access to the remote", SourceMap: dag.SourceMap("delete.go", 27, 2)})).
 					WithFunction(
 						dag.Function("Semantic",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Semantic runs semantic-release using the specified folder and GitHub token.\nIt first performs a dry run, then a real run with --no-ci.").
-							WithSourceMap(dag.SourceMap("semantic.go", 10, 1)).
-							WithArg("semanticReleaseVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("semantic.go", 14, 2), DefaultValue: dagger.JSON("\"1.0.18-light\"")}).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source folder (e.g. \".\")", SourceMap: dag.SourceMap("semantic.go", 16, 2)}).
-							WithArg("tokenName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("semantic.go", 19, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
-							WithArg("dryRunOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("semantic.go", 22, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("token", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("semantic.go", 24, 2)})).
-					WithField("SemanticReleaseVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base Wolfi image to use", SourceMap: dag.SourceMap("main.go", 13, 2)}).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 16, 2)})), nil
+							WithDescription("Semantic runs semantic-release: first as a dry run, then for real, unless\nonly the dry run is wanted. Returns the output of both runs.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("semantic.go", 21, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository to release, including .git with all tags", SourceMap: dag.SourceMap("semantic.go", 24, 2)}).
+							WithArg("tokenName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Environment variable that semantic-release reads the token from", SourceMap: dag.SourceMap("semantic.go", 28, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
+							WithArg("dryRunOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Only do the dry run", SourceMap: dag.SourceMap("semantic.go", 32, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("token", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Token for pushing and for creating the release", SourceMap: dag.SourceMap("semantic.go", 35, 2)})).
+					WithField("SemanticReleaseVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Version of semantic-release", SourceMap: dag.SourceMap("main.go", 10, 2)}).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Release")).
+							WithSourceMap(dag.SourceMap("main.go", 13, 1)).
+							WithArg("semanticReleaseVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of semantic-release. The plugins and Node.js are pinned to match\nrenovate: datasource=npm depName=semantic-release", SourceMap: dag.SourceMap("main.go", 18, 2), DefaultValue: dagger.JSON("\"26.0.3\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
