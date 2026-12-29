@@ -397,37 +397,9 @@ tasks:
       REDIS_VERSION: "7.2.0-v18"
 
   test-python:
-    desc: Test python functions
+    desc: Smoke test the python module
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        lint --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        format-check --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        test --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        test-with-coverage --src {{ .TEST_PYTHON_CODE }} \
-        --coverage-path src/ \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        security-scan --src {{ .TEST_PYTHON_CODE }} \
-        --scan-path src/ \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        build-image --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-    vars:
-      MODULE: python
-      TEST_PYTHON_CODE: tests/python/
+      - ./tests/smoke/python.sh
 
   run-redis:
     desc: Start Redis with dagger up (port forwarding)

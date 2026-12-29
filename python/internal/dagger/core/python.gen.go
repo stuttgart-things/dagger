@@ -29,34 +29,43 @@ func (r *Python) WithGraphQLQuery(q *querybuilder.Selection) *Python {
 
 // PythonBuildAndPushImageOpts contains options for Python.BuildAndPushImage
 type PythonBuildAndPushImageOpts struct {
-
+	// Password for the registry. Needs a username
+	Token *Secret
+	// Path of the Dockerfile in the build context
+	//
 	// Default: "Dockerfile"
 	Dockerfile string
-
+	// Build argument VERSION
+	//
 	// Default: "dev"
 	Version string
-
+	// Build argument COMMIT
+	//
 	// Default: "unknown"
 	Commit string
-
+	// Build argument DATE
+	//
 	// Default: "unknown"
 	Date string
-
-	// Default: "ghcr.io"
+	// Registry to log in to, by default that of the image
 	RegistryURL string
-
+	// User for the registry
 	Username string
 }
 
-// BuildAndPushImage builds and pushes a Docker image to a registry
-func (r *Python) BuildAndPushImage(ctx context.Context, src *Directory, imageRef string, token *Secret, opts ...PythonBuildAndPushImageOpts) (string, error) {
+// BuildAndPushImage builds an image from a Dockerfile and pushes it. It returns
+// the reference with its digest.
+func (r *Python) BuildAndPushImage(ctx context.Context, src *Directory, imageRef string, opts ...PythonBuildAndPushImageOpts) (string, error) {
 	assertNotNil("src", src)
-	assertNotNil("token", token)
 	if r.buildAndPushImage != nil {
 		return *r.buildAndPushImage, nil
 	}
 	q := r.query.Select("buildAndPushImage")
 	for i := len(opts) - 1; i >= 0; i-- {
+		// `token` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Token) {
+			q = q.Arg("token", opts[i].Token)
+		}
 		// `dockerfile` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Dockerfile) {
 			q = q.Arg("dockerfile", opts[i].Dockerfile)
@@ -84,7 +93,6 @@ func (r *Python) BuildAndPushImage(ctx context.Context, src *Directory, imageRef
 	}
 	q = q.Arg("src", src)
 	q = q.Arg("imageRef", imageRef)
-	q = q.Arg("token", token)
 
 	var response string
 
@@ -94,21 +102,25 @@ func (r *Python) BuildAndPushImage(ctx context.Context, src *Directory, imageRef
 
 // PythonBuildImageOpts contains options for Python.BuildImage
 type PythonBuildImageOpts struct {
-
+	// Path of the Dockerfile in the build context
+	//
 	// Default: "Dockerfile"
 	Dockerfile string
-
+	// Build argument VERSION
+	//
 	// Default: "dev"
 	Version string
-
+	// Build argument COMMIT
+	//
 	// Default: "unknown"
 	Commit string
-
+	// Build argument DATE
+	//
 	// Default: "unknown"
 	Date string
 }
 
-// BuildImage builds a Docker image from a Dockerfile
+// BuildImage builds an image from a Dockerfile.
 func (r *Python) BuildImage(src *Directory, opts ...PythonBuildImageOpts) *Container {
 	assertNotNil("src", src)
 	q := r.query.Select("buildImage")
@@ -139,19 +151,23 @@ func (r *Python) BuildImage(src *Directory, opts ...PythonBuildImageOpts) *Conta
 
 // PythonFormatCheckOpts contains options for Python.FormatCheck
 type PythonFormatCheckOpts struct {
-
-	// Default: "3.12-slim"
+	// Tag of the image python
+	// renovate: datasource=docker depName=python
+	//
+	// Default: "3.14.11-slim"
 	PythonVersion string
-
-	// Default: "0.8.6"
+	// Version of ruff
+	// renovate: datasource=pypi depName=ruff
+	//
+	// Default: "0.17.8"
 	RuffVersion string
-	// Comma-separated list of paths to check
+	// Paths to check, separated by commas
 	//
 	// Default: "src/,tests/"
 	Paths string
 }
 
-// FormatCheck runs ruff format check (non-modifying) on Python source code
+// FormatCheck checks the format with ruff, without changing anything.
 func (r *Python) FormatCheck(ctx context.Context, src *Directory, opts ...PythonFormatCheckOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.formatCheck != nil {
@@ -231,19 +247,23 @@ func (r *Python) UnmarshalJSON(bs []byte) error {
 
 // PythonLintOpts contains options for Python.Lint
 type PythonLintOpts struct {
-
-	// Default: "3.12-slim"
+	// Tag of the image python
+	// renovate: datasource=docker depName=python
+	//
+	// Default: "3.14.11-slim"
 	PythonVersion string
-
-	// Default: "0.8.6"
+	// Version of ruff
+	// renovate: datasource=pypi depName=ruff
+	//
+	// Default: "0.17.8"
 	RuffVersion string
-	// Comma-separated list of paths to lint
+	// Paths to lint, separated by commas
 	//
 	// Default: "src/,tests/"
 	Paths string
 }
 
-// Lint runs ruff linter on Python source code
+// Lint runs the linter of ruff.
 func (r *Python) Lint(ctx context.Context, src *Directory, opts ...PythonLintOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.lint != nil {
@@ -274,11 +294,15 @@ func (r *Python) Lint(ctx context.Context, src *Directory, opts ...PythonLintOpt
 
 // PythonSecurityScanOpts contains options for Python.SecurityScan
 type PythonSecurityScanOpts struct {
-
-	// Default: "3.12-slim"
+	// Tag of the image python
+	// renovate: datasource=docker depName=python
+	//
+	// Default: "3.14.11-slim"
 	PythonVersion string
-
-	// Default: "1.8.3"
+	// Version of bandit
+	// renovate: datasource=pypi depName=bandit
+	//
+	// Default: "1.9.4"
 	BanditVersion string
 	// Path to scan
 	//
@@ -286,7 +310,8 @@ type PythonSecurityScanOpts struct {
 	ScanPath string
 }
 
-// SecurityScan runs bandit Python security scanner
+// SecurityScan searches for insecure code with bandit. Findings from medium
+// severity on are an error.
 func (r *Python) SecurityScan(ctx context.Context, src *Directory, opts ...PythonSecurityScanOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.securityScan != nil {
@@ -317,18 +342,23 @@ func (r *Python) SecurityScan(ctx context.Context, src *Directory, opts ...Pytho
 
 // PythonTestOpts contains options for Python.Test
 type PythonTestOpts struct {
-
-	// Default: "3.12-slim"
+	// Tag of the image python
+	// renovate: datasource=docker depName=python
+	//
+	// Default: "3.14.11-slim"
 	PythonVersion string
-	// Path to test directory
+	// Path of the tests
 	//
 	// Default: "tests/"
 	TestPath string
-	// Extra pip install specifier (e.g., ".[dev]" or "-r requirements-dev.txt")
+	// What to install, as arguments of pip install separated by spaces, e.g.
+	// "-r requirements-dev.txt". Has to include pytest
+	//
+	// Default: ".[dev]"
 	InstallExtra string
 }
 
-// Test runs pytest on the Python source code
+// Test installs the project and runs pytest.
 func (r *Python) Test(ctx context.Context, src *Directory, opts ...PythonTestOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.test != nil {
@@ -359,22 +389,27 @@ func (r *Python) Test(ctx context.Context, src *Directory, opts ...PythonTestOpt
 
 // PythonTestWithCoverageOpts contains options for Python.TestWithCoverage
 type PythonTestWithCoverageOpts struct {
-
-	// Default: "3.12-slim"
+	// Tag of the image python
+	// renovate: datasource=docker depName=python
+	//
+	// Default: "3.14.11-slim"
 	PythonVersion string
-	// Path to test directory
+	// Path of the tests
 	//
 	// Default: "tests/"
 	TestPath string
-	// Extra pip install specifier
+	// What to install, as arguments of pip install separated by spaces, e.g.
+	// "-r requirements-dev.txt". Has to include pytest
+	//
+	// Default: ".[dev]"
 	InstallExtra string
-	// Source path for coverage measurement
+	// Path of the code whose coverage is measured
 	//
 	// Default: "src/"
 	CoveragePath string
 }
 
-// TestWithCoverage runs pytest with coverage reporting
+// TestWithCoverage installs the project, runs pytest and reports the coverage.
 func (r *Python) TestWithCoverage(ctx context.Context, src *Directory, opts ...PythonTestWithCoverageOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.testWithCoverage != nil {
