@@ -249,7 +249,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg createDns", err))
 				}
 			}
-			return (*Clusterbook).AssignIP(&parent, ctx, server, networkKey, ip, cluster, status, createDns)
+			var leaseDurationSeconds int
+			if inputArgs["leaseDurationSeconds"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["leaseDurationSeconds"]), &leaseDurationSeconds)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg leaseDurationSeconds", err))
+				}
+			}
+			return (*Clusterbook).AssignIP(&parent, ctx, server, networkKey, ip, cluster, status, createDns, leaseDurationSeconds)
 		case "CreateNetwork":
 			var parent Clusterbook
 			err = json.Unmarshal(parentJSON, &parent)
@@ -397,6 +404,20 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Clusterbook).GetNetworkIPs(&parent, ctx, server, networkKey)
+		case "GetZone":
+			var parent Clusterbook
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var server string
+			if inputArgs["server"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["server"]), &server)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
+				}
+			}
+			return (*Clusterbook).GetZone(&parent, ctx, server)
 		case "ListClusters":
 			var parent Clusterbook
 			err = json.Unmarshal(parentJSON, &parent)
@@ -453,6 +474,41 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Clusterbook).ReleaseIP(&parent, ctx, server, networkKey, ip)
+		case "RenewIP":
+			var parent Clusterbook
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var server string
+			if inputArgs["server"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["server"]), &server)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg server", err))
+				}
+			}
+			var networkKey string
+			if inputArgs["networkKey"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["networkKey"]), &networkKey)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg networkKey", err))
+				}
+			}
+			var ip string
+			if inputArgs["ip"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["ip"]), &ip)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ip", err))
+				}
+			}
+			var leaseDurationSeconds int
+			if inputArgs["leaseDurationSeconds"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["leaseDurationSeconds"]), &leaseDurationSeconds)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg leaseDurationSeconds", err))
+				}
+			}
+			return (*Clusterbook).RenewIP(&parent, ctx, server, networkKey, ip, leaseDurationSeconds)
 		case "ReserveIP":
 			var parent Clusterbook
 			err = json.Unmarshal(parentJSON, &parent)
@@ -501,7 +557,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg leaseDurationSeconds", err))
 				}
 			}
-			return (*Clusterbook).ReserveIP(&parent, ctx, server, networkKey, cluster, status, createDns, leaseDurationSeconds)
+			var ip string
+			if inputArgs["ip"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["ip"]), &ip)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ip", err))
+				}
+			}
+			return (*Clusterbook).ReserveIP(&parent, ctx, server, networkKey, cluster, status, createDns, leaseDurationSeconds, ip)
 		case "":
 			var parent Clusterbook
 			err = json.Unmarshal(parentJSON, &parent)
@@ -521,58 +584,60 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
+			WithDescription("Clusterbook manages the IP addresses and DNS records of clusters through the\nHTTP API of a clusterbook server.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Clusterbook", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
+				dag.TypeDef().WithObject("Clusterbook", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 5, 6)}).
 					WithFunction(
 						dag.Function("AddIPs",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AddIPs adds IPs to an existing network").
-							WithSourceMap(dag.SourceMap("ips.go", 53, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 56, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 58, 2)}).
-							WithArg("ips", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)), dagger.FunctionWithArgOpts{Description: "list of last-octet IPs to add (e.g. [\"11\",\"12\",\"13\"])", SourceMap: dag.SourceMap("ips.go", 60, 2)})).
+							WithSourceMap(dag.SourceMap("ips.go", 73, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 76, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 78, 2)}).
+							WithArg("ips", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)), dagger.FunctionWithArgOpts{Description: "list of last-octet IPs to add (e.g. [\"11\",\"12\",\"13\"])", SourceMap: dag.SourceMap("ips.go", 80, 2)})).
 					WithFunction(
 						dag.Function("AssignIP",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("AssignIP assigns an IP address to a cluster").
-							WithSourceMap(dag.SourceMap("ips.go", 11, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 14, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 16, 2)}).
-							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "full IP address (e.g. \"10.31.103.5\")", SourceMap: dag.SourceMap("ips.go", 18, 2)}).
-							WithArg("cluster", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cluster name", SourceMap: dag.SourceMap("ips.go", 20, 2)}).
-							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "status (PENDING or ASSIGNED)", SourceMap: dag.SourceMap("ips.go", 22, 2)}).
-							WithArg("createDns", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "create a DNS record for this assignment", SourceMap: dag.SourceMap("ips.go", 25, 2)})).
+							WithDescription("AssignIP assigns a specific IP address to a cluster. It OVERWRITES an\nexisting assignment, reserve-ip with --ip does not.").
+							WithSourceMap(dag.SourceMap("ips.go", 14, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 17, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 19, 2)}).
+							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "full IP address (e.g. \"10.31.103.5\")", SourceMap: dag.SourceMap("ips.go", 21, 2)}).
+							WithArg("cluster", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cluster name", SourceMap: dag.SourceMap("ips.go", 23, 2)}).
+							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "status (PENDING or ASSIGNED)", SourceMap: dag.SourceMap("ips.go", 25, 2)}).
+							WithArg("createDns", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "create a DNS record for this assignment", SourceMap: dag.SourceMap("ips.go", 28, 2)}).
+							WithArg("leaseDurationSeconds", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "TTL in seconds after which the assignment is reclaimed (0 = permanent)", SourceMap: dag.SourceMap("ips.go", 31, 2)})).
 					WithFunction(
 						dag.Function("CreateNetwork",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("CreateNetwork creates a new network with a flat list of IPs").
-							WithSourceMap(dag.SourceMap("networks.go", 34, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 37, 2)}).
-							WithArg("network", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network prefix (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 39, 2)}).
-							WithArg("ips", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)), dagger.FunctionWithArgOpts{Description: "list of last-octet IPs (e.g. [\"3\",\"4\",\"5\"])", SourceMap: dag.SourceMap("networks.go", 41, 2)})).
+							WithSourceMap(dag.SourceMap("networks.go", 38, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 41, 2)}).
+							WithArg("network", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network prefix (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 43, 2)}).
+							WithArg("ips", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)), dagger.FunctionWithArgOpts{Description: "list of last-octet IPs (e.g. [\"3\",\"4\",\"5\"])", SourceMap: dag.SourceMap("networks.go", 45, 2)})).
 					WithFunction(
 						dag.Function("CreateNetworkFromCidr",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("CreateNetworkFromCidr creates a new network from CIDR notation").
-							WithSourceMap(dag.SourceMap("networks.go", 51, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 54, 2)}).
-							WithArg("cidr", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "CIDR notation (e.g. \"10.31.103.0/24\")", SourceMap: dag.SourceMap("networks.go", 56, 2)}).
-							WithArg("reserved", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "reserved last-octet IPs to exclude (e.g. [\"1\"] for gateway)", SourceMap: dag.SourceMap("networks.go", 59, 2)})).
+							WithSourceMap(dag.SourceMap("networks.go", 55, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 58, 2)}).
+							WithArg("cidr", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "CIDR notation (e.g. \"10.31.103.0/24\")", SourceMap: dag.SourceMap("networks.go", 60, 2)}).
+							WithArg("reserved", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "reserved last-octet IPs to exclude (e.g. [\"1\"] for gateway)", SourceMap: dag.SourceMap("networks.go", 63, 2)})).
 					WithFunction(
 						dag.Function("DeleteIP",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("DeleteIP removes an IP from a network").
-							WithSourceMap(dag.SourceMap("ips.go", 69, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 72, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 74, 2)}).
-							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "last-octet IP to delete (e.g. \"5\")", SourceMap: dag.SourceMap("ips.go", 76, 2)})).
+							WithSourceMap(dag.SourceMap("ips.go", 86, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 89, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 91, 2)}).
+							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "last-octet IP to delete (e.g. \"5\")", SourceMap: dag.SourceMap("ips.go", 93, 2)})).
 					WithFunction(
 						dag.Function("DeleteNetwork",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("DeleteNetwork deletes a network pool").
-							WithSourceMap(dag.SourceMap("networks.go", 71, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 74, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 76, 2)})).
+							WithSourceMap(dag.SourceMap("networks.go", 75, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 78, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 80, 2)})).
 					WithFunction(
 						dag.Function("GetCluster",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -584,9 +649,15 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("GetNetworkIPs",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("GetNetworkIPs returns all IPs in a network with their status and cluster info").
-							WithSourceMap(dag.SourceMap("networks.go", 23, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 26, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 28, 2)})).
+							WithSourceMap(dag.SourceMap("networks.go", 27, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 30, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("networks.go", 32, 2)})).
+					WithFunction(
+						dag.Function("GetZone",
+							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
+							WithDescription("GetZone returns the DNS providers of the server and their zones").
+							WithSourceMap(dag.SourceMap("networks.go", 9, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 12, 2)})).
 					WithFunction(
 						dag.Function("ListClusters",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -597,34 +668,44 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("ListNetworks",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("ListNetworks returns all network pools with their stats").
-							WithSourceMap(dag.SourceMap("networks.go", 14, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 17, 2)})).
+							WithSourceMap(dag.SourceMap("networks.go", 18, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("networks.go", 21, 2)})).
 					WithFunction(
 						dag.Function("ReleaseIP",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("ReleaseIP releases an IP address back to the available pool").
-							WithSourceMap(dag.SourceMap("ips.go", 37, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 40, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 42, 2)}).
-							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "full IP address (e.g. \"10.31.103.5\")", SourceMap: dag.SourceMap("ips.go", 44, 2)})).
+							WithSourceMap(dag.SourceMap("ips.go", 60, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 63, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 65, 2)}).
+							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "full IP address (e.g. \"10.31.103.5\")", SourceMap: dag.SourceMap("ips.go", 67, 2)})).
+					WithFunction(
+						dag.Function("RenewIP",
+							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
+							WithDescription("RenewIP extends the lease of an assigned IP address").
+							WithSourceMap(dag.SourceMap("ips.go", 43, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (e.g. \"localhost:8080\")", SourceMap: dag.SourceMap("ips.go", 46, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 48, 2)}).
+							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "full IP address (e.g. \"10.31.103.5\")", SourceMap: dag.SourceMap("ips.go", 50, 2)}).
+							WithArg("leaseDurationSeconds", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind), dagger.FunctionWithArgOpts{Description: "TTL in seconds from now after which the assignment is reclaimed", SourceMap: dag.SourceMap("ips.go", 52, 2)})).
 					WithFunction(
 						dag.Function("ReserveIP",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ReserveIP allocates the next free IP in a network to a cluster, optionally\ncreating the wildcard DNS record for it.\n\nIDEMPOTENT ON PURPOSE. A plain POST /reserve hands out a NEW address every\ntime it is called, so a pipeline retry silently leaks an IP and a second DNS\nrecord -- and neither shows up as a failure anywhere. This first asks whether\nthe cluster already holds an address in this network and returns that one if\nso, which makes re-running a bake safe.\n\nThe reply always has the same shape, reused telling the two paths apart:\n\n\t{\"ip\":\"10.31.103.6\",\"digit\":\"6\",\"status\":\"ASSIGNED:DNS\",\"cluster\":\"c\",\"reused\":false}").
-							WithSourceMap(dag.SourceMap("ips.go", 93, 1)).
-							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (\"host:port\" for http, or a full https:// URL)", SourceMap: dag.SourceMap("ips.go", 96, 2)}).
-							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 98, 2)}).
-							WithArg("cluster", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cluster name -- also the label of the wildcard record, *.{cluster}.{zone}", SourceMap: dag.SourceMap("ips.go", 100, 2)}).
-							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "status to record", SourceMap: dag.SourceMap("ips.go", 104, 2), DefaultValue: dagger.JSON("\"ASSIGNED\"")}).
-							WithArg("createDns", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "create the wildcard DNS record for this assignment", SourceMap: dag.SourceMap("ips.go", 107, 2)}).
-							WithArg("leaseDurationSeconds", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "TTL in seconds after which the assignment is reclaimed (0 = permanent)", SourceMap: dag.SourceMap("ips.go", 110, 2)})).
-					WithField("Insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind), dagger.TypeDefWithFieldOpts{Description: "Skip TLS verification when talking to an https clusterbook.", SourceMap: dag.SourceMap("main.go", 10, 2)}).
+							WithDescription("ReserveIP allocates a free IP in a network to a cluster, optionally with its\nwildcard DNS record.\n\nIDEMPOTENT ON PURPOSE. The plain endpoint hands out a new address on every\ncall, so a retry would leak an IP and a DNS record without any failure. If\nthe cluster already holds an address in this network, that one is returned:\nwith --create-dns its record is written again, with a lease it is renewed.").
+							WithSourceMap(dag.SourceMap("ips.go", 115, 1)).
+							WithArg("server", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "clusterbook server address (\"host:port\" for http, or a full https:// URL)", SourceMap: dag.SourceMap("ips.go", 118, 2)}).
+							WithArg("networkKey", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "network key (e.g. \"10.31.103\")", SourceMap: dag.SourceMap("ips.go", 120, 2)}).
+							WithArg("cluster", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cluster name -- also the label of the wildcard record, *.{cluster}.{zone}", SourceMap: dag.SourceMap("ips.go", 122, 2)}).
+							WithArg("status", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "status to record", SourceMap: dag.SourceMap("ips.go", 126, 2), DefaultValue: dagger.JSON("\"ASSIGNED\"")}).
+							WithArg("createDns", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "create the wildcard DNS record for this assignment", SourceMap: dag.SourceMap("ips.go", 129, 2)}).
+							WithArg("leaseDurationSeconds", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "TTL in seconds after which the assignment is reclaimed (0 = permanent)", SourceMap: dag.SourceMap("ips.go", 132, 2)}).
+							WithArg("ip", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Full IP address to reserve instead of any free one. Fails if another cluster holds it", SourceMap: dag.SourceMap("ips.go", 135, 2)})).
+					WithField("Insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind), dagger.TypeDefWithFieldOpts{Description: "Skip TLS verification when talking to an https clusterbook.", SourceMap: dag.SourceMap("main.go", 7, 2)}).
 					WithConstructor(
 						dag.Function("New",
 							dag.TypeDef().WithObject("Clusterbook")).
 							WithDescription("New builds the module.\n\ninsecure exists because the deployed clusterbook sits behind a Gateway whose\ncertificate is signed by the internal Vault PKI: curl on a lab machine\naccepts it, the Dagger container does not, and the failure reads\n\"certificate signed by unknown authority\" rather than anything about trust\nstores. Callers on plain http are unaffected.").
-							WithSourceMap(dag.SourceMap("main.go", 20, 1)).
-							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "skip TLS verification (internal CA)", SourceMap: dag.SourceMap("main.go", 23, 2)}))), nil
+							WithSourceMap(dag.SourceMap("main.go", 17, 1)).
+							WithArg("insecure", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "skip TLS verification (internal CA)", SourceMap: dag.SourceMap("main.go", 20, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
