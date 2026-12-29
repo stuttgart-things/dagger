@@ -34,7 +34,7 @@ func (m *Argocd) BaseContainer(
 		From(baseImage).
 		WithExec([]string{"apk", "add", "--no-cache", "curl", "git", "kubectl"}).
 		WithExec([]string{"sh", "-c", fmt.Sprintf(
-			`curl -sSL -o /usr/local/bin/argocd %q && chmod +x /usr/local/bin/argocd`,
+			`mkdir -p /usr/local/bin && curl -fsSL -o /usr/local/bin/argocd %q && chmod +x /usr/local/bin/argocd`,
 			argocdDownloadURL,
 		)})
 }
