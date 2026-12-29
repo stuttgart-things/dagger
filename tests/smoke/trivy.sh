@@ -141,7 +141,7 @@ printf 'aws_access_key_id = %s%s\n' AKIA "$(od -An -N8 -tx1 /dev/urandom | tr -d
   >"${tmp}/secret/credentials.txt"
 
 # Ignores everything that trivy finds in the fixture.
-cp -r tests/go/vulnerable "${tmp}/ignored"
+cp -R tests/go/vulnerable "${tmp}/ignored"
 dagger call --silent -m "./${MODULE}" scan-filesystem --src tests/go/vulnerable contents 2>/dev/null |
   jq -r '.Results[].Vulnerabilities[]?.VulnerabilityID' >"${tmp}/ignored/.trivyignore"
 
