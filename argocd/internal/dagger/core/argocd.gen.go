@@ -25,38 +25,33 @@ func (r *Argocd) WithGraphQLQuery(q *querybuilder.Selection) *Argocd {
 
 // ArgocdAddClusterOpts contains options for Argocd.AddCluster
 type ArgocdAddClusterOpts struct {
-
-	// Default: "cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-	// Use plain HTTP to talk to the ArgoCD server.
+	// Connect without TLS
 	//
 	// Default: true
 	Plaintext bool
-	// Skip TLS verification when talking to the ArgoCD server (ignored if plaintext).
+	// Do not verify the certificate of the server. Has no effect with plaintext
 	//
 	// Default: true
 	Insecure bool
-	// Existing context in the kubeconfig to rename to clusterName. Defaults to "default"
-	// to match k3s/k3d kubeconfigs. Set empty to skip the rename.
+	// Context to rename to the name of the cluster, if it exists. Empty: keep the names
 	//
 	// Default: "default"
 	SourceContext string
-	// Labels to apply to the registered cluster via `argocd cluster set --label`.
-	// Each entry is key=value, e.g. ["auto-project=true", "env=prod"].
+	// Labels as key=value, e.g. env=dev
 	Labels []string
-	// Download URL for the argocd CLI binary.
+	// Update a cluster that is already registered with different settings
+	Upsert bool
+	// Version of the argocd CLI
+	// renovate: datasource=github-releases depName=argoproj/argo-cd
 	//
-	// Default: "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+	// Default: "v3.6.7"
+	ArgocdVersion string
+	// URL of the argocd CLI, e.g. of a mirror. Replaces the version
 	ArgocdDownloadURL string
 }
 
-// AddCluster registers a Kubernetes cluster in ArgoCD via `argocd cluster add`.
-//
-// Builds a Wolfi-based container, installs kubectl and the argocd CLI (downloaded
-// directly from the upstream GitHub release), logs in to the ArgoCD server, renames
-// the kubeconfig context to clusterName when needed (handy for k3s/k3d kubeconfigs
-// whose context is just "default"), and runs `argocd cluster add <clusterName> --yes`.
-// When labels are provided, `argocd cluster set` is invoked afterwards to apply them.
+// AddCluster registers a cluster in Argo CD and sets its labels. It creates a
+// service account for Argo CD in the cluster.
 func (r *Argocd) AddCluster(ctx context.Context, kubeConfig *Secret, argocdServer string, username string, password *Secret, clusterName string, opts ...ArgocdAddClusterOpts) (string, error) {
 	assertNotNil("kubeConfig", kubeConfig)
 	assertNotNil("password", password)
@@ -65,10 +60,6 @@ func (r *Argocd) AddCluster(ctx context.Context, kubeConfig *Secret, argocdServe
 	}
 	q := r.query.Select("addCluster")
 	for i := len(opts) - 1; i >= 0; i-- {
-		// `baseImage` optional argument
-		if !querybuilder.IsZeroValue(opts[i].BaseImage) {
-			q = q.Arg("baseImage", opts[i].BaseImage)
-		}
 		// `plaintext` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Plaintext) {
 			q = q.Arg("plaintext", opts[i].Plaintext)
@@ -84,6 +75,14 @@ func (r *Argocd) AddCluster(ctx context.Context, kubeConfig *Secret, argocdServe
 		// `labels` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Labels) {
 			q = q.Arg("labels", opts[i].Labels)
+		}
+		// `upsert` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Upsert) {
+			q = q.Arg("upsert", opts[i].Upsert)
+		}
+		// `argocdVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].ArgocdVersion) {
+			q = q.Arg("argocdVersion", opts[i].ArgocdVersion)
 		}
 		// `argocdDownloadUrl` optional argument
 		if !querybuilder.IsZeroValue(opts[i].ArgocdDownloadURL) {
@@ -104,24 +103,22 @@ func (r *Argocd) AddCluster(ctx context.Context, kubeConfig *Secret, argocdServe
 
 // ArgocdBaseContainerOpts contains options for Argocd.BaseContainer
 type ArgocdBaseContainerOpts struct {
-
-	// Default: "cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-	// Download URL for the argocd CLI binary.
+	// Version of the argocd CLI
+	// renovate: datasource=github-releases depName=argoproj/argo-cd
 	//
-	// Default: "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+	// Default: "v3.6.7"
+	ArgocdVersion string
+	// URL of the argocd CLI, e.g. of a mirror. Replaces the version
 	ArgocdDownloadURL string
 }
 
-// BaseContainer returns a Wolfi-based container with curl, git, kubectl and the
-// argocd CLI installed. The argocd binary is fetched from the given download URL
-// and placed at /usr/local/bin/argocd.
+// BaseContainer returns a container with argocd, kubectl, curl and git.
 func (r *Argocd) BaseContainer(opts ...ArgocdBaseContainerOpts) *Container {
 	q := r.query.Select("baseContainer")
 	for i := len(opts) - 1; i >= 0; i-- {
-		// `baseImage` optional argument
-		if !querybuilder.IsZeroValue(opts[i].BaseImage) {
-			q = q.Arg("baseImage", opts[i].BaseImage)
+		// `argocdVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].ArgocdVersion) {
+			q = q.Arg("argocdVersion", opts[i].ArgocdVersion)
 		}
 		// `argocdDownloadUrl` optional argument
 		if !querybuilder.IsZeroValue(opts[i].ArgocdDownloadURL) {
@@ -185,29 +182,26 @@ func (r *Argocd) UnmarshalJSON(bs []byte) error {
 
 // ArgocdVerifyCatalogOpts contains options for Argocd.VerifyCatalog
 type ArgocdVerifyCatalogOpts struct {
-	// Schema locations passed through to kubeconform. Empty uses helm module defaults.
+	// Schema locations for kubeconform. Default: those of the helm module
 	SchemaLocations []string
-	// Registry secret forwarded to helm functions for private OCI dependencies.
+	// Docker config.json for dependencies in private registries
 	RegistrySecret *Secret
-	// Basename glob for JSON-schema validation, forwarded to linting.ValidateJsonSchema.
+	// Pattern for the names of the JSON schemas
 	//
 	// Default: "**/*.schema.json"
 	SchemaGlob string
 }
 
-// VerifyCatalog is the catalog-wide gate for an argocd app-of-apps tree.
+// VerifyCatalog verifies all Helm charts of a catalog.
 //
-// Pipeline (fail-fast):
-//  1. linting.ValidateJsonSchema — every *.schema.json under src parses.
-//  2. Chart discovery + Chart.yaml name uniqueness pre-flight.
-//  3. Per chart: helm.Lint + helm.Kubeconform (with ci/default-values.yaml
-//     when present so charts with required values still render).
-//  4. argocd#41 regression guard: render each chart twice with different
-//     destination.server values and assert the rendered Application
-//     metadata.name set differs. Charts that emit no Application resources
-//     are skipped.
+//   - All JSON schemas can be parsed.
+//   - No two charts have the same name.
+//   - Every chart passes helm lint and kubeconform, with the values of
+//     ci/default-values.yaml if the chart has them.
+//   - Every chart names its Applications differently for different clusters
+//     (stuttgart-things/argocd#41).
 //
-// A chart is any directory containing a Chart.yaml.
+// The error names all charts that failed.
 func (r *Argocd) VerifyCatalog(ctx context.Context, src *Directory, opts ...ArgocdVerifyCatalogOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.verifyCatalog != nil {
