@@ -337,22 +337,9 @@ tasks:
       - ./tests/smoke/docker.sh
 
   test-homerun:
-    desc: Test homerun module with Redis
+    desc: Smoke test the homerun module
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        run-test-with-redis \
-        --source {{ .TEST_SOURCE }} \
-        --test-path {{ .TEST_PATH }} \
-        --go-version {{ .GO_VERSION }} \
-        --redis-version {{ .REDIS_VERSION }} \
-        --progress plain
-    vars:
-      MODULE: homerun
-      TEST_SOURCE: tests/homerun/
-      TEST_PATH: .
-      GO_VERSION: "1.27.1"
-      REDIS_VERSION: "7.2.0-v18"
+      - ./tests/smoke/homerun.sh
 
   test-python:
     desc: Smoke test the python module

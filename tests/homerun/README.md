@@ -10,21 +10,8 @@ This directory contains tests for the `RunTestWithRedis` Dagger function.
 
 ## Running Tests with Dagger
 
-From the homerun module directory, you can run the tests using the `RunTestWithRedis` function:
-
 ```bash
-# Navigate to the homerun module
-cd /home/sthings/projects/dagger/homerun
-
-# Run the test with default versions
-dagger call run-test-with-redis --source=/home/sthings/projects/dagger/tests/homerun --test-path=.
-
-# Run with specific Go and Redis versions
-dagger call run-test-with-redis \
-  --source=/home/sthings/projects/dagger/tests/homerun \
-  --test-path=. \
-  --go-version=1.27.1 \
-  --redis-version=7.2.0-v18
+dagger call -m homerun run-test-with-redis --source tests/homerun --test-path .
 ```
 
 ## What the Tests Cover
