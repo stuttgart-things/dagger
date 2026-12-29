@@ -625,6 +625,11 @@ tasks:
     cmds:
       - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
 
+  test-dependencies:
+    desc: Test dependencies
+    cmds:
+      - ./tests/smoke/dependencies.sh
+
   test-release:
     desc: Test release
     cmds:

@@ -60,16 +60,26 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Dependencies) MarshalJSON() ([]byte, error) {
-	var concrete struct{}
+	var concrete struct {
+		RenovateVersion string
+		GalaxyURL       string
+	}
+	concrete.RenovateVersion = r.RenovateVersion
+	concrete.GalaxyURL = r.GalaxyURL
 	return json.Marshal(&concrete)
 }
 
 func (r *Dependencies) UnmarshalJSON(bs []byte) error {
-	var concrete struct{}
+	var concrete struct {
+		RenovateVersion string
+		GalaxyURL       string
+	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
+	r.RenovateVersion = concrete.RenovateVersion
+	r.GalaxyURL = concrete.GalaxyURL
 	return nil
 }
 
@@ -265,44 +275,75 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Dependencies).UpdateAnsibleRequirementsAndApply(&parent, ctx, requirementsFile, collectionsToUpdate, githubToken)
+		case "":
+			var parent Dependencies
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var renovateVersion string
+			if inputArgs["renovateVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["renovateVersion"]), &renovateVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg renovateVersion", err))
+				}
+			}
+			var galaxyUrl string
+			if inputArgs["galaxyUrl"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["galaxyUrl"]), &galaxyUrl)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg galaxyUrl", err))
+				}
+			}
+			return New(renovateVersion, galaxyUrl), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Dependencies functions\n\nThis module has been generated via dagger init and serves as a reference to\nbasic module structure as you get started with Dagger.\n\nTwo functions have been pre-created. You can modify, delete, or add to them,\nas needed. They demonstrate usage of arguments and return types using simple\necho and grep commands. The functions can be called from the dagger CLI or\nfrom one of the SDKs.\n\nThe first line in this comment block is a short description line and the\nrest is a long description with more detail on the module's purpose or usage,\nif appropriate. All modules should have a short description.\n").
+			WithDescription("Dependencies finds outdated dependencies: Ansible collections in a\nrequirements file, which it can also update, and everything Renovate knows,\nas a dry run.\n\nAll functions compare with what is published right now, so nothing is cached.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Dependencies", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
+				dag.TypeDef().WithObject("Dependencies", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("ApplyAnsibleUpdates",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("ApplyAnsibleUpdates checks for updates and applies ALL available updates to the requirements file\nThis is a convenience function that automatically updates all collections to their latest versions").
-							WithSourceMap(dag.SourceMap("ansible.go", 127, 1)).
-							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Path to the requirements.yaml file to update", SourceMap: dag.SourceMap("ansible.go", 130, 2)}).
-							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional: GitHub token for checking custom collection releases", SourceMap: dag.SourceMap("ansible.go", 133, 2)})).
+							WithDescription("ApplyAnsibleUpdates updates all collections and returns the changed\nrequirements file.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("ansible.go", 69, 1)).
+							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Requirements file to update", SourceMap: dag.SourceMap("ansible.go", 72, 2)}).
+							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitHub token, for private repositories and a higher rate limit", SourceMap: dag.SourceMap("ansible.go", 75, 2)})).
 					WithFunction(
 						dag.Function("RenovateDryRun",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("DryRun runs Renovate in dry-run mode against a repository and returns all findings").
-							WithSourceMap(dag.SourceMap("renovate.go", 10, 1)).
-							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository to scan (e.g., \"owner/repo\" or \"stuttgart-things/dagger\")", SourceMap: dag.SourceMap("renovate.go", 13, 2)}).
-							WithArg("githubToken", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication (required)", SourceMap: dag.SourceMap("renovate.go", 15, 2)}).
-							WithArg("config", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional: Renovate configuration file from the repository", SourceMap: dag.SourceMap("renovate.go", 18, 2)})).
+							WithDescription("RenovateDryRun runs Renovate against a GitHub repository without changing\nit and returns the log. \"DRY-RUN\" marks what Renovate would do.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("renovate.go", 21, 1)).
+							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository to scan, e.g. stuttgart-things/dagger", SourceMap: dag.SourceMap("renovate.go", 24, 2)}).
+							WithArg("githubToken", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token that can read the repository", SourceMap: dag.SourceMap("renovate.go", 26, 2)}).
+							WithArg("config", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Global Renovate configuration. The one in the repository is always used", SourceMap: dag.SourceMap("renovate.go", 29, 2)})).
 					WithFunction(
 						dag.Function("UpdateAnsibleRequirements",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("UpdateAnsibleRequirements checks for updates to Ansible collections in requirements.yaml\nand returns a report of available updates").
-							WithSourceMap(dag.SourceMap("ansible.go", 32, 1)).
-							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Path to the requirements.yaml file to check", SourceMap: dag.SourceMap("ansible.go", 35, 2)}).
-							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional: GitHub token for checking custom collection releases", SourceMap: dag.SourceMap("ansible.go", 38, 2)})).
+							WithDescription("UpdateAnsibleRequirements reports outdated collections in a requirements\nfile. It does not change the file.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("ansible.go", 14, 1)).
+							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Requirements file to check", SourceMap: dag.SourceMap("ansible.go", 17, 2)}).
+							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitHub token, for private repositories and a higher rate limit", SourceMap: dag.SourceMap("ansible.go", 20, 2)})).
 					WithFunction(
 						dag.Function("UpdateAnsibleRequirementsAndApply",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("UpdateAnsibleRequirementsAndApply checks for updates and applies them to the requirements file").
-							WithSourceMap(dag.SourceMap("ansible.go", 77, 1)).
-							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Path to the requirements.yaml file to update", SourceMap: dag.SourceMap("ansible.go", 80, 2)}).
-							WithArg("collectionsToUpdate", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Collections to update (comma-separated, e.g., \"community.general,kubernetes.core\")\nUse \"all\" to update all collections", SourceMap: dag.SourceMap("ansible.go", 83, 2)}).
-							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional: GitHub token for checking custom collection releases", SourceMap: dag.SourceMap("ansible.go", 86, 2)}))), nil
+							WithDescription("UpdateAnsibleRequirementsAndApply updates the given collections and returns\nthe changed requirements file.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("ansible.go", 37, 1)).
+							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Requirements file to update", SourceMap: dag.SourceMap("ansible.go", 40, 2)}).
+							WithArg("collectionsToUpdate", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Collections to update, separated by commas, or \"all\". Collections from\nGitHub releases go by the file name without version, e.g. sthings-baseos", SourceMap: dag.SourceMap("ansible.go", 43, 2)}).
+							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitHub token, for private repositories and a higher rate limit", SourceMap: dag.SourceMap("ansible.go", 46, 2)})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Dependencies")).
+							WithSourceMap(dag.SourceMap("main.go", 15, 1)).
+							WithArg("renovateVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Renovate\nrenovate: datasource=docker depName=renovate/renovate", SourceMap: dag.SourceMap("main.go", 20, 2), DefaultValue: dagger.JSON("\"45.57.0\"")}).
+							WithArg("galaxyUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Ansible Galaxy server", SourceMap: dag.SourceMap("main.go", 24, 2), DefaultValue: dagger.JSON("\"https://galaxy.ansible.com\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
