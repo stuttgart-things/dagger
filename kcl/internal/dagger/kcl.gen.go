@@ -11,12 +11,6 @@ type Kcl = core.Kcl
 // KclConvertCrdOpts contains options for Kcl.ConvertCrd
 type KclConvertCrdOpts = core.KclConvertCrdOpts
 
-// KclConvertCrdToDirectoryOpts contains options for Kcl.ConvertCrdToDirectory
-type KclConvertCrdToDirectoryOpts = core.KclConvertCrdToDirectoryOpts
-
-// KclCreateKubeconfigSecretOpts contains options for Kcl.CreateKubeconfigSecret
-type KclCreateKubeconfigSecretOpts = core.KclCreateKubeconfigSecretOpts
-
 // KclPushKustomizeBaseOpts contains options for Kcl.PushKustomizeBase
 type KclPushKustomizeBaseOpts = core.KclPushKustomizeBaseOpts
 
@@ -34,3 +28,9 @@ type KclRenderKustomizeBaseOpts = core.KclRenderKustomizeBaseOpts
 
 // KclRunOpts contains options for Kcl.Run
 type KclRunOpts = core.KclRunOpts
+
+// KclValidateKclOpts contains options for Kcl.ValidateKcl
+type KclValidateKclOpts = core.KclValidateKclOpts
+
+// KclOpts contains options for Query.Kcl
+type KclOpts = core.KclOpts

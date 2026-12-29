@@ -61,24 +61,24 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Kcl) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseImage      string
+		KclVersionTag  string
 		DependencyRepo string
 	}
-	concrete.BaseImage = r.BaseImage
+	concrete.KclVersionTag = r.KclVersionTag
 	concrete.DependencyRepo = r.DependencyRepo
 	return json.Marshal(&concrete)
 }
 
 func (r *Kcl) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseImage      string
+		KclVersionTag  string
 		DependencyRepo string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
+	r.KclVersionTag = concrete.KclVersionTag
 	r.DependencyRepo = concrete.DependencyRepo
 	return nil
 }
@@ -197,77 +197,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg crdFile", err))
 				}
 			}
-			return (*Kcl).ConvertCrd(&parent, ctx, crdSource, crdFile), nil
-		case "ConvertCrdToDirectory":
-			var parent Kcl
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var workdir *dagger.Directory
-			if inputArgs["workdir"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["workdir"]), &workdir)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg workdir", err))
-				}
-			}
-			var crdSource string
-			if inputArgs["crdSource"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["crdSource"]), &crdSource)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg crdSource", err))
-				}
-			}
-			var crdFile *dagger.File
-			if inputArgs["crdFile"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["crdFile"]), &crdFile)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg crdFile", err))
-				}
-			}
-			var outputPath string
-			if inputArgs["outputPath"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["outputPath"]), &outputPath)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg outputPath", err))
-				}
-			}
-			return (*Kcl).ConvertCrdToDirectory(&parent, ctx, workdir, crdSource, crdFile, outputPath), nil
-		case "CreateKubeconfigSecret":
-			var parent Kcl
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var namespace string
-			if inputArgs["namespace"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["namespace"]), &namespace)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg namespace", err))
-				}
-			}
-			var secretName string
-			if inputArgs["secretName"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["secretName"]), &secretName)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg secretName", err))
-				}
-			}
-			var kubeconfigSecret *dagger.Secret
-			if inputArgs["kubeconfigSecret"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["kubeconfigSecret"]), &kubeconfigSecret)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg kubeconfigSecret", err))
-				}
-			}
-			var kubeConfig *dagger.Secret
-			if inputArgs["kubeConfig"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["kubeConfig"]), &kubeConfig)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg kubeConfig", err))
-				}
-			}
-			return (*Kcl).CreateKubeconfigSecret(&parent, ctx, namespace, secretName, kubeconfigSecret, kubeConfig)
+			return (*Kcl).ConvertCrd(&parent, crdSource, crdFile)
 		case "KclVersion":
 			var parent Kcl
 			err = json.Unmarshal(parentJSON, &parent)
@@ -365,7 +295,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Kcl).PushKustomizeBase(&parent, ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath, address, tag, userName, user, passwordName, password)
+			var plainHttp bool
+			if inputArgs["plainHttp"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["plainHttp"]), &plainHttp)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg plainHttp", err))
+				}
+			}
+			return (*Kcl).PushKustomizeBase(&parent, ctx, source, ociSource, parameters, parametersFile, entrypoint, subpath, address, tag, userName, user, passwordName, password, plainHttp)
 		case "PushModule":
 			var parent Kcl
 			err = json.Unmarshal(parentJSON, &parent)
@@ -421,7 +358,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg password", err))
 				}
 			}
-			return (*Kcl).PushModule(&parent, ctx, src, address, moduleName, userName, user, passwordName, password)
+			var plainHttp bool
+			if inputArgs["plainHttp"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["plainHttp"]), &plainHttp)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg plainHttp", err))
+				}
+			}
+			return (*Kcl).PushModule(&parent, ctx, src, address, moduleName, userName, user, passwordName, password, plainHttp)
 		case "RenderClusterbookCluster":
 			var parent Kcl
 			err = json.Unmarshal(parentJSON, &parent)
@@ -625,13 +569,6 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Kcl).Run(&parent, ctx, source, ociSource, parameters, parametersFile, formatOutput, outputFormat, entrypoint, subpath)
-		case "TestKcl":
-			var parent Kcl
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			return (*Kcl).TestKcl(&parent, ctx)
 		case "ValidateKcl":
 			var parent Kcl
 			err = json.Unmarshal(parentJSON, &parent)
@@ -645,131 +582,154 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg source", err))
 				}
 			}
-			return (*Kcl).ValidateKcl(&parent, ctx, source)
+			var entrypoint string
+			if inputArgs["entrypoint"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["entrypoint"]), &entrypoint)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg entrypoint", err))
+				}
+			}
+			var subpath string
+			if inputArgs["subpath"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["subpath"]), &subpath)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg subpath", err))
+				}
+			}
+			return (*Kcl).ValidateKcl(&parent, ctx, source, entrypoint, subpath)
+		case "":
+			var parent Kcl
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var kclVersion string
+			if inputArgs["kclVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["kclVersion"]), &kclVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg kclVersion", err))
+				}
+			}
+			var dependencyRepo string
+			if inputArgs["dependencyRepo"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["dependencyRepo"]), &dependencyRepo)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg dependencyRepo", err))
+				}
+			}
+			return New(kclVersion, dependencyRepo), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for KCL functions\n\nThis module provides KCL (KCL Configuration Language) functionality through Dagger.\nIt includes functions to run KCL code, validate configurations, and test the KCL CLI.\n\nKCL is a constraint-based record and functional language hosted by CNCF that enhances\nthe writing of complex configurations, including those for cloud-native scenarios.\n").
+			WithDescription("Kcl renders and validates KCL configurations, converts CRDs to KCL schemas\nand pushes modules and kustomize bases to OCI registries.\n").
 			WithObject(
 				dag.TypeDef().WithObject("Kcl", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 11, 6)}).
 					WithFunction(
 						dag.Function("ConvertCrd",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("ConvertCrd converts a single CRD file (local or web source) to KCL models\nReturns a directory containing the generated models/v1beta1/ structure").
-							WithSourceMap(dag.SourceMap("crd_convert.go", 18, 1)).
-							WithArg("crdSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 20, 2)}).
-							WithArg("crdFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 22, 2)})).
-					WithFunction(
-						dag.Function("ConvertCrdToDirectory",
-							dag.TypeDef().WithObject("Directory")).
-							WithDescription("ConvertCrdToDirectory converts a CRD and outputs the models to a specified working directory\nThis version gives more control over the output structure and allows custom organization").
-							WithSourceMap(dag.SourceMap("crd_convert.go", 47, 1)).
-							WithArg("workdir", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 47, 58)}).
-							WithArg("crdSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 49, 2)}).
-							WithArg("crdFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 51, 2)}).
-							WithArg("outputPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("crd_convert.go", 53, 2)})).
-					WithFunction(
-						dag.Function("CreateKubeconfigSecret",
-							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("CreateKubeconfigSecret creates or updates a Kubernetes secret from a kubeconfig secret\nThis is an idempotent operation using kubectl apply\n\nExample usage:\n\n\tdagger call -m kcl create-kubeconfig-secret \\\n\t  --namespace crossplane-system \\\n\t  --secret-name dev \\\n\t  --kubeconfig-secret env://KUBECONFIG_SECRET \\\n\t  --kube-config env://KUBECONFIG_SECRET\n\nParameters:\n- namespace: Kubernetes namespace where the secret will be created\n- secretName: Name of the secret to create\n- kubeconfigSecret: kubeconfig secret to use as secret data\n- kubeConfig: kubeconfig secret for kubectl authentication\n\nReturns the secret creation status").
-							WithSourceMap(dag.SourceMap("secret.go", 27, 1)).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubernetes namespace where secret will be created", SourceMap: dag.SourceMap("secret.go", 32, 2), DefaultValue: dagger.JSON("\"crossplane-system\"")}).
-							WithArg("secretName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the secret to create", SourceMap: dag.SourceMap("secret.go", 36, 2), DefaultValue: dagger.JSON("\"kubeconfig\"")}).
-							WithArg("kubeconfigSecret", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret to create secret from", SourceMap: dag.SourceMap("secret.go", 38, 2)}).
-							WithArg("kubeConfig", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kubeconfig secret for kubectl authentication", SourceMap: dag.SourceMap("secret.go", 41, 2)})).
+							WithDescription("ConvertCrd converts a CRD to KCL schemas.").
+							WithSourceMap(dag.SourceMap("crd_convert.go", 9, 1)).
+							WithArg("crdSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "URL of the CRD", SourceMap: dag.SourceMap("crd_convert.go", 12, 2)}).
+							WithArg("crdFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "File with the CRD", SourceMap: dag.SourceMap("crd_convert.go", 15, 2)})).
 					WithFunction(
 						dag.Function("KclVersion",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("KclVersion returns the installed KCL version").
-							WithSourceMap(dag.SourceMap("container.go", 49, 1))).
+							WithDescription("KclVersion returns the version of KCL.").
+							WithSourceMap(dag.SourceMap("main.go", 55, 1))).
 					WithFunction(
 						dag.Function("PushKustomizeBase",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("PushKustomizeBase renders a kustomize base from KCL and pushes it as an OCI artifact.\nIt calls RenderKustomizeBase() internally, then uses oras to push the result.\n\nExample usage:\n\n\tdagger call push-kustomize-base \\\n\t  --source ./deployment \\\n\t  --parameters-file ./tests/kcl-deploy-profile.yaml \\\n\t  --address ghcr.io/stuttgart-things/my-app-kustomize \\\n\t  --tag v1.0.0 \\\n\t  --user env://GITHUB_USER \\\n\t  --password env://GITHUB_TOKEN").
-							WithSourceMap(dag.SourceMap("kustomize.go", 203, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Local source directory (optional if using OCI source)", SourceMap: dag.SourceMap("kustomize.go", 207, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)", SourceMap: dag.SourceMap("kustomize.go", 210, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "KCL parameters as comma-separated key=value pairs", SourceMap: dag.SourceMap("kustomize.go", 213, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML/JSON file containing KCL parameters as key-value pairs", SourceMap: dag.SourceMap("kustomize.go", 216, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entry point file name", SourceMap: dag.SourceMap("kustomize.go", 220, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Sub-path inside source to cd into before running kcl. Enables KCL\npackages with relative path deps pointing outside their own directory.", SourceMap: dag.SourceMap("kustomize.go", 224, 2)}).
-							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OCI address (e.g., ghcr.io/stuttgart-things/my-app-kustomize)", SourceMap: dag.SourceMap("kustomize.go", 226, 2)}).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Version tag (e.g., v1.0.0)", SourceMap: dag.SourceMap("kustomize.go", 228, 2)}).
-							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Environment variable name for registry username", SourceMap: dag.SourceMap("kustomize.go", 232, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
-							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry username as a secret", SourceMap: dag.SourceMap("kustomize.go", 235, 2)}).
-							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Environment variable name for registry password", SourceMap: dag.SourceMap("kustomize.go", 239, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry password as a secret", SourceMap: dag.SourceMap("kustomize.go", 242, 2)})).
+							WithDescription("PushKustomizeBase renders a configuration as a kustomize base and pushes it\nas an OCI artifact. The render uses the login too. Returns the reference.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("kustomize.go", 155, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 159, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 162, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 165, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 168, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 172, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 175, 2)}).
+							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Address of the artifact, e.g. ghcr.io/stuttgart-things/my-app-kustomize", SourceMap: dag.SourceMap("kustomize.go", 177, 2)}).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag of the artifact", SourceMap: dag.SourceMap("kustomize.go", 179, 2)}).
+							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the user", SourceMap: dag.SourceMap("kustomize.go", 183, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
+							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User of the registry", SourceMap: dag.SourceMap("kustomize.go", 186, 2)}).
+							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the password", SourceMap: dag.SourceMap("kustomize.go", 190, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of the registry", SourceMap: dag.SourceMap("kustomize.go", 193, 2)}).
+							WithArg("plainHttp", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Push without TLS, e.g. to a local registry", SourceMap: dag.SourceMap("kustomize.go", 197, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("PushModule",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("push.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 11, 2)}).
-							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 12, 2)}).
-							WithArg("moduleName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 13, 2)}).
-							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 16, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
-							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 18, 2)}).
-							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 21, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 23, 2)})).
+							WithDescription("PushModule pushes a KCL module to a registry. The version is that of its\nkcl.mod.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 12, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the module", SourceMap: dag.SourceMap("push.go", 15, 2)}).
+							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Address without the name of the module, e.g. oci://ghcr.io/stuttgart-things", SourceMap: dag.SourceMap("push.go", 17, 2)}).
+							WithArg("moduleName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the module in the registry", SourceMap: dag.SourceMap("push.go", 19, 2)}).
+							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the user", SourceMap: dag.SourceMap("push.go", 23, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
+							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User of the registry", SourceMap: dag.SourceMap("push.go", 26, 2)}).
+							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the password", SourceMap: dag.SourceMap("push.go", 30, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of the registry", SourceMap: dag.SourceMap("push.go", 33, 2)}).
+							WithArg("plainHttp", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Push without TLS, e.g. to a local registry", SourceMap: dag.SourceMap("push.go", 37, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("RenderClusterbookCluster",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("RenderClusterbookCluster renders the clusterbook-cluster-gen KCL module\nfrom its OCI artifact and returns the rendered YAML file. It is a thin\nwrapper around Run() with the OCI source pinned to\nghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0 by default.\n\nExample usage:\n\n\tdagger call -m ./kcl render-clusterbook-cluster \\\n\t  --parameters 'clusterName=demo,networkKey=net-a,providerConfigRef={\"name\":\"default\"},kubeconfigSecretRef={\"name\":\"kubeconfig\",\"namespace\":\"default\"}' \\\n\t  export --path=/tmp/clusterbook-cluster.yaml").
-							WithSourceMap(dag.SourceMap("clusterbook.go", 18, 1)).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "OCI source path for the clusterbook-cluster-gen module.", SourceMap: dag.SourceMap("clusterbook.go", 23, 2), DefaultValue: dagger.JSON("\"ghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0\"")}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "KCL parameters as comma-separated key=value pairs.", SourceMap: dag.SourceMap("clusterbook.go", 26, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML/JSON file containing KCL parameters as key-value pairs.", SourceMap: dag.SourceMap("clusterbook.go", 29, 2)}).
-							WithArg("outputFormat", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Output format: yaml or json.", SourceMap: dag.SourceMap("clusterbook.go", 33, 2), DefaultValue: dagger.JSON("\"yaml\"")})).
+							WithDescription("RenderClusterbookCluster renders the module clusterbook-cluster-gen.").
+							WithSourceMap(dag.SourceMap("clusterbook.go", 9, 1)).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry", SourceMap: dag.SourceMap("clusterbook.go", 14, 2), DefaultValue: dagger.JSON("\"ghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0\"")}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("clusterbook.go", 17, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("clusterbook.go", 20, 2)}).
+							WithArg("outputFormat", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "yaml or json", SourceMap: dag.SourceMap("clusterbook.go", 24, 2), DefaultValue: dagger.JSON("\"yaml\"")})).
 					WithFunction(
 						dag.Function("RenderInstallYAML",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("RenderInstallYAML renders the KCL → kustomize base and then runs\n`kustomize build` against it to produce a single flat multi-doc YAML\nsuitable for `kubectl apply -f install.yaml` deployments.\n\nThe use case is operator-style releases where users want a one-line\ninstall path (`kubectl apply -f https://.../install.yaml`) without\nhaving to learn kustomize or pull an OCI artifact. Pair it with a\n`gh release upload` step in CI to attach it to the GitHub release.\n\nExample usage:\n\n\tdagger call render-install-yaml \\\n\t  --source ./kcl \\\n\t  --parameters-file /tmp/release/profile.yaml \\\n\t  export --path=/tmp/install.yaml").
-							WithSourceMap(dag.SourceMap("kustomize.go", 143, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Local source directory (optional if using OCI source)", SourceMap: dag.SourceMap("kustomize.go", 147, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)", SourceMap: dag.SourceMap("kustomize.go", 150, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "KCL parameters as comma-separated key=value pairs", SourceMap: dag.SourceMap("kustomize.go", 153, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML/JSON file containing KCL parameters as key-value pairs", SourceMap: dag.SourceMap("kustomize.go", 156, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entry point file name", SourceMap: dag.SourceMap("kustomize.go", 160, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Sub-path inside source to cd into before running kcl.", SourceMap: dag.SourceMap("kustomize.go", 163, 2)}).
-							WithArg("kustomizeVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kustomize binary version pinned into the render container.", SourceMap: dag.SourceMap("kustomize.go", 167, 2), DefaultValue: dagger.JSON("\"v5.4.3\"")})).
+							WithDescription("RenderInstallYAML renders a configuration as a kustomize base and builds it.\nThe result is one file for kubectl apply -f.").
+							WithSourceMap(dag.SourceMap("kustomize.go", 114, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 118, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 121, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 124, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 127, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 131, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 134, 2)}).
+							WithArg("kustomizeVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of kustomize\nrenovate: datasource=docker depName=registry.k8s.io/kustomize/kustomize", SourceMap: dag.SourceMap("kustomize.go", 139, 2), DefaultValue: dagger.JSON("\"v5.8.3\"")})).
 					WithFunction(
 						dag.Function("RenderKustomizeBase",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("RenderKustomizeBase renders KCL output into a kustomize base directory.\nIt calls Run() internally to produce multi-document YAML, then splits it\ninto individual kind-name.yaml files and generates a kustomization.yaml.\n\nExample usage:\n\n\tdagger call render-kustomize-base \\\n\t  --source ./deployment \\\n\t  --parameters-file ./tests/kcl-deploy-profile.yaml \\\n\t  export --path=/tmp/kustomize-base").
-							WithSourceMap(dag.SourceMap("kustomize.go", 19, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Local source directory (optional if using OCI source)", SourceMap: dag.SourceMap("kustomize.go", 23, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance)", SourceMap: dag.SourceMap("kustomize.go", 26, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "KCL parameters as comma-separated key=value pairs", SourceMap: dag.SourceMap("kustomize.go", 29, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML/JSON file containing KCL parameters as key-value pairs", SourceMap: dag.SourceMap("kustomize.go", 32, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entry point file name", SourceMap: dag.SourceMap("kustomize.go", 36, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Sub-path inside source to cd into before running kcl. Enables KCL\npackages with relative path deps pointing outside their own directory.", SourceMap: dag.SourceMap("kustomize.go", 40, 2)})).
+							WithDescription("RenderKustomizeBase renders a configuration as a kustomize base: one file\nper resource and a kustomization.yaml.").
+							WithSourceMap(dag.SourceMap("kustomize.go", 18, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 22, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 25, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 28, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 31, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 35, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 38, 2)})).
 					WithFunction(
 						dag.Function("Run",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("Run executes KCL code from a provided directory or OCI source with parameters\nSupports three methods of passing parameters (in order of precedence):\n1. CLI parameters (--parameters flag) - highest priority\n2. Parameters file (--parametersFile) - middle priority\n3. Default values in KCL code - lowest priority\n\nExample usage with inline parameters:\n\n\tdagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \\\n\t  --parameters 'pipelineRunName=run-test,namespace=tekton-ci'\n\nExample usage with parameters file:\n\n\tdagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \\\n\t  --parametersFile ./params.yaml\n\nExample usage with both (CLI parameters override file values):\n\n\tdagger call -m kcl run --ociSource ghcr.io/stuttgart-things/kcl-ansible \\\n\t  --parametersFile ./params.yaml \\\n\t  --parameters 'namespace=custom-namespace'\n\nReturns a Dagger file containing the rendered output (YAML by default)").
-							WithSourceMap(dag.SourceMap("run.go", 80, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Local source directory (optional if using OCI source)", SourceMap: dag.SourceMap("run.go", 84, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "OCI source path (e.g., oci://ghcr.io/stuttgart-things/kcl-flux-instance).\nA version may be given as ?tag=0.3.0 or as an inline :0.3.0 -- the\ninline form is rewritten to the query form, because kcl reads the\nversion only from a tag query parameter and would otherwise resolve to\nthe newest published tag.", SourceMap: dag.SourceMap("run.go", 91, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "KCL parameters as comma-separated key=value pairs\nFor complex JSON structures, you can use JSON syntax\nExample: \"name=my-flux,namespace=flux-system,storage={size:20Mi,mode:ReadWriteOnce}\"\nTakes precedence over parametersFile", SourceMap: dag.SourceMap("run.go", 97, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML/JSON file containing KCL parameters as key-value pairs\nFile format example:\n  pipelineRunName: run-ansible-test-6\n  namespace: tekton-ci\n  ansiblePlaybooks:\n    - sthings.baseos.setup\nParameters from --parameters flag override values from this file", SourceMap: dag.SourceMap("run.go", 106, 2)}).
-							WithArg("formatOutput", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("run.go", 109, 2), DefaultValue: dagger.JSON("\"true\"")}).
-							WithArg("outputFormat", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Output format: yaml or json", SourceMap: dag.SourceMap("run.go", 113, 2), DefaultValue: dagger.JSON("\"yaml\"")}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entry point file name", SourceMap: dag.SourceMap("run.go", 117, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Sub-path inside source to cd into before running kcl. Enables KCL\npackages with relative path deps pointing outside their own directory\n(e.g. shared modules in a monorepo). Pass the repo root as source and\nthe sub-package path as subpath.", SourceMap: dag.SourceMap("run.go", 123, 2)})).
-					WithFunction(
-						dag.Function("TestKcl",
-							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("TestKcl runs a basic KCL test to verify the container and CLI are working").
-							WithSourceMap(dag.SourceMap("validate.go", 8, 1))).
+							WithDescription("Run renders a KCL configuration from a directory or an OCI registry.\n\nParameters are the options of the configuration. Those in --parameters take\nprecedence over the file, and the file over the defaults in the code.").
+							WithSourceMap(dag.SourceMap("run.go", 16, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("run.go", 20, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory, e.g.\nghcr.io/stuttgart-things/kcl-flux-instance:0.3.0. Without a version it is\nthe latest one", SourceMap: dag.SourceMap("run.go", 25, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas. Lists and objects are JSON,\ne.g. name=demo,modes=[\"a\",\"b\"]", SourceMap: dag.SourceMap("run.go", 29, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("run.go", 32, 2)}).
+							WithArg("formatOutput", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Turn a list of resources, like items or manifests, into one YAML document\nper resource. Everything else stays as it is", SourceMap: dag.SourceMap("run.go", 37, 2), DefaultValue: dagger.JSON("true")}).
+							WithArg("outputFormat", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "yaml or json. JSON is never formatted", SourceMap: dag.SourceMap("run.go", 41, 2), DefaultValue: dagger.JSON("\"yaml\"")}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("run.go", 45, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source. For configurations that\nuse others next to them: pass the common directory as source", SourceMap: dag.SourceMap("run.go", 49, 2)})).
 					WithFunction(
 						dag.Function("ValidateKcl",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("ValidateKcl validates KCL configuration files by compiling them").
-							WithSourceMap(dag.SourceMap("container.go", 39, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 39, 48)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 12, 2)}).
-					WithField("DependencyRepo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "DependencyRepo is where kcl resolves kcl-lang dependencies\n(ghcr.io/<DependencyRepo>/k8s and friends), see container().", SourceMap: dag.SourceMap("main.go", 15, 2)})), nil
+							WithDescription("ValidateKcl checks that a configuration can be rendered without parameters.").
+							WithSourceMap(dag.SourceMap("run.go", 127, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("run.go", 130, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render", SourceMap: dag.SourceMap("run.go", 134, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("run.go", 137, 2)})).
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Kcl")).
+							WithSourceMap(dag.SourceMap("main.go", 18, 1)).
+							WithArg("kclVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of KCL, a tag of kcllang/kcl. v0.13 renames the schemas of\nconvert-crd, and since v0.13.1 a module can no longer use private values\n(_name) of another one\nrenovate: datasource=docker depName=kcllang/kcl", SourceMap: dag.SourceMap("main.go", 25, 2), DefaultValue: dagger.JSON("\"v0.12.10\"")}).
+							WithArg("dependencyRepo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Repository on ghcr.io for the packages of kcl-lang, e.g. k8s. The default\nis a mirror, because ghcr.io throttles the original one at times", SourceMap: dag.SourceMap("main.go", 30, 2), DefaultValue: dagger.JSON("\"stuttgart-things/kcl-mirror\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
