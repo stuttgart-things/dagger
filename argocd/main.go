@@ -106,7 +106,8 @@ func (m *Argocd) AddCluster(
 		setCmd = fmt.Sprintf(`argocd cluster set "$CLUSTER_NAME"%s`, labelArgs.String())
 	}
 
-	// `yes |` auto-answers the "server is not configured with TLS" y/n prompt.
+	// Never answer the questions of argocd login: they are about servers without
+	// TLS or with an invalid certificate, which would get the password.
 	script := fmt.Sprintf(`set -eu
 cp %q /tmp/kubeconfig.rw
 chmod 600 /tmp/kubeconfig.rw
@@ -118,7 +119,7 @@ if [ -n "$SOURCE_CONTEXT" ] && [ "$SOURCE_CONTEXT" != "$CLUSTER_NAME" ]; then
   fi
 fi
 
-yes | argocd login "$ARGOCD_SERVER" --username "$ARGOCD_USERNAME" --password "$ARGOCD_PASSWORD" %s --grpc-web
+argocd login "$ARGOCD_SERVER" --username "$ARGOCD_USERNAME" --password "$ARGOCD_PASSWORD" %s --grpc-web </dev/null
 argocd cluster add "$CLUSTER_NAME" --yes
 %s
 `, kubeconfigPath, tlsFlag, setCmd)
