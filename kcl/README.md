@@ -23,7 +23,7 @@ dagger call -m kcl run --source tests/kcl/test-kustomize-project \
   --parameters 'name=demo,replicas=3' export --path /tmp/demo.yaml
 
 # a module in a registry
-dagger call -m kcl run --oci-source ghcr.io/stuttgart-things/kcl-flux-instance:0.3.0 \
+dagger call -m kcl run --oci-source ghcr.io/stuttgart-things/kcl-flux-instance:0.3.4 \
   --parameters-file params.yaml --parameters 'name=demo' export --path /tmp/flux.yaml
 ```
 

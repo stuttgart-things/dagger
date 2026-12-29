@@ -19,7 +19,7 @@ func (m *Kcl) Run(
 	// +optional
 	source *dagger.Directory,
 	// Module in a registry instead of a directory, e.g.
-	// ghcr.io/stuttgart-things/kcl-flux-instance:0.3.0. Without a version it is
+	// ghcr.io/stuttgart-things/kcl-flux-instance:0.3.4. Without a version it is
 	// the latest one
 	// +optional
 	ociSource string,
