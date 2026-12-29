@@ -1,36 +1,36 @@
 package main
 
 import (
-	"context"
 	"dagger/go/internal/dagger"
 )
 
-// Lint runs the linter on the provided source code
+// Lint runs golangci-lint and returns its container. Reading the output fails
+// if there are findings. A .golangci.yml in the source is used.
 func (m *Go) Lint(
-	ctx context.Context,
+	// Directory with the go.mod
 	src *dagger.Directory,
+	// Longest run time
 	// +optional
 	// +default="500s"
 	timeout string,
-	// golangci-lint image tag; must be built with a Go >= the go directive in go.mod
+	// Tag of the golangci-lint image. It must be built with a Go that is not
+	// older than the go directive in go.mod
+	// renovate: datasource=docker depName=golangci/golangci-lint
 	// +optional
-	// +default="v2.15.0"
+	// +default="v2.16.0"
 	lintVersion string,
-	// Go image tag the linter runs in
+	// Version of Go the linter runs with, by default the one pinned in the module
 	// +optional
-	// +default="1.27.3"
 	goVersion string,
 ) *dagger.Container {
+	linter := dag.Container().
+		From("golangci/golangci-lint:" + lintVersion).
+		File("/usr/bin/golangci-lint")
 
-	golangciLintRunOpts := dagger.GolangciLintRunOpts{
-		Timeout: timeout,
-	}
-
-	return dag.GolangciLint(dagger.GolangciLintOpts{
-		Version:   lintVersion,
-		GoVersion: goVersion,
-	}).Run(
-		src,
-		golangciLintRunOpts,
-	)
+	return m.GetGoLangContainer(goVersion, "").
+		WithFile("/usr/local/bin/golangci-lint", linter).
+		WithMountedCache("/root/.cache/golangci-lint", dag.CacheVolume("golangci-lint")).
+		WithDirectory("/src", src).
+		WithWorkdir("/src").
+		WithExec([]string{"golangci-lint", "run", "--timeout", timeout})
 }

@@ -1,125 +1,83 @@
 package main
 
 import (
-	"context"
 	"dagger/go/internal/dagger"
-	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 )
 
-func (m *Go) build(
-	ctx context.Context,
-	src *dagger.Directory,
-	opts GoBuildOpts, // Use the struct for parameters
-) *dagger.Directory {
-	// MOUNT CLONED REPOSITORY INTO `GOLANG` IMAGE
-	golang := m.
-		GetGoLangContainer(opts.GoVersion, opts.Variant).
-		WithDirectory("/src", src).
-		WithWorkdir("/src").
-		WithEnvVariable("CGO_ENABLED", "0")
-
-	fmt.Println("DIR", src)
-
-	// DEFINE THE APPLICATION BUILD COMMAND
-	path := "build"
-	output := filepath.Join(path, opts.BinName)
-	buildCmd := []string{
-		"env",
-		"GOOS=" + opts.Os,
-		"GOARCH=" + opts.Arch,
-		"go",
-		"build",
-		"-o",
-		output,
-	}
-	// Add ldflags if provided
-	if opts.Ldflags != "" {
-		buildCmd = append(buildCmd, "-ldflags", formatLdflags(opts.Ldflags, opts.PackageName))
-	}
-
-	// Add the main Go file to the build command
-	buildCmd = append(buildCmd, opts.GoMainFile)
-
-	// Execute the build command
-	golang = golang.WithExec([]string{"mkdir", "-p", "build"})
-	golang = golang.WithExec(buildCmd)
-
-	// GET REFERENCE TO BUILD OUTPUT DIRECTORY IN CONTAINER
-	outputDir := golang.Directory(path)
-
-	return outputDir
-}
-
+// BuildBinary builds a static binary and returns the directory with it.
 func (m *Go) BuildBinary(
-	ctx context.Context,
+	// Directory with the go.mod
 	src *dagger.Directory,
-	// renovate: datasource=golang-version depName=golang
+	// Version of Go, by default the one pinned in the module
 	// +optional
-	// +default="1.27.3"
 	goVersion string,
+	// Operating system to build for
 	// +optional
 	// +default="linux"
 	os string,
+	// Architecture to build for
 	// +optional
 	// +default="amd64"
 	arch string,
+	// File or package to build. A single file only works if it is the whole
+	// package, otherwise use "." or "./cmd/app"
 	// +optional
 	// +default="main.go"
 	goMainFile string,
+	// Name of the binary
 	// +optional
 	// +default="main"
 	binName string,
+	// Variables to set as name=value and linker flags such as "-s -w", separated by semicolons
 	// +optional
 	ldflags string,
+	// Package of the variables in ldflags, put in front of every name
 	// +optional
-	// +default=""
 	packageName string,
+	// Variant of the golang image
 	// +optional
 	// +default="alpine"
 	variant string,
 ) *dagger.Directory {
-	// Call the core build function with the struct
-	return m.build(ctx, src, GoBuildOpts{
-		GoVersion:   goVersion,
-		Os:          os,
-		Arch:        arch,
-		GoMainFile:  goMainFile,
-		BinName:     binName,
-		Ldflags:     ldflags,
-		PackageName: packageName,
-		Variant:     variant,
-	})
-}
-
-func (m *Go) Build(
-	ctx context.Context,
-	src *dagger.Directory,
-	opts GoBuildOpts, // Use the struct for parameters
-) *dagger.Directory {
-	// Call the core build function
-	return m.build(ctx, src, opts)
-}
-
-func formatLdflags(ldflags string, pkg string) string {
-	var result []string
-
-	// Ensure pkg ends with "/"
-	if pkg != "" && !strings.HasSuffix(pkg, "/") {
-		pkg += "/"
+	args := []string{"go", "build", "-o", path.Join("/build", binName)}
+	if ldflags != "" {
+		args = append(args, "-ldflags", formatLdflags(ldflags, packageName))
 	}
 
-	parts := strings.Split(ldflags, ";")
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed != "" {
-			kv := strings.SplitN(trimmed, "=", 2)
-			if len(kv) == 2 {
-				flag := fmt.Sprintf("-X %s%s=%s", pkg, kv[0], kv[1])
-				result = append(result, flag)
+	return m.GetGoLangContainer(goVersion, variant).
+		WithDirectory("/src", src).
+		WithWorkdir("/src").
+		WithEnvVariable("CGO_ENABLED", "0").
+		WithEnvVariable("GOOS", os).
+		WithEnvVariable("GOARCH", arch).
+		WithExec(append(args, goMainFile)).
+		Directory("/build")
+}
+
+// formatLdflags turns "version=1.0; -s -w" into "-X 'pkg/version=1.0' -s -w".
+func formatLdflags(ldflags, pkg string) string {
+	if pkg != "" {
+		pkg = strings.TrimSuffix(pkg, "/") + "/"
+	}
+
+	var flags []string
+	for part := range strings.SplitSeq(ldflags, ";") {
+		part = strings.TrimSpace(part)
+		switch {
+		case part == "":
+		case strings.HasPrefix(part, "-"):
+			flags = append(flags, part)
+		default:
+			// Quoted, because the value may contain spaces. go build takes
+			// either kind of quote, but knows no escaping.
+			quote := "'"
+			if strings.Contains(part, quote) {
+				quote = `"`
 			}
+			flags = append(flags, "-X "+quote+pkg+part+quote)
 		}
 	}
-	return strings.Join(result, " ")
+	return strings.Join(flags, " ")
 }

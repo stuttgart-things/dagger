@@ -101,9 +101,6 @@ type GitRefID = core.GitRefID
 type GitRepositoryID = core.GitRepositoryID
 
 // A unique identifier for an object.
-type GolangciLintID = core.GolangciLintID
-
-// A unique identifier for an object.
 type HTTPStateID = core.HTTPStateID
 
 // A unique identifier for an object.

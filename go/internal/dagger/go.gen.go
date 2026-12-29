@@ -37,8 +37,3 @@ type GoSecurityScanOpts = core.GoSecurityScanOpts
 
 // GoTestOpts contains options for Go.Test
 type GoTestOpts = core.GoTestOpts
-
-type GoBuildOpts = core.GoBuildOpts
-
-// GoOpts contains options for Query.Go
-type GoOpts = core.GoOpts

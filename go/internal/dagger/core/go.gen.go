@@ -23,45 +23,38 @@ func (r *Go) WithGraphQLQuery(q *querybuilder.Selection) *Go {
 	}
 }
 
-func (r *Go) Build(src *Directory, opts *GoBuildOpts) *Directory {
-	assertNotNil("src", src)
-	assertNotNil("opts", opts)
-	q := r.query.Select("build")
-	q = q.Arg("src", src)
-	q = q.Arg("opts", opts)
-
-	return &Directory{
-		query: q,
-	}
-}
-
 // GoBuildBinaryOpts contains options for Go.BuildBinary
 type GoBuildBinaryOpts struct {
-	// renovate: datasource=golang-version depName=golang
-	//
-	// Default: "1.27.3"
+	// Version of Go, by default the one pinned in the module
 	GoVersion string
-
+	// Operating system to build for
+	//
 	// Default: "linux"
 	Os string
-
+	// Architecture to build for
+	//
 	// Default: "amd64"
 	Arch string
-
+	// File or package to build. A single file only works if it is the whole
+	// package, otherwise use "." or "./cmd/app"
+	//
 	// Default: "main.go"
 	GoMainFile string
-
+	// Name of the binary
+	//
 	// Default: "main"
 	BinName string
-
+	// Variables to set as name=value and linker flags such as "-s -w", separated by semicolons
 	Ldflags string
-
+	// Package of the variables in ldflags, put in front of every name
 	PackageName string
-
+	// Variant of the golang image
+	//
 	// Default: "alpine"
 	Variant string
 }
 
+// BuildBinary builds a static binary and returns the directory with it.
 func (r *Go) BuildBinary(src *Directory, opts ...GoBuildBinaryOpts) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("buildBinary")
@@ -108,17 +101,16 @@ func (r *Go) BuildBinary(src *Directory, opts ...GoBuildBinaryOpts) *Directory {
 
 // GoGetGoLangContainerOpts contains options for Go.GetGoLangContainer
 type GoGetGoLangContainerOpts struct {
-	// renovate: datasource=golang-version depName=golang
-	//
-	// Default: "1.27.3"
+	// Version of Go, by default the one pinned in the module
 	GoVersion string
-	// alpine | bookworm | bullseye | ""
+	// Variant of the image: alpine, trixie, ... or empty for the default one
 	//
 	// Default: "alpine"
 	Variant string
 }
 
-// GetGoLangContainer returns the golang build container
+// GetGoLangContainer returns the golang image with caches for modules and
+// builds.
 func (r *Go) GetGoLangContainer(opts ...GoGetGoLangContainerOpts) *Container {
 	q := r.query.Select("getGoLangContainer")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -139,11 +131,14 @@ func (r *Go) GetGoLangContainer(opts ...GoGetGoLangContainerOpts) *Container {
 
 // GoGetKoContainerOpts contains options for Go.GetKoContainer
 type GoGetKoContainerOpts struct {
-
-	// Default: "v0.18.0"
+	// Tag of the image
+	// renovate: datasource=docker depName=ghcr.io/ko-build/ko
+	//
+	// Default: "v0.19.2"
 	KoVersion string
 }
 
+// GetKoContainer returns the ko image with caches for modules and builds.
 func (r *Go) GetKoContainer(opts ...GoGetKoContainerOpts) *Container {
 	q := r.query.Select("getKoContainer")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -160,11 +155,15 @@ func (r *Go) GetKoContainer(opts ...GoGetKoContainerOpts) *Container {
 
 // GoGetReleaserContainerOpts contains options for Go.GetReleaserContainer
 type GoGetReleaserContainerOpts struct {
-
-	// Default: "v2.13.2"
+	// Tag of the image
+	// renovate: datasource=docker depName=goreleaser/goreleaser
+	//
+	// Default: "v2.20.7"
 	ReleaserVersion string
 }
 
+// GetReleaserContainer returns the goreleaser image with caches for modules
+// and builds.
 func (r *Go) GetReleaserContainer(opts ...GoGetReleaserContainerOpts) *Container {
 	q := r.query.Select("getReleaserContainer")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -179,33 +178,25 @@ func (r *Go) GetReleaserContainer(opts ...GoGetReleaserContainerOpts) *Container
 	}
 }
 
-func (r *Go) GoLangContainer() *Container {
-	q := r.query.Select("goLangContainer")
-
-	return &Container{
-		query: q,
-	}
-}
-
 // GoGovulncheckOpts contains options for Go.Govulncheck
 type GoGovulncheckOpts struct {
-
-	// Default: "v1.7.0"
+	// Version of govulncheck
+	// renovate: datasource=go depName=golang.org/x/vuln
+	//
+	// Default: "v1.11.0"
 	GovulncheckVersion string
-	// text | json | sarif | openvex
+	// Format of the report: text, json, sarif or openvex
 	//
 	// Default: "text"
 	Format string
 	// Base toolchain for the scan container. A floor, not a pin: GOTOOLCHAIN
 	// is set to auto, so a go.mod requiring something newer wins.
-	// renovate: datasource=golang-version depName=golang
-	//
-	// Default: "1.27.3"
 	GoVersion string
-
+	// Variant of the golang image
+	//
 	// Default: "alpine"
 	Variant string
-
+	// Fail if a reachable vulnerability is found
 	FailOnFinding bool
 	// Skip Dagger's result cache. The vulnerability database changes
 	// independently of the source, so a cached hit can report a clean tree
@@ -243,7 +234,9 @@ type GoGovulncheckOpts struct {
 // failOnFinding set, this function returns an error, so a `dagger call
 // govulncheck ... export --path report.txt` never reaches the export. To both
 // keep the report and gate the build, call twice -- once to export, once to
-// gate. The second call hits Dagger's cache and costs nothing.
+// gate. The scan of the second call comes from the layer cache.
+//
+// The function itself is never cached, otherwise noCache would have no effect.
 func (r *Go) Govulncheck(src *Directory, opts ...GoGovulncheckOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("govulncheck")
@@ -331,25 +324,33 @@ func (r *Go) UnmarshalJSON(bs []byte) error {
 
 // GoKoBuildOpts contains options for Go.KoBuild
 type GoKoBuildOpts struct {
-
+	// Environment variable for the token. ko reads GITHUB_TOKEN for ghcr.io
+	//
 	// Default: "GITHUB_TOKEN"
 	TokenName string
-
+	// Token for the registry
 	Token *Secret
-
+	// Repository to push to, e.g. ghcr.io/stuttgart-things/app. ko appends the package name
+	//
 	// Default: "ko.local"
 	Repo string
-
+	// Package to build
+	//
 	// Default: "."
 	BuildArg string
-
-	// Default: "v0.18.0"
+	// Tag of the ko image
+	// renovate: datasource=docker depName=ghcr.io/ko-build/ko
+	//
+	// Default: "v0.19.2"
 	KoVersion string
-
+	// "true" to push, "false" to only build
+	//
 	// Default: "true"
 	Push string
 }
 
+// KoBuild builds an image with ko, pushes it and returns its reference with
+// the digest.
 func (r *Go) KoBuild(ctx context.Context, src *Directory, opts ...GoKoBuildOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.koBuild != nil {
@@ -390,30 +391,24 @@ func (r *Go) KoBuild(ctx context.Context, src *Directory, opts ...GoKoBuildOpts)
 	return response, q.Execute(ctx)
 }
 
-func (r *Go) KoContainer() *Container {
-	q := r.query.Select("koContainer")
-
-	return &Container{
-		query: q,
-	}
-}
-
 // GoLintOpts contains options for Go.Lint
 type GoLintOpts struct {
-
+	// Longest run time
+	//
 	// Default: "500s"
 	Timeout string
-	// golangci-lint image tag; must be built with a Go >= the go directive in go.mod
+	// Tag of the golangci-lint image. It must be built with a Go that is not
+	// older than the go directive in go.mod
+	// renovate: datasource=docker depName=golangci/golangci-lint
 	//
-	// Default: "v2.15.0"
+	// Default: "v2.16.0"
 	LintVersion string
-	// Go image tag the linter runs in
-	//
-	// Default: "1.27.3"
+	// Version of Go the linter runs with, by default the one pinned in the module
 	GoVersion string
 }
 
-// Lint runs the linter on the provided source code
+// Lint runs golangci-lint and returns its container. Reading the output fails
+// if there are findings. A .golangci.yml in the source is used.
 func (r *Go) Lint(src *Directory, opts ...GoLintOpts) *Container {
 	assertNotNil("src", src)
 	q := r.query.Select("lint")
@@ -440,17 +435,21 @@ func (r *Go) Lint(src *Directory, opts ...GoLintOpts) *Container {
 
 // GoReleaseOpts contains options for Go.Release
 type GoReleaseOpts struct {
-
-	// Default: "v2.13.2"
+	// Tag of the goreleaser image
+	// renovate: datasource=docker depName=goreleaser/goreleaser
+	//
+	// Default: "v2.20.7"
 	ReleaserVersion string
-	// Perform a dry run (snapshot) without publishing
+	// Build everything, but publish nothing
 	Snapshot bool
-	// Skip validation checks
+	// Skip validation checks, e.g. for a dirty repository
 	SkipValidate bool
-	// Run only goreleaser check without releasing
+	// Only check the configuration
 	CheckOnly bool
 }
 
+// Release releases with goreleaser and returns its log. If it fails, the error
+// contains the log.
 func (r *Go) Release(src *Directory, token *Secret, opts ...GoReleaseOpts) *File {
 	assertNotNil("src", src)
 	assertNotNil("token", token)
@@ -483,11 +482,17 @@ func (r *Go) Release(src *Directory, token *Secret, opts ...GoReleaseOpts) *File
 
 // GoSecurityScanOpts contains options for Go.SecurityScan
 type GoSecurityScanOpts struct {
-
-	// Default: "2.24.6"
+	// Tag of the gosec image
+	// renovate: datasource=docker depName=ghcr.io/securego/gosec
+	//
+	// Default: "2.31.0"
 	SecureGoVersion string
+	// Fail if something is found. The error contains the report
+	FailOnFinding bool
 }
 
+// SecurityScan looks for unsafe code with gosec and returns the report. It
+// fails if the code cannot be analysed: an empty report would look clean.
 func (r *Go) SecurityScan(src *Directory, opts ...GoSecurityScanOpts) *File {
 	assertNotNil("src", src)
 	q := r.query.Select("securityScan")
@@ -495,6 +500,10 @@ func (r *Go) SecurityScan(src *Directory, opts ...GoSecurityScanOpts) *File {
 		// `secureGoVersion` optional argument
 		if !querybuilder.IsZeroValue(opts[i].SecureGoVersion) {
 			q = q.Arg("secureGoVersion", opts[i].SecureGoVersion)
+		}
+		// `failOnFinding` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FailOnFinding) {
+			q = q.Arg("failOnFinding", opts[i].FailOnFinding)
 		}
 	}
 	q = q.Arg("src", src)
@@ -504,27 +513,17 @@ func (r *Go) SecurityScan(src *Directory, opts ...GoSecurityScanOpts) *File {
 	}
 }
 
-func (r *Go) Src() *Directory {
-	q := r.query.Select("src")
-
-	return &Directory{
-		query: q,
-	}
-}
-
 // GoTestOpts contains options for Go.Test
 type GoTestOpts struct {
-	// Go version to use for testing
-	// renovate: datasource=golang-version depName=golang
-	//
-	// Default: "1.27.3"
+	// Version of Go, by default the one pinned in the module
 	GoVersion string
-	// Test arguments to pass to `go test`
+	// Packages to test
 	//
 	// Default: "./..."
 	TestArg string
 }
 
+// Test runs the tests and returns the output with the coverage.
 func (r *Go) Test(ctx context.Context, src *Directory, opts ...GoTestOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.test != nil {
@@ -549,213 +548,8 @@ func (r *Go) Test(ctx context.Context, src *Directory, opts ...GoTestOpts) (stri
 	return response, q.Execute(ctx)
 }
 
-type GoBuildOpts struct { // go (../../../../:0:0)
-	query *querybuilder.Selection
-
-	arch        *string
-	binName     *string
-	goMainFile  *string
-	goVersion   *string
-	id          *ID
-	ldflags     *string
-	os          *string
-	packageName *string
-	variant     *string
-}
-
-func (r *GoBuildOpts) WithGraphQLQuery(q *querybuilder.Selection) *GoBuildOpts {
-	return &GoBuildOpts{
-		query: q,
-	}
-}
-
-func (r *GoBuildOpts) Arch(ctx context.Context) (string, error) {
-	if r.arch != nil {
-		return *r.arch, nil
-	}
-	q := r.query.Select("arch")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) BinName(ctx context.Context) (string, error) {
-	if r.binName != nil {
-		return *r.binName, nil
-	}
-	q := r.query.Select("binName")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) GoMainFile(ctx context.Context) (string, error) {
-	if r.goMainFile != nil {
-		return *r.goMainFile, nil
-	}
-	q := r.query.Select("goMainFile")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) GoVersion(ctx context.Context) (string, error) {
-	if r.goVersion != nil {
-		return *r.goVersion, nil
-	}
-	q := r.query.Select("goVersion")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// A unique identifier for this GoBuildOpts.
-func (r *GoBuildOpts) ID(ctx context.Context) (ID, error) {
-	if r.id != nil {
-		return *r.id, nil
-	}
-	q := r.query.Select("id")
-
-	var response ID
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// XXX_GraphQLType is an internal function. It returns the native GraphQL type name
-func (r *GoBuildOpts) XXX_GraphQLType() string {
-	return "GoBuildOpts"
-}
-
-// XXX_GraphQLIDType is an internal function. It returns the native GraphQL type name for the ID of this object
-func (r *GoBuildOpts) XXX_GraphQLIDType() string {
-	return "ID"
-}
-
-// XXX_GraphQLID is an internal function. It returns the underlying type ID
-func (r *GoBuildOpts) XXX_GraphQLID(ctx context.Context) (string, error) {
-	id, err := r.ID(ctx)
-	if err != nil {
-		return "", err
-	}
-	return string(id), nil
-}
-
-func (r *GoBuildOpts) MarshalJSON() ([]byte, error) {
-	id, err := r.ID(marshalCtx)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(id)
-}
-func (r *GoBuildOpts) UnmarshalJSON(bs []byte) error {
-	var id string
-	err := json.Unmarshal(bs, &id)
-	if err != nil {
-		return err
-	}
-	*r = GoBuildOpts{query: selectNode(dag.QueryBuilder(), id, "GoBuildOpts")}
-	return nil
-}
-
-func (r *GoBuildOpts) Ldflags(ctx context.Context) (string, error) {
-	if r.ldflags != nil {
-		return *r.ldflags, nil
-	}
-	q := r.query.Select("ldflags")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) Os(ctx context.Context) (string, error) {
-	if r.os != nil {
-		return *r.os, nil
-	}
-	q := r.query.Select("os")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) PackageName(ctx context.Context) (string, error) {
-	if r.packageName != nil {
-		return *r.packageName, nil
-	}
-	q := r.query.Select("packageName")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *GoBuildOpts) Variant(ctx context.Context) (string, error) {
-	if r.variant != nil {
-		return *r.variant, nil
-	}
-	q := r.query.Select("variant")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// GoOpts contains options for Query.Go
-type GoOpts struct {
-	// golang container
-	// It need contain golang
-	GoLangContainer *Container
-
-	KoContainer *Container
-	// renovate: datasource=golang-version depName=golang
-	//
-	// Default: "1.27.3"
-	GoLangVersion string
-
-	// Default: "alpine"
-	Variant string
-
-	Src *Directory
-}
-
-func (r *Query) Go(opts ...GoOpts) *Go { // go (../../../../:0:0)
+func (r *Query) Go() *Go { // go (../../../../:0:0)
 	q := r.query.Select("go")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `goLangContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GoLangContainer) {
-			q = q.Arg("goLangContainer", opts[i].GoLangContainer)
-		}
-		// `koContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].KoContainer) {
-			q = q.Arg("koContainer", opts[i].KoContainer)
-		}
-		// `goLangVersion` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GoLangVersion) {
-			q = q.Arg("goLangVersion", opts[i].GoLangVersion)
-		}
-		// `variant` optional argument
-		if !querybuilder.IsZeroValue(opts[i].Variant) {
-			q = q.Arg("variant", opts[i].Variant)
-		}
-		// `src` optional argument
-		if !querybuilder.IsZeroValue(opts[i].Src) {
-			q = q.Arg("src", opts[i].Src)
-		}
-	}
 
 	return &Go{
 		query: q,

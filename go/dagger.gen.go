@@ -60,78 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Go) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		Src             *dagger.Directory
-		GoLangContainer *dagger.Container
-		KoContainer     *dagger.Container
-	}
-	concrete.Src = r.Src
-	concrete.GoLangContainer = r.GoLangContainer
-	concrete.KoContainer = r.KoContainer
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Go) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		Src             *dagger.Directory
-		GoLangContainer *dagger.Container
-		KoContainer     *dagger.Container
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.Src = concrete.Src
-	r.GoLangContainer = concrete.GoLangContainer
-	r.KoContainer = concrete.KoContainer
-	return nil
-}
-
-func (r GoBuildOpts) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		GoVersion   string
-		Os          string
-		Arch        string
-		GoMainFile  string
-		BinName     string
-		Ldflags     string
-		PackageName string
-		Variant     string
-	}
-	concrete.GoVersion = r.GoVersion
-	concrete.Os = r.Os
-	concrete.Arch = r.Arch
-	concrete.GoMainFile = r.GoMainFile
-	concrete.BinName = r.BinName
-	concrete.Ldflags = r.Ldflags
-	concrete.PackageName = r.PackageName
-	concrete.Variant = r.Variant
-	return json.Marshal(&concrete)
-}
-
-func (r *GoBuildOpts) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		GoVersion   string
-		Os          string
-		Arch        string
-		GoMainFile  string
-		BinName     string
-		Ldflags     string
-		PackageName string
-		Variant     string
-	}
-	err := json.Unmarshal(bs, &concrete)
-	if err != nil {
-		return err
-	}
-	r.GoVersion = concrete.GoVersion
-	r.Os = concrete.Os
-	r.Arch = concrete.Arch
-	r.GoMainFile = concrete.GoMainFile
-	r.BinName = concrete.BinName
-	r.Ldflags = concrete.Ldflags
-	r.PackageName = concrete.PackageName
-	r.Variant = concrete.Variant
 	return nil
 }
 
@@ -229,27 +167,6 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 	switch parentName {
 	case "Go":
 		switch fnName {
-		case "Build":
-			var parent Go
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var src *dagger.Directory
-			if inputArgs["src"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["src"]), &src)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
-				}
-			}
-			var opts GoBuildOpts
-			if inputArgs["opts"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["opts"]), &opts)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg opts", err))
-				}
-			}
-			return (*Go).Build(&parent, ctx, src, opts), nil
 		case "BuildBinary":
 			var parent Go
 			err = json.Unmarshal(parentJSON, &parent)
@@ -319,7 +236,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg variant", err))
 				}
 			}
-			return (*Go).BuildBinary(&parent, ctx, src, goVersion, os, arch, goMainFile, binName, ldflags, packageName, variant), nil
+			return (*Go).BuildBinary(&parent, src, goVersion, os, arch, goMainFile, binName, ldflags, packageName, variant), nil
 		case "GetGoLangContainer":
 			var parent Go
 			err = json.Unmarshal(parentJSON, &parent)
@@ -515,7 +432,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goVersion", err))
 				}
 			}
-			return (*Go).Lint(&parent, ctx, src, timeout, lintVersion, goVersion), nil
+			return (*Go).Lint(&parent, src, timeout, lintVersion, goVersion), nil
 		case "Release":
 			var parent Go
 			err = json.Unmarshal(parentJSON, &parent)
@@ -585,7 +502,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg secureGoVersion", err))
 				}
 			}
-			return (*Go).SecurityScan(&parent, ctx, src, secureGoVersion)
+			var failOnFinding bool
+			if inputArgs["failOnFinding"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["failOnFinding"]), &failOnFinding)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
+				}
+			}
+			return (*Go).SecurityScan(&parent, ctx, src, secureGoVersion, failOnFinding)
 		case "Test":
 			var parent Go
 			err = json.Unmarshal(parentJSON, &parent)
@@ -614,169 +538,110 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Go).Test(&parent, ctx, src, goVersion, testArg)
-		case "":
-			var parent Go
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var goLangContainer *dagger.Container
-			if inputArgs["goLangContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["goLangContainer"]), &goLangContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goLangContainer", err))
-				}
-			}
-			var koContainer *dagger.Container
-			if inputArgs["koContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["koContainer"]), &koContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg koContainer", err))
-				}
-			}
-			var goLangVersion string
-			if inputArgs["goLangVersion"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["goLangVersion"]), &goLangVersion)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goLangVersion", err))
-				}
-			}
-			var variant string
-			if inputArgs["variant"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["variant"]), &variant)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg variant", err))
-				}
-			}
-			var src *dagger.Directory
-			if inputArgs["src"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["src"]), &src)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
-				}
-			}
-			return New(goLangContainer, koContainer, goLangVersion, variant, src), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Copyright © 2024 Patrick Hermann patrick.hermann@sva.de\n").
+			WithDescription("Go lints, tests, scans, builds and releases Go projects, as binaries with\ngo build and goreleaser or as container images with ko.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Go", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 11, 6)}).
-					WithFunction(
-						dag.Function("Build",
-							dag.TypeDef().WithObject("Directory")).
-							WithSourceMap(dag.SourceMap("build.go", 96, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 98, 2)}).
-							WithArg("opts", dag.TypeDef().WithObject("GoBuildOpts"), dagger.FunctionWithArgOpts{Description: "Use the struct for parameters", SourceMap: dag.SourceMap("build.go", 99, 2)})).
+				dag.TypeDef().WithObject("Go", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 5, 6)}).
 					WithFunction(
 						dag.Function("BuildBinary",
 							dag.TypeDef().WithObject("Directory")).
-							WithSourceMap(dag.SourceMap("build.go", 55, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 57, 2)}).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "renovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("build.go", 61, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("os", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 64, 2), DefaultValue: dagger.JSON("\"linux\"")}).
-							WithArg("arch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 67, 2), DefaultValue: dagger.JSON("\"amd64\"")}).
-							WithArg("goMainFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 70, 2), DefaultValue: dagger.JSON("\"main.go\"")}).
-							WithArg("binName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 73, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("ldflags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 75, 2)}).
-							WithArg("packageName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 78, 2), DefaultValue: dagger.JSON("\"\"")}).
-							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("build.go", 81, 2), DefaultValue: dagger.JSON("\"alpine\"")})).
+							WithDescription("BuildBinary builds a static binary and returns the directory with it.").
+							WithSourceMap(dag.SourceMap("build.go", 10, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("build.go", 12, 2)}).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Go, by default the one pinned in the module", SourceMap: dag.SourceMap("build.go", 15, 2)}).
+							WithArg("os", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Operating system to build for", SourceMap: dag.SourceMap("build.go", 19, 2), DefaultValue: dagger.JSON("\"linux\"")}).
+							WithArg("arch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Architecture to build for", SourceMap: dag.SourceMap("build.go", 23, 2), DefaultValue: dagger.JSON("\"amd64\"")}).
+							WithArg("goMainFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File or package to build. A single file only works if it is the whole\npackage, otherwise use \".\" or \"./cmd/app\"", SourceMap: dag.SourceMap("build.go", 28, 2), DefaultValue: dagger.JSON("\"main.go\"")}).
+							WithArg("binName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the binary", SourceMap: dag.SourceMap("build.go", 32, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("ldflags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variables to set as name=value and linker flags such as \"-s -w\", separated by semicolons", SourceMap: dag.SourceMap("build.go", 35, 2)}).
+							WithArg("packageName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Package of the variables in ldflags, put in front of every name", SourceMap: dag.SourceMap("build.go", 38, 2)}).
+							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variant of the golang image", SourceMap: dag.SourceMap("build.go", 42, 2), DefaultValue: dagger.JSON("\"alpine\"")})).
 					WithFunction(
 						dag.Function("GetGoLangContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("GetGoLangContainer returns the golang build container").
-							WithSourceMap(dag.SourceMap("container.go", 64, 1)).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "renovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("container.go", 68, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "alpine | bookworm | bullseye | \"\"", SourceMap: dag.SourceMap("container.go", 72, 2), DefaultValue: dagger.JSON("\"alpine\"")})).
+							WithDescription("GetGoLangContainer returns the golang image with caches for modules and\nbuilds.").
+							WithSourceMap(dag.SourceMap("container.go", 10, 1)).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Go, by default the one pinned in the module", SourceMap: dag.SourceMap("container.go", 13, 2)}).
+							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variant of the image: alpine, trixie, ... or empty for the default one", SourceMap: dag.SourceMap("container.go", 17, 2), DefaultValue: dagger.JSON("\"alpine\"")})).
 					WithFunction(
 						dag.Function("GetKoContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithSourceMap(dag.SourceMap("container.go", 89, 1)).
-							WithArg("koVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 92, 2), DefaultValue: dagger.JSON("\"v0.18.0\"")})).
+							WithDescription("GetKoContainer returns the ko image with caches for modules and builds.").
+							WithSourceMap(dag.SourceMap("container.go", 27, 1)).
+							WithArg("koVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image\nrenovate: datasource=docker depName=ghcr.io/ko-build/ko", SourceMap: dag.SourceMap("container.go", 32, 2), DefaultValue: dagger.JSON("\"v0.19.2\"")})).
 					WithFunction(
 						dag.Function("GetReleaserContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithSourceMap(dag.SourceMap("container.go", 98, 1)).
-							WithArg("releaserVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 101, 2), DefaultValue: dagger.JSON("\"v2.13.2\"")})).
+							WithDescription("GetReleaserContainer returns the goreleaser image with caches for modules\nand builds.").
+							WithSourceMap(dag.SourceMap("container.go", 39, 1)).
+							WithArg("releaserVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image\nrenovate: datasource=docker depName=goreleaser/goreleaser", SourceMap: dag.SourceMap("container.go", 44, 2), DefaultValue: dagger.JSON("\"v2.20.7\"")})).
 					WithFunction(
 						dag.Function("Govulncheck",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("Govulncheck scans Go source for known vulnerabilities that are reachable\nfrom the call graph.\n\nThis is not the same question as SecurityScan (gosec: did we write something\nunsafe) or the trivy module (does this artefact contain a package with a\nknown CVE). govulncheck reads the Go vulnerability database and then does\ncall-graph analysis, so it reports only vulnerabilities on a path the binary\ncan actually reach, and stays quiet about a CVE in a dependency whose\naffected function is never called. That is what makes it usable as a build\ngate rather than as noise.\n\nTwo behaviours of the tool shape this function.\n\nFirst, the report is always written, including when vulnerabilities are\nfound. govulncheck exits 3 in that case, and a WithExec that propagated the\nexit code would leave no file to export -- the report would go missing\nprecisely when it is wanted. The exit code is captured separately instead.\n\nSecond, that exit code is only meaningful for -format text. With json,\nsarif and openvex govulncheck exits 0 even when it finds reachable\nvulnerabilities, on the assumption that the caller parses the output. So\nwhen a gate is asked for in one of those formats, a second text-mode pass\nsupplies the verdict; the requested format still produces the report. Both\npasses run in the same container and share the module cache and the\ndownloaded vulnerability database.\n\nA consequence worth knowing before wiring this into a workflow: with\nfailOnFinding set, this function returns an error, so a `dagger call\ngovulncheck ... export --path report.txt` never reaches the export. To both\nkeep the report and gate the build, call twice -- once to export, once to\ngate. The second call hits Dagger's cache and costs nothing.").
-							WithSourceMap(dag.SourceMap("vuln.go", 60, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vuln.go", 62, 2)}).
-							WithArg("govulncheckVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vuln.go", 65, 2), DefaultValue: dagger.JSON("\"v1.7.0\"")}).
-							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "text | json | sarif | openvex", SourceMap: dag.SourceMap("vuln.go", 68, 2), DefaultValue: dagger.JSON("\"text\"")}).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base toolchain for the scan container. A floor, not a pin: GOTOOLCHAIN\nis set to auto, so a go.mod requiring something newer wins.\nrenovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("vuln.go", 74, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vuln.go", 77, 2), DefaultValue: dagger.JSON("\"alpine\"")}).
-							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("vuln.go", 80, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("noCache", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip Dagger's result cache. The vulnerability database changes\nindependently of the source, so a cached hit can report a clean tree\nagainst a database from weeks ago.", SourceMap: dag.SourceMap("vuln.go", 86, 2), DefaultValue: dagger.JSON("false")})).
+							WithDescription("Govulncheck scans Go source for known vulnerabilities that are reachable\nfrom the call graph.\n\nThis is not the same question as SecurityScan (gosec: did we write something\nunsafe) or the trivy module (does this artefact contain a package with a\nknown CVE). govulncheck reads the Go vulnerability database and then does\ncall-graph analysis, so it reports only vulnerabilities on a path the binary\ncan actually reach, and stays quiet about a CVE in a dependency whose\naffected function is never called. That is what makes it usable as a build\ngate rather than as noise.\n\nTwo behaviours of the tool shape this function.\n\nFirst, the report is always written, including when vulnerabilities are\nfound. govulncheck exits 3 in that case, and a WithExec that propagated the\nexit code would leave no file to export -- the report would go missing\nprecisely when it is wanted. The exit code is captured separately instead.\n\nSecond, that exit code is only meaningful for -format text. With json,\nsarif and openvex govulncheck exits 0 even when it finds reachable\nvulnerabilities, on the assumption that the caller parses the output. So\nwhen a gate is asked for in one of those formats, a second text-mode pass\nsupplies the verdict; the requested format still produces the report. Both\npasses run in the same container and share the module cache and the\ndownloaded vulnerability database.\n\nA consequence worth knowing before wiring this into a workflow: with\nfailOnFinding set, this function returns an error, so a `dagger call\ngovulncheck ... export --path report.txt` never reaches the export. To both\nkeep the report and gate the build, call twice -- once to export, once to\ngate. The scan of the second call comes from the layer cache.\n\nThe function itself is never cached, otherwise noCache would have no effect.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("vuln.go", 62, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("vuln.go", 65, 2)}).
+							WithArg("govulncheckVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of govulncheck\nrenovate: datasource=go depName=golang.org/x/vuln", SourceMap: dag.SourceMap("vuln.go", 70, 2), DefaultValue: dagger.JSON("\"v1.11.0\"")}).
+							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Format of the report: text, json, sarif or openvex", SourceMap: dag.SourceMap("vuln.go", 74, 2), DefaultValue: dagger.JSON("\"text\"")}).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Base toolchain for the scan container. A floor, not a pin: GOTOOLCHAIN\nis set to auto, so a go.mod requiring something newer wins.", SourceMap: dag.SourceMap("vuln.go", 78, 2)}).
+							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Variant of the golang image", SourceMap: dag.SourceMap("vuln.go", 82, 2), DefaultValue: dagger.JSON("\"alpine\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if a reachable vulnerability is found", SourceMap: dag.SourceMap("vuln.go", 86, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("noCache", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip Dagger's result cache. The vulnerability database changes\nindependently of the source, so a cached hit can report a clean tree\nagainst a database from weeks ago.", SourceMap: dag.SourceMap("vuln.go", 92, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("KoBuild",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("container.go", 10, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 12, 2)}).
-							WithArg("tokenName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 15, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
-							WithArg("token", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 17, 2)}).
-							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 20, 2), DefaultValue: dagger.JSON("\"ko.local\"")}).
-							WithArg("buildArg", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 23, 2), DefaultValue: dagger.JSON("\".\"")}).
-							WithArg("koVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 26, 2), DefaultValue: dagger.JSON("\"v0.18.0\"")}).
-							WithArg("push", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("container.go", 29, 2), DefaultValue: dagger.JSON("\"true\"")})).
+							WithDescription("KoBuild builds an image with ko, pushes it and returns its reference with\nthe digest.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("ko.go", 13, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("ko.go", 16, 2)}).
+							WithArg("tokenName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Environment variable for the token. ko reads GITHUB_TOKEN for ghcr.io", SourceMap: dag.SourceMap("ko.go", 20, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
+							WithArg("token", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Token for the registry", SourceMap: dag.SourceMap("ko.go", 23, 2)}).
+							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Repository to push to, e.g. ghcr.io/stuttgart-things/app. ko appends the package name", SourceMap: dag.SourceMap("ko.go", 27, 2), DefaultValue: dagger.JSON("\"ko.local\"")}).
+							WithArg("buildArg", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Package to build", SourceMap: dag.SourceMap("ko.go", 31, 2), DefaultValue: dagger.JSON("\".\"")}).
+							WithArg("koVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the ko image\nrenovate: datasource=docker depName=ghcr.io/ko-build/ko", SourceMap: dag.SourceMap("ko.go", 36, 2), DefaultValue: dagger.JSON("\"v0.19.2\"")}).
+							WithArg("push", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "\"true\" to push, \"false\" to only build", SourceMap: dag.SourceMap("ko.go", 40, 2), DefaultValue: dagger.JSON("\"true\"")})).
 					WithFunction(
 						dag.Function("Lint",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("Lint runs the linter on the provided source code").
+							WithDescription("Lint runs golangci-lint and returns its container. Reading the output fails\nif there are findings. A .golangci.yml in the source is used.").
 							WithSourceMap(dag.SourceMap("static.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("static.go", 11, 2)}).
-							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("static.go", 14, 2), DefaultValue: dagger.JSON("\"500s\"")}).
-							WithArg("lintVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "golangci-lint image tag; must be built with a Go >= the go directive in go.mod", SourceMap: dag.SourceMap("static.go", 18, 2), DefaultValue: dagger.JSON("\"v2.15.0\"")}).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Go image tag the linter runs in", SourceMap: dag.SourceMap("static.go", 22, 2), DefaultValue: dagger.JSON("\"1.27.3\"")})).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("static.go", 11, 2)}).
+							WithArg("timeout", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Longest run time", SourceMap: dag.SourceMap("static.go", 15, 2), DefaultValue: dagger.JSON("\"500s\"")}).
+							WithArg("lintVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the golangci-lint image. It must be built with a Go that is not\nolder than the go directive in go.mod\nrenovate: datasource=docker depName=golangci/golangci-lint", SourceMap: dag.SourceMap("static.go", 21, 2), DefaultValue: dagger.JSON("\"v2.16.0\"")}).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Go the linter runs with, by default the one pinned in the module", SourceMap: dag.SourceMap("static.go", 24, 2)})).
 					WithFunction(
 						dag.Function("Release",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("release.go", 10, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Source code directory", SourceMap: dag.SourceMap("release.go", 13, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("release.go", 15, 2)}).
-							WithArg("releaserVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 18, 2), DefaultValue: dagger.JSON("\"v2.13.2\"")}).
-							WithArg("snapshot", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Perform a dry run (snapshot) without publishing", SourceMap: dag.SourceMap("release.go", 22, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("skipValidate", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip validation checks", SourceMap: dag.SourceMap("release.go", 26, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("checkOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Run only goreleaser check without releasing", SourceMap: dag.SourceMap("release.go", 30, 2), DefaultValue: dagger.JSON("false")})).
+							WithDescription("Release releases with goreleaser and returns its log. If it fails, the error\ncontains the log.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("release.go", 13, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository to release, including .git with all tags", SourceMap: dag.SourceMap("release.go", 16, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token that can create releases", SourceMap: dag.SourceMap("release.go", 18, 2)}).
+							WithArg("releaserVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the goreleaser image\nrenovate: datasource=docker depName=goreleaser/goreleaser", SourceMap: dag.SourceMap("release.go", 23, 2), DefaultValue: dagger.JSON("\"v2.20.7\"")}).
+							WithArg("snapshot", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build everything, but publish nothing", SourceMap: dag.SourceMap("release.go", 27, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("skipValidate", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Skip validation checks, e.g. for a dirty repository", SourceMap: dag.SourceMap("release.go", 31, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("checkOnly", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Only check the configuration", SourceMap: dag.SourceMap("release.go", 35, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("SecurityScan",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("security.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("security.go", 10, 2)}).
-							WithArg("secureGoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("security.go", 13, 2), DefaultValue: dagger.JSON("\"2.24.6\"")})).
+							WithDescription("SecurityScan looks for unsafe code with gosec and returns the report. It\nfails if the code cannot be analysed: an empty report would look clean.").
+							WithSourceMap(dag.SourceMap("security.go", 12, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("security.go", 15, 2)}).
+							WithArg("secureGoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the gosec image\nrenovate: datasource=docker depName=ghcr.io/securego/gosec", SourceMap: dag.SourceMap("security.go", 20, 2), DefaultValue: dagger.JSON("\"2.31.0\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail if something is found. The error contains the report", SourceMap: dag.SourceMap("security.go", 24, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("Test",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("test.go", 9, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("test.go", 11, 2)}).
-							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Go version to use for testing\nrenovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("test.go", 16, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("testArg", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Test arguments to pass to `go test`", SourceMap: dag.SourceMap("test.go", 20, 2), DefaultValue: dagger.JSON("\"./...\"")})).
-					WithField("Src", dag.TypeDef().WithObject("Directory"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 12, 2)}).
-					WithField("GoLangContainer", dag.TypeDef().WithObject("Container"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 13, 2)}).
-					WithField("KoContainer", dag.TypeDef().WithObject("Container"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 14, 2)}).
-					WithConstructor(
-						dag.Function("New",
-							dag.TypeDef().WithObject("Go")).
-							WithSourceMap(dag.SourceMap("main.go", 28, 1)).
-							WithArg("goLangContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "golang container\nIt need contain golang", SourceMap: dag.SourceMap("main.go", 32, 2)}).
-							WithArg("koContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 34, 2)}).
-							WithArg("goLangVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "renovate: datasource=golang-version depName=golang", SourceMap: dag.SourceMap("main.go", 38, 2), DefaultValue: dagger.JSON("\"1.27.3\"")}).
-							WithArg("variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 41, 2), DefaultValue: dagger.JSON("\"alpine\"")}).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 43, 2), DefaultPath: "/"}))).
-			WithObject(
-				dag.TypeDef().WithObject("GoBuildOpts", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 17, 6)}).
-					WithField("GoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 18, 2)}).
-					WithField("Os", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 19, 2)}).
-					WithField("Arch", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 20, 2)}).
-					WithField("GoMainFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 21, 2)}).
-					WithField("BinName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 22, 2)}).
-					WithField("Ldflags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 23, 2)}).
-					WithField("PackageName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 24, 2)}).
-					WithField("Variant", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 25, 2)})), nil
+							WithDescription("Test runs the tests and returns the output with the coverage.").
+							WithSourceMap(dag.SourceMap("test.go", 10, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("test.go", 13, 2)}).
+							WithArg("goVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of Go, by default the one pinned in the module", SourceMap: dag.SourceMap("test.go", 16, 2)}).
+							WithArg("testArg", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Packages to test", SourceMap: dag.SourceMap("test.go", 20, 2), DefaultValue: dagger.JSON("\"./...\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
