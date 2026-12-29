@@ -21,12 +21,12 @@ func New(
 	// Version of the crossplane CLI, from v2.3.0
 	// +optional
 	// renovate: datasource=github-releases depName=crossplane/cli
-	// +default="v2.4.1"
+	// +default="v2.5.1"
 	cliVersion string,
 	// Version of the Crossplane core that renders compositions, from v2.3.0
 	// +optional
 	// renovate: datasource=docker depName=xpkg.crossplane.io/crossplane/crossplane
-	// +default="v2.4.0"
+	// +default="v2.5.0"
 	coreVersion string,
 ) *Crossplane {
 	m := &Crossplane{XplaneContainer: xplaneContainer, CliVersion: cliVersion, CoreVersion: coreVersion}

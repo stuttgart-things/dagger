@@ -111,36 +111,6 @@ func (r *Crossplane) UnmarshalJSON(bs []byte) error {
 	return nil
 }
 
-// InitCustomPackage scaffolds a custom Crossplane package with templates and configuration
-// Parameters:
-//   - packageName: Name of the package to create (required)
-//   - kind: Composite Resource kind (optional, defaults to packageName)
-//   - namespace: Kubernetes namespace (optional, defaults to "crossplane-system")
-//   - dataYaml: YAML string with additional template data (optional)
-//
-// Usage: dagger call init-custom-package --package-name my-pvc --kind ClusterResourcePVC --namespace default --data-yaml '{"storage":"10Gi"}'
-func (r *Crossplane) InitCustomPackage(packageName string, kind string, namespace string, dataYaml string) *Directory {
-	q := r.query.Select("initCustomPackage")
-	q = q.Arg("packageName", packageName)
-	q = q.Arg("kind", kind)
-	q = q.Arg("namespace", namespace)
-	q = q.Arg("dataYaml", dataYaml)
-
-	return &Directory{
-		query: q,
-	}
-}
-
-// Init Crossplane Package
-func (r *Crossplane) InitPackage(name string) *Directory {
-	q := r.query.Select("initPackage")
-	q = q.Arg("name", name)
-
-	return &Directory{
-		query: q,
-	}
-}
-
 // CrossplaneModifyDefinitionOpts contains options for Crossplane.ModifyDefinition
 type CrossplaneModifyDefinitionOpts struct {
 	// API version
@@ -325,12 +295,12 @@ type CrossplaneOpts struct {
 	// Version of the crossplane CLI, from v2.3.0
 	// renovate: datasource=github-releases depName=crossplane/cli
 	//
-	// Default: "v2.4.1"
+	// Default: "v2.5.1"
 	CliVersion string
 	// Version of the Crossplane core that renders compositions, from v2.3.0
 	// renovate: datasource=docker depName=xpkg.crossplane.io/crossplane/crossplane
 	//
-	// Default: "v2.4.0"
+	// Default: "v2.5.0"
 	CoreVersion string
 }
 

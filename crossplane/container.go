@@ -21,9 +21,9 @@ const (
 
 // installScript downloads the tools that are not in an image, and runs each of
 // them once. curl fails for HTTP errors, and running them finds a download that
-// is something else, e.g. an error page. The checksum of the CLI cannot be
-// used: that of v2.4.1 does not match its file, not even in the official
-// archive (#295).
+// is something else, e.g. an error page. The checksum of the CLI is
+// not used: that of v2.4.1, which --cli-version can select, does not match its
+// file, not even in the official archive (#295).
 const installScript = `set -eu
 get() { curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "$1" -o "$2"; chmod 755 "$2"; }
 

@@ -100,14 +100,13 @@ test_verify() {
 
 test_package() {
   expect_pass "package builds an .xpkg" ".xpkg" package --src "${CONFIG}" entries
-  expect_pass "init-package creates a package" "crossplane.yaml" init-package --name smoke entries
   expect_pass "generate-definition takes flags for the version" "name: v1beta1" generate-definition \
     --kcl-schema tests/crossplane/xrd-schema.k --cli-flags="-i cloudinit.k,-v v1beta1,-o xrd.yaml" contents
   expect_pass "modify-definition changes the API version" "apiVersion: apiextensions.crossplane.io/v2" \
     modify-definition --xrd tests/registry/apis/definition.yaml contents
   expect_pass "modify-definition changes the name" "singular: my\"name" \
     modify-definition --xrd tests/registry/apis/definition.yaml --singular-name 'my"name' contents
-  expect_pass "--cli-version changes the version" "Client Version: v2.5.1" --cli-version v2.5.1 --core-version v2.5.0 \
+  expect_pass "--cli-version changes the version" "Client Version: v2.4.1" --cli-version v2.4.1 --core-version v2.4.0 \
     get-xplane-container with-exec --args crossplane,version,--client stdout
 }
 

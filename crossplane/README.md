@@ -10,7 +10,6 @@ Builds, verifies and pushes [Crossplane](https://docs.crossplane.io) packages.
 | `push-preview` | push a package without a login for a while, e.g. for a pull request |
 | `generate-definition` | create a definition (XRD) from a KCL schema |
 | `modify-definition` | change a definition, by default to one for Crossplane v2 |
-| `init-package`, `init-custom-package` | create the files of a new package |
 | `get-xplane-container` | the container with all tools |
 
 ## verify
@@ -86,7 +85,7 @@ separated by commas.
 of the core, which renders the compositions. Both have to be v2.3.0 or later.
 
 ```bash
-dagger call -m crossplane --cli-version v2.5.1 --core-version v2.5.0 verify --src ./k8s/cloud-config
+dagger call -m crossplane --cli-version v2.4.1 --core-version v2.4.0 verify --src ./k8s/cloud-config
 ```
 
 ## Test
