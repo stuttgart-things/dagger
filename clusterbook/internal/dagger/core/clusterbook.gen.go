@@ -20,11 +20,13 @@ type Clusterbook struct { // clusterbook (../../../../:0:0)
 	deleteNetwork         *string
 	getCluster            *string
 	getNetworkIps         *string
+	getZone               *string
 	id                    *ID
 	insecure              *bool
 	listClusters          *string
 	listNetworks          *string
 	releaseIp             *string
+	renewIp               *string
 	reserveIp             *string
 }
 
@@ -54,9 +56,12 @@ func (r *Clusterbook) AddIps(ctx context.Context, server string, networkKey stri
 type ClusterbookAssignIPOpts struct {
 	// create a DNS record for this assignment
 	CreateDNS bool
+	// TTL in seconds after which the assignment is reclaimed (0 = permanent)
+	LeaseDurationSeconds int
 }
 
-// AssignIP assigns an IP address to a cluster
+// AssignIP assigns a specific IP address to a cluster. It OVERWRITES an
+// existing assignment, reserve-ip with --ip does not.
 func (r *Clusterbook) AssignIP(ctx context.Context, server string, networkKey string, ip string, cluster string, status string, opts ...ClusterbookAssignIPOpts) (string, error) {
 	if r.assignIp != nil {
 		return *r.assignIp, nil
@@ -66,6 +71,10 @@ func (r *Clusterbook) AssignIP(ctx context.Context, server string, networkKey st
 		// `createDns` optional argument
 		if !querybuilder.IsZeroValue(opts[i].CreateDNS) {
 			q = q.Arg("createDns", opts[i].CreateDNS)
+		}
+		// `leaseDurationSeconds` optional argument
+		if !querybuilder.IsZeroValue(opts[i].LeaseDurationSeconds) {
+			q = q.Arg("leaseDurationSeconds", opts[i].LeaseDurationSeconds)
 		}
 	}
 	q = q.Arg("server", server)
@@ -184,6 +193,20 @@ func (r *Clusterbook) GetNetworkIps(ctx context.Context, server string, networkK
 	return response, q.Execute(ctx)
 }
 
+// GetZone returns the DNS providers of the server and their zones
+func (r *Clusterbook) GetZone(ctx context.Context, server string) (string, error) {
+	if r.getZone != nil {
+		return *r.getZone, nil
+	}
+	q := r.query.Select("getZone")
+	q = q.Arg("server", server)
+
+	var response string
+
+	q = q.Bind(&response)
+	return response, q.Execute(ctx)
+}
+
 // A unique identifier for this Clusterbook.
 func (r *Clusterbook) ID(ctx context.Context) (ID, error) {
 	if r.id != nil {
@@ -290,6 +313,23 @@ func (r *Clusterbook) ReleaseIP(ctx context.Context, server string, networkKey s
 	return response, q.Execute(ctx)
 }
 
+// RenewIP extends the lease of an assigned IP address
+func (r *Clusterbook) RenewIP(ctx context.Context, server string, networkKey string, ip string, leaseDurationSeconds int) (string, error) {
+	if r.renewIp != nil {
+		return *r.renewIp, nil
+	}
+	q := r.query.Select("renewIp")
+	q = q.Arg("server", server)
+	q = q.Arg("networkKey", networkKey)
+	q = q.Arg("ip", ip)
+	q = q.Arg("leaseDurationSeconds", leaseDurationSeconds)
+
+	var response string
+
+	q = q.Bind(&response)
+	return response, q.Execute(ctx)
+}
+
 // ClusterbookReserveIPOpts contains options for Clusterbook.ReserveIP
 type ClusterbookReserveIPOpts struct {
 	// status to record
@@ -300,20 +340,17 @@ type ClusterbookReserveIPOpts struct {
 	CreateDNS bool
 	// TTL in seconds after which the assignment is reclaimed (0 = permanent)
 	LeaseDurationSeconds int
+	// Full IP address to reserve instead of any free one. Fails if another cluster holds it
+	IP string
 }
 
-// ReserveIP allocates the next free IP in a network to a cluster, optionally
-// creating the wildcard DNS record for it.
+// ReserveIP allocates a free IP in a network to a cluster, optionally with its
+// wildcard DNS record.
 //
-// IDEMPOTENT ON PURPOSE. A plain POST /reserve hands out a NEW address every
-// time it is called, so a pipeline retry silently leaks an IP and a second DNS
-// record -- and neither shows up as a failure anywhere. This first asks whether
-// the cluster already holds an address in this network and returns that one if
-// so, which makes re-running a bake safe.
-//
-// The reply always has the same shape, reused telling the two paths apart:
-//
-//	{"ip":"10.31.103.6","digit":"6","status":"ASSIGNED:DNS","cluster":"c","reused":false}
+// IDEMPOTENT ON PURPOSE. The plain endpoint hands out a new address on every
+// call, so a retry would leak an IP and a DNS record without any failure. If
+// the cluster already holds an address in this network, that one is returned:
+// with --create-dns its record is written again, with a lease it is renewed.
 func (r *Clusterbook) ReserveIP(ctx context.Context, server string, networkKey string, cluster string, opts ...ClusterbookReserveIPOpts) (string, error) {
 	if r.reserveIp != nil {
 		return *r.reserveIp, nil
@@ -331,6 +368,10 @@ func (r *Clusterbook) ReserveIP(ctx context.Context, server string, networkKey s
 		// `leaseDurationSeconds` optional argument
 		if !querybuilder.IsZeroValue(opts[i].LeaseDurationSeconds) {
 			q = q.Arg("leaseDurationSeconds", opts[i].LeaseDurationSeconds)
+		}
+		// `ip` optional argument
+		if !querybuilder.IsZeroValue(opts[i].IP) {
+			q = q.Arg("ip", opts[i].IP)
 		}
 	}
 	q = q.Arg("server", server)

@@ -1,9 +1,6 @@
+// Clusterbook manages the IP addresses and DNS records of clusters through the
+// HTTP API of a clusterbook server.
 package main
-
-import (
-	"crypto/tls"
-	"net/http"
-)
 
 type Clusterbook struct {
 	// Skip TLS verification when talking to an https clusterbook.
@@ -23,15 +20,4 @@ func New(
 	insecure bool,
 ) *Clusterbook {
 	return &Clusterbook{Insecure: insecure}
-}
-
-func (c *Clusterbook) httpClient() *http.Client {
-	if !c.Insecure {
-		return http.DefaultClient
-	}
-	return &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- opt-in, internal CA
-		},
-	}
 }
