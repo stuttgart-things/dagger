@@ -13,7 +13,7 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [Kubernetes](./kubernetes/README.md)   | Kubernetes Management | Kubectl operations |
 | [Homerun](./homerun/README.md)     | Homerun Integration             | Event processing, workflow automation |
 | [Terraform](./terraform/README.md) | Infrastructure as Code          | Plan/apply, Vault, state management |
-| [Docker](./docker/README.md)       | Container Management            | Build, registry, multi-platform, linting |
+| [Docker](./docker/README.md)       | Container Management            | Lint, build, push, offline Alpine packages |
 | [Hugo](./hugo/README.md)           | Static Websites                 | Build, MinIO, dev server, theme management |
 | [Crossplane](./crossplane/README.md)| Cloud Infrastructure           | Package management, OCI push, custom packages |
 | [GitLab](./gitlab/README.md)       | GitLab Integration              | API, merge requests, repo management |
@@ -495,6 +495,7 @@ Signing (`sign`, `attest`) needs an OIDC token from CI; see [cosign/README.md](.
 
 </details>
 
+<<<<<<< HEAD
 <details><summary><b>DOCKER</b></summary>
 
 ### LINT
@@ -539,6 +540,55 @@ build-and-push \
 --registry-username=env://GITHUB_USER \
 --registry-password=env://GITHUB_TOKEN \
 -vv --progress plain
+=======
+<details><summary><b>GO</b></summary>
+
+### LINT PROJECT
+
+```bash
+dagger call -m go \
+lint --src "." \
+--timeout 300s \
+--progress plain \
+-vv
+```
+
+### BUILD PROJECT
+
+```bash
+dagger call -m go \
+build-binary \
+--src "." \
+--os linux \
+--arch amd64 \
+--ldflags "cmd.version=1.278910; cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+--package-name github.com/stuttgart-things/k2n \
+--go-main-file main.go \
+--bin-name k2 \
+--go-version 1.27.1 \
+export --path=/tmp/go/build/ \
+--progress plain \
+-vv
+```
+
+### KO BUILD
+
+```bash
+# BUILD JUST LOCAL
+dagger call -m go ko-build \
+--src tests/go/calculator/ \
+--push="false" \
+--progress plain -vv
+```
+
+```bash
+# BUILD + PUSH
+dagger call -m go ko-build \
+--src tests/go/calculator/ \
+--token=env://GITHUB_TOKEN \
+--repo ghcr.io/stuttgart-things/machineshop \
+--progress plain -vv
+>>>>>>> origin/feature/dagger-1.0
 ```
 
 </details>
