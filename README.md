@@ -25,7 +25,7 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 | [SOPS](./sops/README.md)           | Secret Management               | Encryption, K8s secrets, key management |
 | [Release](./release/README.md)     | Release Automation              | semantic-release, delete release tags |
 | [Git](./git/README.md)             | Git Operations                  | Repo, branch, tag, remote, sync |
-| [Crane](./crane/README.md)         | Registry Operations             | Image copy, manifest, multi-arch |
+| [Crane](./crane/README.md)         | Registry Operations             | Image copy, digests, multi-arch |
 | [KCL](./kcl/README.md)             | KCL Config & CRD Conversion     | KCL CLI, CRD2KCL, validation, OCI push |
 | [OCI](./oci/README.md)             | OCI Artifact Management         | Flux push, batch push, local TLS registry testing |
 | [Slidev](./slidev/README.md)       | Presentations / Decks           | Scaffold, dev server, static build from a single `slides.md` |
@@ -434,39 +434,6 @@ dagger call -m gitlab update-merge-request-state \
 --merge-request-id="1" \
 --project-id="14466" \
 --action merge \ # or 'close'
---progress plain
-```
-
-</details>
-
-<details><summary><b>CRANE</b></summary>
-
-```bash
-# REG AUTH FOR SOURCE AND TARGET REG
-dagger call -m crane copy \
---sourceRegistry ghcr.io \
---sourceUsername patrick-hermann-sva \
---sourcePassword env://GITHUB_TOKEN \
---targetRegistry harbor.example.com \
---targetUsername admin \
---targetPassword env://HARBOR \
---platform linux/amd64 \
---insecure=true \
---source ghcr.io/stuttgart-things/backstage:2025-04-22 \
---target harbor.example.com/test/backstage:2025-04-22 \
---progress plain
-```
-
-```bash
-# REG AUTH FOR TARGET REG ONLY
-dagger call -m crane copy \
---targetUsername admin \
---targetPassword env://HARBOR \
---source redis:latest \
---target harbor.example.com/test/redis:2025-04-22 \
---targetRegistry harbor.example.com \
---insecure=true \
---platform linux/amd64 \
 --progress plain
 ```
 

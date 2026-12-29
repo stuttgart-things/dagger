@@ -6,8 +6,6 @@ import (
 	"dagger/crane/internal/dagger/core"
 )
 
-// Crane installs Crane CLI on a Wolfi base image at runtime
-// @module
 type Crane = core.Crane
 
 // CraneCopyOpts contains options for Crane.Copy
@@ -18,3 +16,6 @@ type CraneDigestOpts = core.CraneDigestOpts
 
 // CraneSameDigestOpts contains options for Crane.SameDigest
 type CraneSameDigestOpts = core.CraneSameDigestOpts
+
+// CraneOpts contains options for Query.Crane
+type CraneOpts = core.CraneOpts
