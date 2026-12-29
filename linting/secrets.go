@@ -3,33 +3,42 @@ package main
 import (
 	"context"
 	"dagger/linting/internal/dagger"
+	"encoding/json"
+	"fmt"
 )
 
-// ScanSecrets runs detect-secrets scan on the provided directory and returns a JSON findings report.
+// ScanSecrets looks for secrets with detect-secrets and returns its JSON
+// report.
 func (m *Linting) ScanSecrets(
 	ctx context.Context,
+	// Directory to scan
 	src *dagger.Directory,
+	// Name of the report
 	// +optional
 	// +default="secret-findings.json"
 	outputFile string,
+	// Regular expression for paths to leave out
 	// +optional
 	excludeFiles string,
+	// Fail if something is found. The error contains the report
+	// +optional
+	// +default=false
+	failOnFinding bool,
 ) (*dagger.File, error) {
-	if outputFile == "" {
-		outputFile = "secret-findings.json"
-	}
-
-	ctr := m.container().
-		WithMountedDirectory("/mnt", src).
-		WithWorkdir("/mnt")
-
-	cmd := "detect-secrets scan --all-files ."
+	args := []string{"detect-secrets", "scan", "--all-files"}
 	if excludeFiles != "" {
-		cmd += " --exclude-files '" + excludeFiles + "'"
+		args = append(args, "--exclude-files", excludeFiles)
 	}
-	cmd += " > /tmp/" + outputFile + " 2>&1 || true"
 
-	ctr = ctr.WithExec([]string{"sh", "-c", cmd})
-
-	return ctr.File("/tmp/" + outputFile), nil
+	r, err := run(ctx, source(python("detect-secrets=="+detectSecretsVersion, "git"), src), append(args, "."))
+	if err != nil {
+		return nil, err
+	}
+	var findings struct {
+		Results map[string]any `json:"results"`
+	}
+	if r.code != 0 || json.Unmarshal([]byte(r.stdout), &findings) != nil {
+		return nil, fmt.Errorf("detect-secrets failed with exit code %d:\n%s", r.code, r.combined)
+	}
+	return report("detect-secrets", outputFile, r.stdout, len(findings.Results) > 0, failOnFinding)
 }
