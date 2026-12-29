@@ -65,6 +65,7 @@ export REGISTRY_PASSWORD WRONG_PASSWORD
 auth=$(mktemp -d)
 registry=
 service=
+# shellcheck disable=SC2329 # called by the trap
 cleanup() {
   [ -z "${service}" ] || kill "${service}" 2>/dev/null || true
   [ -z "${registry}" ] || docker rm -f "${registry}" >/dev/null
