@@ -250,7 +250,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
 				}
 			}
-			return (*Trivy).ScanFilesystem(&parent, ctx, src, severity, trivyVersion, failOnFinding)
+			var ignoreUnfixed bool
+			if inputArgs["ignoreUnfixed"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["ignoreUnfixed"]), &ignoreUnfixed)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ignoreUnfixed", err))
+				}
+			}
+			return (*Trivy).ScanFilesystem(&parent, ctx, src, severity, trivyVersion, failOnFinding, ignoreUnfixed)
 		case "ScanImage":
 			var parent Trivy
 			err = json.Unmarshal(parentJSON, &parent)
@@ -299,46 +306,66 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg failOnFinding", err))
 				}
 			}
-			return (*Trivy).ScanImage(&parent, ctx, imageRef, registryUser, registryPassword, severity, trivyVersion, failOnFinding)
+			var ignoreUnfixed bool
+			if inputArgs["ignoreUnfixed"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["ignoreUnfixed"]), &ignoreUnfixed)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ignoreUnfixed", err))
+				}
+			}
+			var platform string
+			if inputArgs["platform"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["platform"]), &platform)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg platform", err))
+				}
+			}
+			return (*Trivy).ScanImage(&parent, ctx, imageRef, registryUser, registryPassword, severity, trivyVersion, failOnFinding, ignoreUnfixed, platform)
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("A generated module for Trivy security scanning\n\nThis module provides Dagger functions for scanning Docker images and filesystem\ndirectories using Trivy, the open-source vulnerability scanner from Aqua Security.\nIt demonstrates how to configure containers with Trivy, accept optional inputs\nlike scan severity and credentials, and return results as Dagger file outputs or\nraw text.\n\nThe `ScanFilesystem` function scans a directory for vulnerabilities and returns\na Trivy report as a file. The `ScanImage` function scans a container image by\nreference and returns the vulnerability report as plain text. The `Sbom`\nfunction writes a CycloneDX or SPDX bill of materials for one platform of a\ndigest-pinned image. These functions serve as a reference for integrating\nTrivy into secure CI/CD pipelines using Dagger.\n").
+			WithDescription("Trivy scans images and directories for vulnerabilities and secrets, and\nwrites bills of materials.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Trivy", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 18, 6)}).
+				dag.TypeDef().WithObject("Trivy", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 14, 6)}).
 					WithFunction(
 						dag.Function("Sbom",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("Sbom writes a software bill of materials for one platform of a published\nimage -- the document a signed attestation on that image's digest carries.\n\nThe result covers exactly one platform, linux/amd64 unless told otherwise.\nA multi-arch release is an index, and an SBOM describes an image, not an\nindex: left to itself trivy resolves the index to the platform it happens to\nrun on, so the same call would describe a different image on a different\nrunner. For another platform, call again. A platform the index does not\ncarry is an error.\n\nimageRef has to be pinned to a digest (repo@sha256:...). An inventory of\nwhatever a tag pointed at while this ran is an inventory of nothing in\nparticular, and could not be attached to the digest it claims to describe.\nResolve a tag first, e.g. with the crane module's Digest.\n\nUnlike ScanImage, trivy's exit code is not discarded. An SBOM run that cannot\npull the image must not hand back an empty document: attested and signed, an\nempty inventory is a signed claim that the image contains nothing.\n\nThe image is always read from the registry (--image-src remote), never from\na local daemon, so the document describes what was published.").
-							WithSourceMap(dag.SourceMap("sbom.go", 45, 1)).
-							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image reference pinned to a digest (e.g., \"ghcr.io/org/app@sha256:...\")", SourceMap: dag.SourceMap("sbom.go", 47, 2)}).
-							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sbom.go", 49, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sbom.go", 51, 2)}).
-							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The one platform the document covers", SourceMap: dag.SourceMap("sbom.go", 55, 2), DefaultValue: dagger.JSON("\"linux/amd64\"")}).
-							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cyclonedx or spdx-json", SourceMap: dag.SourceMap("sbom.go", 59, 2), DefaultValue: dagger.JSON("\"cyclonedx\"")}).
-							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sbom.go", 62, 2), DefaultValue: dagger.JSON("\"0.64.1\"")})).
+							WithDescription("Sbom writes a bill of materials for one platform of an image in a registry.\n\nThe image needs a digest, because a tag can point at another image tomorrow.\nThe digest function of the crane module resolves one. For the other platforms\nof an image, call it again.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("sbom.go", 27, 1)).
+							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image with its digest, e.g. ghcr.io/stuttgart-things/app@sha256:...", SourceMap: dag.SourceMap("sbom.go", 30, 2)}).
+							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("sbom.go", 33, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("sbom.go", 36, 2)}).
+							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform of the image", SourceMap: dag.SourceMap("sbom.go", 40, 2), DefaultValue: dagger.JSON("\"linux/amd64\"")}).
+							WithArg("format", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cyclonedx or spdx-json", SourceMap: dag.SourceMap("sbom.go", 44, 2), DefaultValue: dagger.JSON("\"cyclonedx\"")}).
+							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of trivy\nrenovate: datasource=docker depName=ghcr.io/aquasecurity/trivy", SourceMap: dag.SourceMap("sbom.go", 49, 2), DefaultValue: dagger.JSON("\"0.77.0\"")})).
 					WithFunction(
 						dag.Function("ScanFilesystem",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("ScanFilesystem scans a directory and returns Trivy's JSON report, enriched\nwith a ParsedSummary listing the findings at the requested severities.\n\nA filesystem scan turns up two unrelated kinds of finding: package\nvulnerabilities read out of lockfiles, and secrets matched in the files\nthemselves. Until now only the secrets were parsed, so a directory whose\ngo.sum pinned a vulnerable dependency produced ParsedSummary: null and a\nsuccessful exit -- the report carried the CVE while the summary said\nnothing. Both kinds are collected now. Secrets keep their existing\n\"[SECRET] ...\" prefix, so the two remain distinguishable in one list and\nParsedSummary stays the array it always was.\n\nTrivy's own exit code is deliberately discarded (`|| true`): it exits 0 on\nfindings anyway unless asked otherwise, and swallowing it keeps a scan that\nfound something from being confused with a scan that could not run. The\nverdict is taken from the parsed report instead, which is what makes the\nsummary and the gate agree by construction.\n\nA scan that cannot run at all is still an error -- unparseable output leaves\nnothing to reason about, and reporting that as \"nothing found\" would be the\nworst answer available.\n\nWith failOnFinding set this returns an error, so a `dagger call\nscan-filesystem ... export --path report.json` never reaches the export. To\nboth keep the report and gate the build, call twice -- once to export, once\nto gate. The second call hits Dagger's cache and costs nothing. ScanImage\nand the go module's Govulncheck have the same shape for the same reason.").
-							WithSourceMap(dag.SourceMap("filesystem.go", 40, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("filesystem.go", 42, 2)}).
-							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("filesystem.go", 45, 2), DefaultValue: dagger.JSON("\"HIGH,CRITICAL\"")}).
-							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("filesystem.go", 48, 2), DefaultValue: dagger.JSON("\"0.64.1\"")}).
-							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail when the scan finds anything at the requested severities. Off by\ndefault so that adopting a newer module version cannot turn a green\npipeline red on its own; callers that want a gate ask for one.", SourceMap: dag.SourceMap("filesystem.go", 54, 2), DefaultValue: dagger.JSON("false")})).
+							WithDescription("ScanFilesystem scans a directory and returns the JSON report of trivy. Its\nParsedSummary has one line per vulnerability of a dependency and per secret.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("scan.go", 62, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to scan", SourceMap: dag.SourceMap("scan.go", 65, 2)}).
+							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Severities, separated by commas: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL", SourceMap: dag.SourceMap("scan.go", 69, 2), DefaultValue: dagger.JSON("\"HIGH,CRITICAL\"")}).
+							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of trivy\nrenovate: datasource=docker depName=ghcr.io/aquasecurity/trivy", SourceMap: dag.SourceMap("scan.go", 74, 2), DefaultValue: dagger.JSON("\"0.77.0\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail for vulnerabilities and secrets. The error lists them, there is no\nreport then", SourceMap: dag.SourceMap("scan.go", 79, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("ignoreUnfixed", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Leave out vulnerabilities without a fix", SourceMap: dag.SourceMap("scan.go", 83, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("ScanImage",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("ScanImage scans a published container image and returns Trivy's JSON\nreport, enriched with a ParsedSummary listing the findings at the requested\nseverities.\n\nTrivy's own exit code is deliberately discarded (`|| true`): it exits 0 on\nfindings anyway unless asked otherwise, and swallowing it keeps a scan that\nfound something from being confused with a scan that could not run. The\nverdict is taken from the parsed report instead, which is also what makes\nthe summary and the gate agree by construction.\n\nA scan that cannot run at all is still an error -- an unreachable registry\nor an image that does not exist leaves no parseable JSON behind, and\nreporting that as \"nothing found\" would be the worst answer available.\n\nWith failOnFinding set this returns an error, so a `dagger call scan-image\n... export --path report.json` never reaches the export. To both keep the\nreport and gate the build, call twice -- once to export, once to gate. The\nsecond call hits Dagger's cache and costs nothing. Govulncheck in the go\nmodule has the same shape for the same reason.").
-							WithSourceMap(dag.SourceMap("image.go", 32, 1)).
-							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Fully qualified image reference (e.g., \"ttl.sh/my-repo:1.0.0\")", SourceMap: dag.SourceMap("image.go", 34, 2)}).
-							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("image.go", 36, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("image.go", 38, 2)}).
-							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("image.go", 41, 2), DefaultValue: dagger.JSON("\"HIGH,CRITICAL\"")}).
-							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("image.go", 44, 2), DefaultValue: dagger.JSON("\"0.64.1\"")}).
-							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail when the scan finds anything at the requested severities. Off by\ndefault so that adopting a newer module version cannot turn a green\npipeline red on its own; callers that want a gate ask for one.", SourceMap: dag.SourceMap("image.go", 50, 2), DefaultValue: dagger.JSON("false")}))), nil
+							WithDescription("ScanImage scans an image in a registry and returns the JSON report of trivy.\nIts ParsedSummary has one line per vulnerability.\n\nSecrets in the image are in the report, but not in the summary, and they do\nnot fail the call.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("scan.go", 17, 1)).
+							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image, e.g. ghcr.io/stuttgart-things/app:1.0.0", SourceMap: dag.SourceMap("scan.go", 20, 2)}).
+							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("scan.go", 23, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("scan.go", 26, 2)}).
+							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Severities, separated by commas: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL", SourceMap: dag.SourceMap("scan.go", 30, 2), DefaultValue: dagger.JSON("\"HIGH,CRITICAL\"")}).
+							WithArg("trivyVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of trivy\nrenovate: datasource=docker depName=ghcr.io/aquasecurity/trivy", SourceMap: dag.SourceMap("scan.go", 35, 2), DefaultValue: dagger.JSON("\"0.77.0\"")}).
+							WithArg("failOnFinding", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail for vulnerabilities. The error lists them, there is no report then", SourceMap: dag.SourceMap("scan.go", 39, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("ignoreUnfixed", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Leave out vulnerabilities without a fix", SourceMap: dag.SourceMap("scan.go", 43, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("platform", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Platform of the image. Default: that of the engine", SourceMap: dag.SourceMap("scan.go", 46, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
+	"dagger/trivy/internal/dagger"
 	"fmt"
 	"regexp"
-	"strings"
-
-	"dagger/trivy/internal/dagger"
 )
 
 // digestRef matches a reference pinned to a digest, with or without a tag in
@@ -21,35 +18,23 @@ var sbomFiles = map[string]string{
 	"spdx-json": "sbom.spdx.json",
 }
 
-// Sbom writes a software bill of materials for one platform of a published
-// image -- the document a signed attestation on that image's digest carries.
+// Sbom writes a bill of materials for one platform of an image in a registry.
 //
-// The result covers exactly one platform, linux/amd64 unless told otherwise.
-// A multi-arch release is an index, and an SBOM describes an image, not an
-// index: left to itself trivy resolves the index to the platform it happens to
-// run on, so the same call would describe a different image on a different
-// runner. For another platform, call again. A platform the index does not
-// carry is an error.
-//
-// imageRef has to be pinned to a digest (repo@sha256:...). An inventory of
-// whatever a tag pointed at while this ran is an inventory of nothing in
-// particular, and could not be attached to the digest it claims to describe.
-// Resolve a tag first, e.g. with the crane module's Digest.
-//
-// Unlike ScanImage, trivy's exit code is not discarded. An SBOM run that cannot
-// pull the image must not hand back an empty document: attested and signed, an
-// empty inventory is a signed claim that the image contains nothing.
-//
-// The image is always read from the registry (--image-src remote), never from
-// a local daemon, so the document describes what was published.
+// The image needs a digest, because a tag can point at another image tomorrow.
+// The digest function of the crane module resolves one. For the other platforms
+// of an image, call it again.
+// +cache="never"
 func (m *Trivy) Sbom(
 	ctx context.Context,
-	imageRef string, // Image reference pinned to a digest (e.g., "ghcr.io/org/app@sha256:...")
+	// Image with its digest, e.g. ghcr.io/stuttgart-things/app@sha256:...
+	imageRef string,
+	// User for the registry
 	// +optional
 	registryUser *dagger.Secret,
+	// Password for the registry
 	// +optional
 	registryPassword *dagger.Secret,
-	// The one platform the document covers
+	// Platform of the image
 	// +optional
 	// +default="linux/amd64"
 	platform string,
@@ -57,8 +42,10 @@ func (m *Trivy) Sbom(
 	// +optional
 	// +default="cyclonedx"
 	format string,
+	// Version of trivy
 	// +optional
-	// +default="0.64.1"
+	// renovate: datasource=docker depName=ghcr.io/aquasecurity/trivy
+	// +default="0.77.0"
 	trivyVersion string,
 ) (*dagger.File, error) {
 	if !digestRef.MatchString(imageRef) {
@@ -78,40 +65,11 @@ func (m *Trivy) Sbom(
 	if !ok {
 		return nil, fmt.Errorf("unsupported SBOM format %q: use cyclonedx or spdx-json", format)
 	}
-	sbomPath := "/tmp/" + fileName
 
-	trivyContainer := dag.Container().
-		From("aquasec/trivy:" + trivyVersion)
-
-	if registryUser != nil && registryPassword != nil { // pragma: allowlist secret
-		trivyContainer = trivyContainer.
-			WithSecretVariable("TRIVY_USERNAME", registryUser).
-			WithSecretVariable("TRIVY_PASSWORD", registryPassword)
-
-		fmt.Println("✅ Trivy credentials configured")
-	}
-
-	sbom, err := trivyContainer.
-		WithExec([]string{
-			"trivy", "image",
-			"--quiet",
-			"--image-src", "remote",
-			"--platform", platform,
-			"--format", format,
-			"--output", sbomPath,
-			imageRef,
-		}).
-		File(sbomPath).
-		Sync(ctx)
+	ctr, err := container(ctx, trivyVersion, registryUser, registryPassword)
 	if err != nil {
-		var execErr *dagger.ExecError
-		if errors.As(err, &execErr) {
-			return nil, fmt.Errorf("trivy could not write an SBOM for %s (%s): %s",
-				imageRef, platform, strings.TrimSpace(execErr.Stderr))
-		}
-		return nil, fmt.Errorf("trivy could not write an SBOM for %s (%s): %w",
-			imageRef, platform, err)
+		return nil, err
 	}
-
-	return sbom, nil
+	return trivy(ctx, ctr, "/tmp/"+fileName,
+		"image", "--image-src", "remote", "--platform", platform, "--format", format, "--", imageRef)
 }

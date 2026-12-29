@@ -91,41 +91,6 @@ For comprehensive use cases and advanced configurations, see the individual modu
 
 ## 📖 Legacy Examples
 
-<details><summary><b>TRIVY</b></summary>
-
-```bash
-# FILESYSTEM SCAN LOCAL
-dagger call -m trivy scan-filesystem \
---src /home/sthings/projects/stuttgart-things \
---progress plain -vv \
-export --path=/tmp/trivy-fs.json
-cat /tmp/trivy-fs.json
-```
-
-```bash
-# FILESYSTEM SCAN FROM REMOTE GIT REPO
-dagger call -m trivy scan-filesystem \
---src git://github.com/stuttgart-things/ansible.git \
---progress plain -vv \
-export --path=/tmp/trivy-fs.json
-cat /tmp/trivy-fs.json
-```
-
-```bash
-# IMAGE SCAN (w/ REG LOGIN)
-export REG_USER=""
-export REG_PW=""
-
-dagger call -m trivy scan-image \
---image-ref nginx:latest \
---registry-user=env://REG_USER \
---registry-password=env://REG_PW \
---progress plain -vv \
-export --path=/tmp/image-nginx.json
-```
-
-</details>
-
 <details><summary><b>GIT</b></summary>
 
 ```bash
