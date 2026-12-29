@@ -1,121 +1,77 @@
 package main
 
 import (
-	"context"
 	"dagger/crossplane/internal/dagger"
-	"fmt"
+	"slices"
 	"strings"
 )
 
-// GenerateXRD runs kcl2xrd with the given flags on the provided KCL schema file
+// GenerateDefinition creates a definition (XRD) from a KCL schema with kcl2xrd.
 func (m *Crossplane) GenerateDefinition(
-	ctx context.Context,
+	// File with the schema
 	kclSchema *dagger.File,
+	// Flags for kcl2xrd, separated by commas, e.g. "-v v1beta1,--with-claims".
+	// Input and output are set by the function
 	// +optional
-	// comma-separated flags, e.g., "-i cloudinit.k,-v v1alpha1,-o cloudinit-xrd.yaml"
 	cliFlags string,
 ) *dagger.File {
-	containerPath := "/work/schema.k"
-	outputPath := "/work/output.yaml" // always use this path
-
-	container := m.GetXplaneContainer(ctx).
-		WithMountedFile(containerPath, kclSchema).
-		WithWorkdir("/work")
-
-	// Convert comma-separated flags
-	flags := strings.Split(cliFlags, ",")
-
-	// Ensure -i points to mounted file
-	hasInput := false
-	hasOutput := false
-	for i, f := range flags {
-		if f == "-i" || f == "--input" {
-			flags[i+1] = containerPath
-			hasInput = true
-		}
-		if f == "-o" || f == "--output" {
-			flags[i+1] = outputPath
-			hasOutput = true
-		}
-	}
-
-	if !hasInput {
-		flags = append([]string{"-i", containerPath}, flags...)
-	}
-	if !hasOutput {
-		flags = append(flags, "-o", outputPath)
-	}
-
-	// Run kcl2xrd
-	container = container.WithExec([]string{
-		"sh", "-c",
-		"kcl2xrd " + strings.Join(flags, " ") + " > /work/output.yaml",
-	})
-	// Return the generated file
-	return container.File(outputPath)
+	command := []string{"kcl2xrd", "-i", "/work/schema.k", "-o", "/work/output.yaml"}
+	return m.XplaneContainer.
+		WithFile("/work/schema.k", kclSchema).
+		WithExec(append(command, kcl2xrdFlags(cliFlags)...)).
+		File("/work/output.yaml")
 }
 
+// kcl2xrdFlags splits flags and leaves out the files for input and output.
+func kcl2xrdFlags(cliFlags string) []string {
+	files := []string{"-i", "--input", "-o", "--output"}
+	flags := []string{}
+	fields := strings.FieldsFunc(cliFlags, func(r rune) bool { return r == ',' || r == ' ' })
+	for i := 0; i < len(fields); i++ {
+		name, _, hasValue := strings.Cut(fields[i], "=")
+		if !slices.Contains(files, name) {
+			flags = append(flags, fields[i])
+		} else if !hasValue {
+			i++
+		}
+	}
+	return flags
+}
+
+// ModifyDefinition changes a definition (XRD), by default to one for
+// Crossplane v2. Empty values are left as they are.
 func (m *Crossplane) ModifyDefinition(
-	ctx context.Context,
+	// File with the definition
 	xrd *dagger.File,
+	// API version
 	// +optional
 	// +default="apiextensions.crossplane.io/v2"
 	apiVersion string,
+	// Scope: Namespaced, Cluster or LegacyCluster
 	// +optional
 	// +default="Namespaced"
 	scope string,
+	// Default for deleting composites: Foreground or Background
 	// +optional
 	// +default="Foreground"
 	deletePolicy string,
+	// Singular name of the resource
 	// +optional
 	singularName string,
 ) *dagger.File {
-
-	inputPath := "/work/input.yaml"
-	outputPath := "/work/xrd-modified.yaml"
-
-	container := m.GetXplaneContainer(ctx).
-		WithMountedFile(inputPath, xrd).
-		WithWorkdir("/work").
-		WithExec([]string{
-			"sh", "-c",
-			// 🔑 make it writable first
-			"cp input.yaml xrd.yaml",
-		})
-
-	var cmds []string
-
-	if apiVersion != "" {
-		cmds = append(cmds,
-			fmt.Sprintf(`yq -i '.apiVersion = "%s"' xrd.yaml`, apiVersion),
-		)
+	const path = "/work/xrd-modified.yaml"
+	ctr := m.XplaneContainer.WithFile(path, xrd)
+	for _, change := range [][2]string{
+		{".apiVersion", apiVersion},
+		{".spec.defaultCompositeDeletePolicy", deletePolicy},
+		{".spec.scope", scope},
+		{".spec.names.singular", singularName},
+	} {
+		if change[1] != "" {
+			ctr = ctr.
+				WithEnvVariable("VALUE", change[1]).
+				WithExec([]string{"yq", "-i", change[0] + " = strenv(VALUE)", path})
+		}
 	}
-
-	if deletePolicy != "" {
-		cmds = append(cmds,
-			fmt.Sprintf(`yq -i '.spec.defaultCompositeDeletePolicy = "%s"' xrd.yaml`, deletePolicy),
-		)
-	}
-
-	if scope != "" {
-		cmds = append(cmds,
-			fmt.Sprintf(`yq -i '.spec.scope = "%s"' xrd.yaml`, scope),
-		)
-	}
-
-	if singularName != "" {
-		cmds = append(cmds,
-			fmt.Sprintf(`yq -i '.spec.names.singular = "%s"' xrd.yaml`, singularName),
-		)
-	}
-
-	// Ensure output always exists
-	cmds = append(cmds, "cp xrd.yaml xrd-modified.yaml")
-
-	container = container.WithExec([]string{
-		"sh", "-c",
-		strings.Join(cmds, " && "),
-	})
-
-	return container.File(outputPath)
+	return ctr.File(path)
 }

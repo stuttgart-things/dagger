@@ -8,11 +8,6 @@ import (
 
 type Crossplane = core.Crossplane
 
-type WithCrossplaneFunc = core.WithCrossplaneFunc
-
-// CrossplaneConstructorOpts contains options for Crossplane.Constructor
-type CrossplaneConstructorOpts = core.CrossplaneConstructorOpts
-
 // CrossplaneGenerateDefinitionOpts contains options for Crossplane.GenerateDefinition
 type CrossplaneGenerateDefinitionOpts = core.CrossplaneGenerateDefinitionOpts
 
@@ -24,3 +19,6 @@ type CrossplanePushPreviewOpts = core.CrossplanePushPreviewOpts
 
 // CrossplaneVerifyOpts contains options for Crossplane.Verify
 type CrossplaneVerifyOpts = core.CrossplaneVerifyOpts
+
+// CrossplaneOpts contains options for Query.Crossplane
+type CrossplaneOpts = core.CrossplaneOpts

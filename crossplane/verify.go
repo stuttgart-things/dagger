@@ -52,10 +52,6 @@ func (m *Crossplane) Verify(
 	providerKubernetesVersion string,
 ) (string, error) {
 
-	if m.XplaneContainer == nil {
-		m.XplaneContainer = m.GetXplaneContainer(ctx)
-	}
-
 	base := m.XplaneContainer.
 		WithEnvVariable("PROVIDER_K8S_VERSION", providerKubernetesVersion).
 		WithDirectory("/src", src).
@@ -90,12 +86,19 @@ func (m *Crossplane) Verify(
 		container = container.WithServiceBinding(fn.Name, svc)
 	}
 
-	out, err := container.
-		WithExec([]string{"sh", "/usr/local/bin/verify.sh"}).
-		Stdout(ctx)
-
+	// The report is on stdout. A failure has to show it as well.
+	ctr := container.WithExec([]string{"sh", "/usr/local/bin/verify.sh"},
+		dagger.ContainerWithExecOpts{Expect: dagger.ReturnTypeAny})
+	code, err := ctr.ExitCode(ctx)
 	if err != nil {
-		return out, fmt.Errorf("verify failed: %w", err)
+		return "", fmt.Errorf("verify: %w", err)
+	}
+	out, err := ctr.CombinedOutput(ctx)
+	if err != nil {
+		return "", fmt.Errorf("verify: %w", err)
+	}
+	if code != 0 {
+		return "", fmt.Errorf("verify failed:\n%s", out)
 	}
 	return out, nil
 }
@@ -151,7 +154,7 @@ if BUILD_ERR=$(crossplane xpkg build 2>&1); then
   echo "  ✓ xpkg build"
 else
   echo "  ✗ xpkg build"
-  echo "${BUILD_ERR}" | sed 's/^/      /'
+  printf '%s\n' "${BUILD_ERR}" | sed 's/^/      /'
   OK=0
 fi
 
@@ -162,8 +165,9 @@ if [ -f apis/definition.yaml ]; then
   # the XRD to that kind so the same converter handles both XRDs and CRDs.
   yq '.kind = "CustomResourceDefinition"' apis/definition.yaml > /tmp/xrd-as-crd.yaml
   if ! XRDGEN=$(cd /schemas/xrds && openapi2jsonschema /tmp/xrd-as-crd.yaml 2>&1); then
-    echo "  ! XRD schema generation failed:"
+    echo "  ✗ XRD schema generation failed:"
     printf '%s\n' "${XRDGEN}" | sed 's/^/      /'
+    OK=0
   fi
 fi
 
@@ -203,12 +207,14 @@ yaml.safe_dump({"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResource
                          "versions": versions}},
                open("/tmp/status-crd.yaml", "w"))
 ' 2>&1); then
-    echo "  ! status schema generation failed:"
+    echo "  ✗ status schema generation failed:"
     printf "%s\n" "${STGEN}" | sed "s/^/      /"
+    OK=0
   elif [ -s /tmp/status-crd.yaml ]; then
     if ! STJSON=$(cd /schemas/status && openapi2jsonschema /tmp/status-crd.yaml 2>&1); then
-      echo "  ! status schema conversion failed:"
+      echo "  ✗ status schema conversion failed:"
       printf "%s\n" "${STJSON}" | sed "s/^/      /"
+      OK=0
     fi
   fi
 fi
@@ -218,14 +224,24 @@ fi
 PROV_MARK="/schemas/provider/.ready-${PROVIDER_K8S_VERSION}"
 if [ ! -f "${PROV_MARK}" ]; then
   rm -rf /schemas/provider && mkdir -p /schemas/provider
-  crane export "xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:${PROVIDER_K8S_VERSION}" /tmp/provider.tar >/dev/null 2>&1
+  # Three attempts: a dropped connection must not look like an invalid Object.
+  for _i in 1 2 3; do
+    PULL=$(crane export "xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:${PROVIDER_K8S_VERSION}" /tmp/provider.tar 2>&1) && PULL="" && break
+    sleep 2
+  done
+  if [ -n "${PULL}" ]; then
+    echo "  ✗ provider-kubernetes ${PROVIDER_K8S_VERSION} could not be pulled:"
+    printf '%s\n' "${PULL}" | sed 's/^/      /'
+    exit 1
+  fi
   mkdir -p /tmp/provider-extract
   tar -xf /tmp/provider.tar -C /tmp/provider-extract package.yaml
   # Include the full group in the filename so the legacy and modern Object
   # CRDs (kubernetes.crossplane.io vs kubernetes.m.crossplane.io) don't collide.
   if ! PROVGEN=$(cd /schemas/provider && FILENAME_FORMAT="{kind}_{fullgroup}_{version}" openapi2jsonschema /tmp/provider-extract/package.yaml 2>&1); then
-    echo "  ! provider-kubernetes schema generation failed:"
+    echo "  ✗ provider-kubernetes schema generation failed:"
     printf '%s\n' "${PROVGEN}" | sed 's/^/      /'
+    OK=0
   fi
   : > "${PROV_MARK}"
 fi
@@ -326,7 +342,7 @@ for xr in examples/xr*.yaml; do
     status="${status}, render-ok"
 
     # Layer 2: Object wrapper
-    echo "${RENDERED}" | yq 'select(.kind == "Object")' > /tmp/objects.yaml
+    printf '%s\n' "${RENDERED}" | yq 'select(.kind == "Object")' > /tmp/objects.yaml
     if [ -s /tmp/objects.yaml ]; then
       if ERR=$(kubeconform -strict \
           -schema-location default \
@@ -346,8 +362,8 @@ for xr in examples/xr*.yaml; do
     # kind — see the schema generation above for why the whole XR cannot be.
     # A status the Composition never sets yields an empty file and is skipped.
     if [ -n "${XR_KIND}" ] && [ -s /tmp/status-crd.yaml ]; then
-      XR_VER=$(echo "${RENDERED}" | XR_KIND="${XR_KIND}" yq 'select(.kind == env(XR_KIND)) | .apiVersion' 2>/dev/null | head -1 | sed 's|.*/||')
-      echo "${RENDERED}" | XR_KIND="${XR_KIND}" yq 'select(.kind == env(XR_KIND)) | .status' > /tmp/xr-status.yaml 2>/dev/null
+      XR_VER=$(printf '%s\n' "${RENDERED}" | XR_KIND="${XR_KIND}" yq 'select(.kind == env(XR_KIND)) | .apiVersion' 2>/dev/null | head -1 | sed 's|.*/||')
+      printf '%s\n' "${RENDERED}" | XR_KIND="${XR_KIND}" yq 'select(.kind == env(XR_KIND)) | .status' > /tmp/xr-status.yaml 2>/dev/null
       if [ -n "${XR_VER}" ] && [ -s /tmp/xr-status.yaml ] && [ "$(cat /tmp/xr-status.yaml)" != "null" ]; then
         {
           echo "apiVersion: verify.local/${XR_VER}"
@@ -375,7 +391,7 @@ for xr in examples/xr*.yaml; do
     # harness has no schema for. -ignore-missing-schemas skips those (so they
     # don't hard-fail the layer) while still strictly validating any embedded
     # core Kubernetes resources whose schema kubeconform can resolve.
-    echo "${RENDERED}" | yq 'select(.kind == "Object") | .spec.forProvider.manifest' > /tmp/embedded.yaml
+    printf '%s\n' "${RENDERED}" | yq 'select(.kind == "Object") | .spec.forProvider.manifest' > /tmp/embedded.yaml
     if [ -s /tmp/embedded.yaml ]; then
       if ERR=$(kubeconform -strict -ignore-missing-schemas /tmp/embedded.yaml 2>&1); then
         status="${status}, embedded-valid"
@@ -403,7 +419,8 @@ for xr in examples/xr*.yaml; do
 done
 
 if [ "${FOUND_XR}" = "0" ]; then
-  echo "  (no examples/xr*.yaml found — Layers 1-3 skipped)"
+  echo "  ✗ no examples/xr*.yaml found, so nothing could be verified"
+  OK=0
 fi
 
 [ "${OK}" = "1" ] || exit 1

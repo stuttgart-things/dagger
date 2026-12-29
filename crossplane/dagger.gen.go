@@ -62,20 +62,28 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 func (r Crossplane) MarshalJSON() ([]byte, error) {
 	var concrete struct {
 		XplaneContainer *dagger.Container
+		CliVersion      string
+		CoreVersion     string
 	}
 	concrete.XplaneContainer = r.XplaneContainer
+	concrete.CliVersion = r.CliVersion
+	concrete.CoreVersion = r.CoreVersion
 	return json.Marshal(&concrete)
 }
 
 func (r *Crossplane) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
 		XplaneContainer *dagger.Container
+		CliVersion      string
+		CoreVersion     string
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
 	r.XplaneContainer = concrete.XplaneContainer
+	r.CliVersion = concrete.CliVersion
+	r.CoreVersion = concrete.CoreVersion
 	return nil
 }
 
@@ -173,20 +181,6 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 	switch parentName {
 	case "Crossplane":
 		switch fnName {
-		case "Constructor":
-			var parent Crossplane
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var xplaneContainer *dagger.Container
-			if inputArgs["xplaneContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["xplaneContainer"]), &xplaneContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg xplaneContainer", err))
-				}
-			}
-			return (*Crossplane).Constructor(&parent, ctx, xplaneContainer), nil
 		case "GenerateDefinition":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
@@ -207,14 +201,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg cliFlags", err))
 				}
 			}
-			return (*Crossplane).GenerateDefinition(&parent, ctx, kclSchema, cliFlags), nil
+			return (*Crossplane).GenerateDefinition(&parent, kclSchema, cliFlags), nil
 		case "GetXplaneContainer":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
-			return (*Crossplane).GetXplaneContainer(&parent, ctx), nil
+			return (*Crossplane).GetXplaneContainer(&parent), nil
 		case "InitCustomPackage":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
@@ -305,7 +299,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg singularName", err))
 				}
 			}
-			return (*Crossplane).ModifyDefinition(&parent, ctx, xrd, apiVersion, scope, deletePolicy, singularName), nil
+			return (*Crossplane).ModifyDefinition(&parent, xrd, apiVersion, scope, deletePolicy, singularName), nil
 		case "Package":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
@@ -319,7 +313,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
 				}
 			}
-			return (*Crossplane).Package(&parent, ctx, src), nil
+			return (*Crossplane).Package(&parent, src), nil
 		case "Push":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
@@ -361,7 +355,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg destination", err))
 				}
 			}
-			return (*Crossplane).Push(&parent, ctx, src, registry, username, password, destination), nil
+			return (*Crossplane).Push(&parent, ctx, src, registry, username, password, destination)
 		case "PushPreview":
 			var parent Crossplane
 			err = json.Unmarshal(parentJSON, &parent)
@@ -418,81 +412,106 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				}
 			}
 			return (*Crossplane).Verify(&parent, ctx, src, providerKubernetesVersion)
+		case "":
+			var parent Crossplane
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var xplaneContainer *dagger.Container
+			if inputArgs["xplaneContainer"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["xplaneContainer"]), &xplaneContainer)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg xplaneContainer", err))
+				}
+			}
+			var cliVersion string
+			if inputArgs["cliVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["cliVersion"]), &cliVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg cliVersion", err))
+				}
+			}
+			var coreVersion string
+			if inputArgs["coreVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["coreVersion"]), &coreVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg coreVersion", err))
+				}
+			}
+			return New(xplaneContainer, cliVersion, coreVersion), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Copyright © 2024 Patrick Hermann patrick.hermann@sva.de\n").
+			WithDescription("Crossplane builds, verifies and pushes packages of Crossplane.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Crossplane", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 12, 6)}).
-					WithFunction(
-						dag.Function("Constructor",
-							dag.TypeDef().WithObject("Crossplane")).
-							WithDescription("Constructor creates and returns a new Crossplane module instance").
-							WithSourceMap(dag.SourceMap("main.go", 17, 1)).
-							WithArg("xplaneContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "xplane container\nIt need contain xplane", SourceMap: dag.SourceMap("main.go", 22, 2)})).
+				dag.TypeDef().WithObject("Crossplane", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 8, 6)}).
 					WithFunction(
 						dag.Function("GenerateDefinition",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("GenerateXRD runs kcl2xrd with the given flags on the provided KCL schema file").
-							WithSourceMap(dag.SourceMap("xrd.go", 11, 1)).
-							WithArg("kclSchema", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 13, 2)}).
-							WithArg("cliFlags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "comma-separated flags, e.g., \"-i cloudinit.k,-v v1alpha1,-o cloudinit-xrd.yaml\"", SourceMap: dag.SourceMap("xrd.go", 16, 2)})).
+							WithDescription("GenerateDefinition creates a definition (XRD) from a KCL schema with kcl2xrd.").
+							WithSourceMap(dag.SourceMap("xrd.go", 10, 1)).
+							WithArg("kclSchema", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "File with the schema", SourceMap: dag.SourceMap("xrd.go", 12, 2)}).
+							WithArg("cliFlags", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Flags for kcl2xrd, separated by commas, e.g. \"-v v1beta1,--with-claims\".\nInput and output are set by the function", SourceMap: dag.SourceMap("xrd.go", 16, 2)})).
 					WithFunction(
 						dag.Function("GetXplaneContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("GetXplaneContainer returns the default image for Crossplane with crossplane and kcl2xrd installed").
-							WithSourceMap(dag.SourceMap("container.go", 158, 1))).
+							WithDescription("GetXplaneContainer returns the default container with crossplane,\ncrossplane-core, crane, kcl2xrd, kubeconform, openapi2jsonschema and yq.\n\nThe CLI and the core are separate programs since v2.3.0. The CLI needs the\ncore for render, and would start it as a container with the tag stable. That\ndoes not work in Dagger (#300), and the tag moves (#295, #331).").
+							WithSourceMap(dag.SourceMap("container.go", 44, 1))).
 					WithFunction(
 						dag.Function("InitCustomPackage",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("InitCustomPackage scaffolds a custom Crossplane package with templates and configuration\nParameters:\n  - packageName: Name of the package to create (required)\n  - kind: Composite Resource kind (optional, defaults to packageName)\n  - namespace: Kubernetes namespace (optional, defaults to \"crossplane-system\")\n  - dataYaml: YAML string with additional template data (optional)\n\nUsage: dagger call init-custom-package --package-name my-pvc --kind ClusterResourcePVC --namespace default --data-yaml '{\"storage\":\"10Gi\"}'").
-							WithSourceMap(dag.SourceMap("package.go", 40, 1)).
-							WithArg("packageName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 42, 2)}).
-							WithArg("kind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 43, 2)}).
-							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 44, 2)}).
-							WithArg("dataYaml", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 45, 2)})).
+							WithSourceMap(dag.SourceMap("package.go", 31, 1)).
+							WithArg("packageName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 33, 2)}).
+							WithArg("kind", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 34, 2)}).
+							WithArg("namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 35, 2)}).
+							WithArg("dataYaml", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 36, 2)})).
 					WithFunction(
 						dag.Function("InitPackage",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("Init Crossplane Package").
-							WithSourceMap(dag.SourceMap("package.go", 130, 1)).
-							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 130, 55)})).
+							WithSourceMap(dag.SourceMap("package.go", 121, 1)).
+							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 121, 55)})).
 					WithFunction(
 						dag.Function("ModifyDefinition",
 							dag.TypeDef().WithObject("File")).
-							WithSourceMap(dag.SourceMap("xrd.go", 58, 1)).
-							WithArg("xrd", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 60, 2)}).
-							WithArg("apiVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 63, 2), DefaultValue: dagger.JSON("\"apiextensions.crossplane.io/v2\"")}).
-							WithArg("scope", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 66, 2), DefaultValue: dagger.JSON("\"Namespaced\"")}).
-							WithArg("deletePolicy", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 69, 2), DefaultValue: dagger.JSON("\"Foreground\"")}).
-							WithArg("singularName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("xrd.go", 71, 2)})).
+							WithDescription("ModifyDefinition changes a definition (XRD), by default to one for\nCrossplane v2. Empty values are left as they are.").
+							WithSourceMap(dag.SourceMap("xrd.go", 43, 1)).
+							WithArg("xrd", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "File with the definition", SourceMap: dag.SourceMap("xrd.go", 45, 2)}).
+							WithArg("apiVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "API version", SourceMap: dag.SourceMap("xrd.go", 49, 2), DefaultValue: dagger.JSON("\"apiextensions.crossplane.io/v2\"")}).
+							WithArg("scope", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Scope: Namespaced, Cluster or LegacyCluster", SourceMap: dag.SourceMap("xrd.go", 53, 2), DefaultValue: dagger.JSON("\"Namespaced\"")}).
+							WithArg("deletePolicy", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Default for deleting composites: Foreground or Background", SourceMap: dag.SourceMap("xrd.go", 57, 2), DefaultValue: dagger.JSON("\"Foreground\"")}).
+							WithArg("singularName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Singular name of the resource", SourceMap: dag.SourceMap("xrd.go", 60, 2)})).
 					WithFunction(
 						dag.Function("Package",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("Package Crossplane Package").
+							WithDescription("Package builds a package and returns the directory with its .xpkg file.").
 							WithSourceMap(dag.SourceMap("package.go", 12, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("package.go", 12, 51)})).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the crossplane.yaml", SourceMap: dag.SourceMap("package.go", 14, 2)})).
 					WithFunction(
 						dag.Function("Push",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Push Crossplane Package").
-							WithSourceMap(dag.SourceMap("push.go", 11, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 13, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 14, 2)}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 15, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 16, 2)}).
-							WithArg("destination", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("push.go", 17, 2)})).
+							WithDescription("Push builds a package and pushes it. It returns the reference with its\ndigest.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 21, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the crossplane.yaml", SourceMap: dag.SourceMap("push.go", 24, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry to log in to, e.g. ghcr.io", SourceMap: dag.SourceMap("push.go", 26, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("push.go", 28, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("push.go", 30, 2)}).
+							WithArg("destination", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Reference of the package, e.g. ghcr.io/stuttgart-things/app:v1.0.0", SourceMap: dag.SourceMap("push.go", 32, 2)})).
 					WithFunction(
 						dag.Function("PushPreview",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("PushPreview builds a single Crossplane Configuration and pushes it to an\nephemeral, anonymous registry (ttl.sh by default) for try-it-on-a-cluster\npreview iteration — e.g. a per-PR preview package in CI.\n\nUnlike Push, it needs no credentials: ttl.sh accepts anonymous pushes and\nserves the image publicly for the duration encoded in the tag (`:24h`).\nThe package name is read from crossplane.yaml, so the caller only supplies\na path prefix and a TTL. It returns the ready-to-apply install manifest\n(a kind: Configuration whose spec.package points at the pushed ref).").
-							WithSourceMap(dag.SourceMap("push_preview.go", 19, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "a single Configuration directory (containing crossplane.yaml, apis/, examples/)", SourceMap: dag.SourceMap("push_preview.go", 22, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "registry to push the preview package to (must accept anonymous pushes)", SourceMap: dag.SourceMap("push_preview.go", 26, 2), DefaultValue: dagger.JSON("\"ttl.sh\"")}).
-							WithArg("prefix", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "path prefix under the registry, e.g. \"stuttgart-things/crossplane-configurations-pr42-abc1234\"", SourceMap: dag.SourceMap("push_preview.go", 28, 2)}).
-							WithArg("ttl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "image lifetime; for ttl.sh this is the tag (max 24h)", SourceMap: dag.SourceMap("push_preview.go", 32, 2), DefaultValue: dagger.JSON("\"24h\"")})).
+							WithDescription("PushPreview builds a package and pushes it without a login to a registry that\nkeeps it only for a while. It returns the manifest that installs it.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 54, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the crossplane.yaml", SourceMap: dag.SourceMap("push.go", 57, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry that allows pushes without a login", SourceMap: dag.SourceMap("push.go", 61, 2), DefaultValue: dagger.JSON("\"ttl.sh\"")}).
+							WithArg("prefix", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Path in the registry, e.g. stuttgart-things/crossplane-configurations-pr42-abc1234", SourceMap: dag.SourceMap("push.go", 63, 2)}).
+							WithArg("ttl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag. For ttl.sh, it is how long the package is kept, at most 24h", SourceMap: dag.SourceMap("push.go", 67, 2), DefaultValue: dagger.JSON("\"24h\"")})).
 					WithFunction(
 						dag.Function("Verify",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -500,7 +519,13 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							WithSourceMap(dag.SourceMap("verify.go", 44, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "a single Configuration directory (containing crossplane.yaml, apis/, examples/)", SourceMap: dag.SourceMap("verify.go", 47, 2)}).
 							WithArg("providerKubernetesVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "provider-kubernetes version whose CRD schemas are used for Layer 2.\nShould match the dependsOn entry in crossplane.yaml.", SourceMap: dag.SourceMap("verify.go", 52, 2), DefaultValue: dagger.JSON("\"v1.2.0\"")})).
-					WithField("XplaneContainer", dag.TypeDef().WithObject("Container"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 13, 2)})), nil
+					WithConstructor(
+						dag.Function("New",
+							dag.TypeDef().WithObject("Crossplane")).
+							WithSourceMap(dag.SourceMap("main.go", 17, 1)).
+							WithArg("xplaneContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Container with all tools to use instead of the default one", SourceMap: dag.SourceMap("main.go", 20, 2)}).
+							WithArg("cliVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of the crossplane CLI, from v2.3.0\nrenovate: datasource=github-releases depName=crossplane/cli", SourceMap: dag.SourceMap("main.go", 25, 2), DefaultValue: dagger.JSON("\"v2.4.1\"")}).
+							WithArg("coreVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of the Crossplane core that renders compositions, from v2.3.0\nrenovate: datasource=docker depName=xpkg.crossplane.io/crossplane/crossplane", SourceMap: dag.SourceMap("main.go", 30, 2), DefaultValue: dagger.JSON("\"v2.4.0\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

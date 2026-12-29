@@ -1,0 +1,9 @@
+---
+apiVersion: example.stuttgart-things.com/v1alpha1
+kind: Smoke
+metadata:
+  name: smoke
+  namespace: default
+spec:
+  # A backslash and a line break that the checks have to keep.
+  text: "C:\\new\nsecond line"

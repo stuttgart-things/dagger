@@ -17,14 +17,6 @@ type Crossplane struct { // crossplane (../../../../:0:0)
 	pushPreview *string
 	verify      *string
 }
-type WithCrossplaneFunc func(r *Crossplane) *Crossplane
-
-// With calls the provided function with current Crossplane.
-//
-// This is useful for reusability and readability by not breaking the calling chain.
-func (r *Crossplane) With(f WithCrossplaneFunc) *Crossplane {
-	return f(r)
-}
 
 func (r *Crossplane) WithGraphQLQuery(q *querybuilder.Selection) *Crossplane {
 	return &Crossplane{
@@ -32,35 +24,14 @@ func (r *Crossplane) WithGraphQLQuery(q *querybuilder.Selection) *Crossplane {
 	}
 }
 
-// CrossplaneConstructorOpts contains options for Crossplane.Constructor
-type CrossplaneConstructorOpts struct {
-	// xplane container
-	// It need contain xplane
-	XplaneContainer *Container
-}
-
-// Constructor creates and returns a new Crossplane module instance
-func (r *Crossplane) Constructor(opts ...CrossplaneConstructorOpts) *Crossplane {
-	q := r.query.Select("constructor")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `xplaneContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].XplaneContainer) {
-			q = q.Arg("xplaneContainer", opts[i].XplaneContainer)
-		}
-	}
-
-	return &Crossplane{
-		query: q,
-	}
-}
-
 // CrossplaneGenerateDefinitionOpts contains options for Crossplane.GenerateDefinition
 type CrossplaneGenerateDefinitionOpts struct {
-	// comma-separated flags, e.g., "-i cloudinit.k,-v v1alpha1,-o cloudinit-xrd.yaml"
+	// Flags for kcl2xrd, separated by commas, e.g. "-v v1beta1,--with-claims".
+	// Input and output are set by the function
 	CliFlags string
 }
 
-// GenerateXRD runs kcl2xrd with the given flags on the provided KCL schema file
+// GenerateDefinition creates a definition (XRD) from a KCL schema with kcl2xrd.
 func (r *Crossplane) GenerateDefinition(kclSchema *File, opts ...CrossplaneGenerateDefinitionOpts) *File {
 	assertNotNil("kclSchema", kclSchema)
 	q := r.query.Select("generateDefinition")
@@ -77,7 +48,12 @@ func (r *Crossplane) GenerateDefinition(kclSchema *File, opts ...CrossplaneGener
 	}
 }
 
-// GetXplaneContainer returns the default image for Crossplane with crossplane and kcl2xrd installed
+// GetXplaneContainer returns the default container with crossplane,
+// crossplane-core, crane, kcl2xrd, kubeconform, openapi2jsonschema and yq.
+//
+// The CLI and the core are separate programs since v2.3.0. The CLI needs the
+// core for render, and would start it as a container with the tag stable. That
+// does not work in Dagger (#300), and the tag moves (#295, #331).
 func (r *Crossplane) GetXplaneContainer() *Container {
 	q := r.query.Select("getXplaneContainer")
 
@@ -167,19 +143,24 @@ func (r *Crossplane) InitPackage(name string) *Directory {
 
 // CrossplaneModifyDefinitionOpts contains options for Crossplane.ModifyDefinition
 type CrossplaneModifyDefinitionOpts struct {
-
+	// API version
+	//
 	// Default: "apiextensions.crossplane.io/v2"
 	APIVersion string
-
+	// Scope: Namespaced, Cluster or LegacyCluster
+	//
 	// Default: "Namespaced"
 	Scope string
-
+	// Default for deleting composites: Foreground or Background
+	//
 	// Default: "Foreground"
 	DeletePolicy string
-
+	// Singular name of the resource
 	SingularName string
 }
 
+// ModifyDefinition changes a definition (XRD), by default to one for
+// Crossplane v2. Empty values are left as they are.
 func (r *Crossplane) ModifyDefinition(xrd *File, opts ...CrossplaneModifyDefinitionOpts) *File {
 	assertNotNil("xrd", xrd)
 	q := r.query.Select("modifyDefinition")
@@ -208,7 +189,7 @@ func (r *Crossplane) ModifyDefinition(xrd *File, opts ...CrossplaneModifyDefinit
 	}
 }
 
-// Package Crossplane Package
+// Package builds a package and returns the directory with its .xpkg file.
 func (r *Crossplane) Package(src *Directory) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("package")
@@ -219,7 +200,8 @@ func (r *Crossplane) Package(src *Directory) *Directory {
 	}
 }
 
-// Push Crossplane Package
+// Push builds a package and pushes it. It returns the reference with its
+// digest.
 func (r *Crossplane) Push(ctx context.Context, src *Directory, registry string, username string, password *Secret, destination string) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
@@ -241,25 +223,18 @@ func (r *Crossplane) Push(ctx context.Context, src *Directory, registry string, 
 
 // CrossplanePushPreviewOpts contains options for Crossplane.PushPreview
 type CrossplanePushPreviewOpts struct {
-	// registry to push the preview package to (must accept anonymous pushes)
+	// Registry that allows pushes without a login
 	//
 	// Default: "ttl.sh"
 	Registry string
-	// image lifetime; for ttl.sh this is the tag (max 24h)
+	// Tag. For ttl.sh, it is how long the package is kept, at most 24h
 	//
 	// Default: "24h"
 	TTL string
 }
 
-// PushPreview builds a single Crossplane Configuration and pushes it to an
-// ephemeral, anonymous registry (ttl.sh by default) for try-it-on-a-cluster
-// preview iteration — e.g. a per-PR preview package in CI.
-//
-// Unlike Push, it needs no credentials: ttl.sh accepts anonymous pushes and
-// serves the image publicly for the duration encoded in the tag (`:24h`).
-// The package name is read from crossplane.yaml, so the caller only supplies
-// a path prefix and a TTL. It returns the ready-to-apply install manifest
-// (a kind: Configuration whose spec.package points at the pushed ref).
+// PushPreview builds a package and pushes it without a login to a registry that
+// keeps it only for a while. It returns the manifest that installs it.
 func (r *Crossplane) PushPreview(ctx context.Context, src *Directory, prefix string, opts ...CrossplanePushPreviewOpts) (string, error) {
 	assertNotNil("src", src)
 	if r.pushPreview != nil {
@@ -343,16 +318,38 @@ func (r *Crossplane) Verify(ctx context.Context, src *Directory, opts ...Crosspl
 	return response, q.Execute(ctx)
 }
 
-func (r *Crossplane) XplaneContainer() *Container {
-	q := r.query.Select("xplaneContainer")
-
-	return &Container{
-		query: q,
-	}
+// CrossplaneOpts contains options for Query.Crossplane
+type CrossplaneOpts struct {
+	// Container with all tools to use instead of the default one
+	XplaneContainer *Container
+	// Version of the crossplane CLI, from v2.3.0
+	// renovate: datasource=github-releases depName=crossplane/cli
+	//
+	// Default: "v2.4.1"
+	CliVersion string
+	// Version of the Crossplane core that renders compositions, from v2.3.0
+	// renovate: datasource=docker depName=xpkg.crossplane.io/crossplane/crossplane
+	//
+	// Default: "v2.4.0"
+	CoreVersion string
 }
 
-func (r *Query) Crossplane() *Crossplane { // crossplane (../../../../:0:0)
+func (r *Query) Crossplane(opts ...CrossplaneOpts) *Crossplane { // crossplane (../../../../:0:0)
 	q := r.query.Select("crossplane")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `xplaneContainer` optional argument
+		if !querybuilder.IsZeroValue(opts[i].XplaneContainer) {
+			q = q.Arg("xplaneContainer", opts[i].XplaneContainer)
+		}
+		// `cliVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].CliVersion) {
+			q = q.Arg("cliVersion", opts[i].CliVersion)
+		}
+		// `coreVersion` optional argument
+		if !querybuilder.IsZeroValue(opts[i].CoreVersion) {
+			q = q.Arg("coreVersion", opts[i].CoreVersion)
+		}
+	}
 
 	return &Crossplane{
 		query: q,
