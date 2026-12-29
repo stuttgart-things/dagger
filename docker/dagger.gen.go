@@ -61,25 +61,21 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 
 func (r Docker) MarshalJSON() ([]byte, error) {
 	var concrete struct {
-		BaseHadolintContainer *dagger.Container
-		BuildContainer        *dagger.Container
+		HadolintContainer *dagger.Container
 	}
-	concrete.BaseHadolintContainer = r.BaseHadolintContainer
-	concrete.BuildContainer = r.BuildContainer
+	concrete.HadolintContainer = r.HadolintContainer
 	return json.Marshal(&concrete)
 }
 
 func (r *Docker) UnmarshalJSON(bs []byte) error {
 	var concrete struct {
-		BaseHadolintContainer *dagger.Container
-		BuildContainer        *dagger.Container
+		HadolintContainer *dagger.Container
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseHadolintContainer = concrete.BaseHadolintContainer
-	r.BuildContainer = concrete.BuildContainer
+	r.HadolintContainer = concrete.HadolintContainer
 	return nil
 }
 
@@ -224,7 +220,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg withDirectories", err))
 				}
 			}
-			return (*Docker).Build(&parent, src, dockerfile, withDirectories), nil
+			var buildArgs []string
+			if inputArgs["buildArgs"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["buildArgs"]), &buildArgs)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg buildArgs", err))
+				}
+			}
+			return (*Docker).Build(&parent, src, dockerfile, withDirectories, buildArgs)
 		case "BuildAndPush":
 			var parent Docker
 			err = json.Unmarshal(parentJSON, &parent)
@@ -287,14 +290,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg withDirectories", err))
 				}
 			}
-			return (*Docker).BuildAndPush(&parent, ctx, source, repositoryName, tag, registryUsername, registryPassword, registryUrl, dockerfile, withDirectories)
-		case "GetBaseHadolintContainer":
-			var parent Docker
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			var buildArgs []string
+			if inputArgs["buildArgs"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["buildArgs"]), &buildArgs)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg buildArgs", err))
+				}
 			}
-			return (*Docker).GetBaseHadolintContainer(&parent), nil
+			return (*Docker).BuildAndPush(&parent, ctx, source, repositoryName, tag, registryUsername, registryPassword, registryUrl, dockerfile, withDirectories, buildArgs)
 		case "Lint":
 			var parent Docker
 			err = json.Unmarshal(parentJSON, &parent)
@@ -378,6 +381,13 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
+			var hadolintVersion string
+			if inputArgs["hadolintVersion"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["hadolintVersion"]), &hadolintVersion)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg hadolintVersion", err))
+				}
+			}
 			var baseHadolintContainer *dagger.Container
 			if inputArgs["baseHadolintContainer"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["baseHadolintContainer"]), &baseHadolintContainer)
@@ -385,14 +395,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg baseHadolintContainer", err))
 				}
 			}
-			var buildContainer *dagger.Container
-			if inputArgs["buildContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["buildContainer"]), &buildContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg buildContainer", err))
-				}
-			}
-			return New(baseHadolintContainer, buildContainer), nil
+			return New(hadolintVersion, baseHadolintContainer), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
@@ -452,76 +455,77 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Docker module for container image handling\n\nThis module provides Docker-related functionality using Dagger. It supports\nbuilding Docker images (optionally with extra directories), performing lint\nchecks with Hadolint, and pushing built images to a container registry.\n\nThe module allows you to inject a custom base container for Hadolint, or\na custom container for advanced build scenarios that require specific\nbuild arguments or tooling.\n\nTypical usage includes:\n  - Building a Docker image from a provided source and Dockerfile\n  - Optionally attaching extra directories to the build context\n  - Authenticating and pushing the image to a Docker registry\n\nThis module is designed to be used as part of a CI/CD pipeline, either via\nthe Dagger CLI or any supported Dagger SDK.\n").
+			WithDescription("Docker lints Dockerfiles, builds images from them and pushes them to a\nregistry. It also collects Alpine packages for an offline installation.\n\nPushing is never cached: a cached call would report a push that was never\nmade.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Docker", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 27, 6)}).
+				dag.TypeDef().WithObject("Docker", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 12, 6)}).
 					WithFunction(
 						dag.Function("Build",
 							dag.TypeDef().WithObject("ImageBuild")).
-							WithDescription("Build permit to build image from Dockerfile").
-							WithSourceMap(dag.SourceMap("build.go", 8, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "the source directory", SourceMap: dag.SourceMap("build.go", 10, 2)}).
-							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The dockerfile path", SourceMap: dag.SourceMap("build.go", 14, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
-							WithArg("withDirectories", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("Directory")).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Set extra directories", SourceMap: dag.SourceMap("build.go", 17, 2)})).
+							WithDescription("Build builds an image from a Dockerfile.").
+							WithSourceMap(dag.SourceMap("build.go", 21, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context", SourceMap: dag.SourceMap("build.go", 23, 2)}).
+							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the Dockerfile in the source", SourceMap: dag.SourceMap("build.go", 27, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
+							WithArg("withDirectories", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("Directory")).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directories whose content is added to the root of the build context", SourceMap: dag.SourceMap("build.go", 30, 2)}).
+							WithArg("buildArgs", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build arguments as NAME=VALUE. Not for secrets: they stay in the image history", SourceMap: dag.SourceMap("build.go", 33, 2)})).
 					WithFunction(
 						dag.Function("BuildAndPush",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithSourceMap(dag.SourceMap("main.go", 63, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "The source directory", SourceMap: dag.SourceMap("main.go", 66, 2)}).
-							WithArg("repositoryName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The repository name", SourceMap: dag.SourceMap("main.go", 68, 2)}).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "tag", SourceMap: dag.SourceMap("main.go", 70, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The registry username", SourceMap: dag.SourceMap("main.go", 73, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The registry password", SourceMap: dag.SourceMap("main.go", 76, 2)}).
-							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The registry URL", SourceMap: dag.SourceMap("main.go", 78, 2)}).
-							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Dockerfile path", SourceMap: dag.SourceMap("main.go", 82, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
-							WithArg("withDirectories", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("Directory")).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Set extra directories", SourceMap: dag.SourceMap("main.go", 85, 2)})).
-					WithFunction(
-						dag.Function("GetBaseHadolintContainer",
-							dag.TypeDef().WithObject("Container")).
-							WithDescription("GetBaseHadolintContainer return the default image for hadolint").
-							WithSourceMap(dag.SourceMap("main.go", 58, 1))).
+							WithDescription("BuildAndPush builds an image from a Dockerfile, pushes it and returns a\nmessage with its reference.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 49, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context", SourceMap: dag.SourceMap("push.go", 52, 2)}).
+							WithArg("repositoryName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository, e.g. stuttgart-things/test", SourceMap: dag.SourceMap("push.go", 54, 2)}).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag. The \"+\" of a semantic version is not allowed in tags and becomes \"-\"", SourceMap: dag.SourceMap("push.go", 56, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("push.go", 59, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("push.go", 62, 2)}).
+							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry, e.g. ghcr.io", SourceMap: dag.SourceMap("push.go", 64, 2)}).
+							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the Dockerfile in the source", SourceMap: dag.SourceMap("push.go", 68, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
+							WithArg("withDirectories", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("Directory")).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directories whose content is added to the root of the build context", SourceMap: dag.SourceMap("push.go", 71, 2)}).
+							WithArg("buildArgs", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build arguments as NAME=VALUE. Not for secrets: they stay in the image history", SourceMap: dag.SourceMap("push.go", 74, 2)})).
 					WithFunction(
 						dag.Function("Lint",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Lint permit to lint dockerfile image").
-							WithSourceMap(dag.SourceMap("lint.go", 18, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "the src directory", SourceMap: dag.SourceMap("lint.go", 21, 2)}).
-							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The dockerfile path", SourceMap: dag.SourceMap("lint.go", 24, 2)}).
-							WithArg("threshold", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The failure threshold", SourceMap: dag.SourceMap("lint.go", 27, 2)})).
+							WithDescription("Lint checks a Dockerfile with hadolint and returns the findings. It fails if\none of them reaches the threshold. A .hadolint.yaml in the source is used.").
+							WithSourceMap(dag.SourceMap("lint.go", 11, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the Dockerfile", SourceMap: dag.SourceMap("lint.go", 14, 2)}).
+							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the Dockerfile in the source", SourceMap: dag.SourceMap("lint.go", 18, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
+							WithArg("threshold", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Lowest severity that fails: error, warning, info, style, ignore or none", SourceMap: dag.SourceMap("lint.go", 22, 2), DefaultValue: dagger.JSON("\"error\"")})).
 					WithFunction(
 						dag.Function("MirrorApkPackages",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("MirrorApkPackages fetches APK packages and their dependencies from an Alpine-based image\nand creates a mirror archive suitable for offline installation").
-							WithSourceMap(dag.SourceMap("mirror.go", 12, 1)).
-							WithArg("image", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Alpine-based Docker image (e.g., \"python:3.13.7-alpine\", \"alpine:3.18\")", SourceMap: dag.SourceMap("mirror.go", 17, 2), DefaultValue: dagger.JSON("\"python:3.13.7-alpine\"")}).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source directory containing packages.yaml file", SourceMap: dag.SourceMap("mirror.go", 20, 2)}).
-							WithArg("apkPackages", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated list of APK packages to fetch (e.g., \"curl,wget\")", SourceMap: dag.SourceMap("mirror.go", 23, 2)}).
-							WithArg("packagesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML file containing package list (packages: [pkg1, pkg2])", SourceMap: dag.SourceMap("mirror.go", 26, 2)}).
-							WithArg("apkRepo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Alpine repository: main, community, or testing", SourceMap: dag.SourceMap("mirror.go", 30, 2), DefaultValue: dagger.JSON("\"main\"")}).
-							WithArg("archiveName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the output archive file (without extension)", SourceMap: dag.SourceMap("mirror.go", 34, 2), DefaultValue: dagger.JSON("\"apk-packages\"")})).
+							WithDescription("MirrorApkPackages downloads Alpine packages with all dependencies and\nreturns them as a zip archive that apk can install from without a network.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("mirror.go", 81, 1)).
+							WithArg("image", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Alpine-based image, its Alpine version decides about the packages", SourceMap: dag.SourceMap("mirror.go", 86, 2), DefaultValue: dagger.JSON("\"python:3.13.7-alpine\"")}).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with a packages.yaml, used if packages-file is not set", SourceMap: dag.SourceMap("mirror.go", 89, 2)}).
+							WithArg("apkPackages", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Packages, separated by commas. Used if no file is given", SourceMap: dag.SourceMap("mirror.go", 92, 2)}).
+							WithArg("packagesFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML file with a list \"packages\"", SourceMap: dag.SourceMap("mirror.go", 95, 2)}).
+							WithArg("apkRepo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Alpine repository: main or community, which includes main", SourceMap: dag.SourceMap("mirror.go", 99, 2), DefaultValue: dagger.JSON("\"main\"")}).
+							WithArg("archiveName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the archive without extension", SourceMap: dag.SourceMap("mirror.go", 103, 2), DefaultValue: dagger.JSON("\"apk-packages\"")})).
 					WithConstructor(
 						dag.Function("New",
 							dag.TypeDef().WithObject("Docker")).
-							WithSourceMap(dag.SourceMap("main.go", 34, 1)).
-							WithArg("baseHadolintContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "base hadolint container\nIt need contain hadolint", SourceMap: dag.SourceMap("main.go", 38, 2)}).
-							WithArg("buildContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The external build of container\nUseful when need build args", SourceMap: dag.SourceMap("main.go", 42, 2)}))).
+							WithSourceMap(dag.SourceMap("main.go", 17, 1)).
+							WithArg("hadolintVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of hadolint\nrenovate: datasource=docker depName=ghcr.io/hadolint/hadolint", SourceMap: dag.SourceMap("main.go", 22, 2), DefaultValue: dagger.JSON("\"v2.17.0\"")}).
+							WithArg("baseHadolintContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Container with /bin/hadolint to use instead of the official image", SourceMap: dag.SourceMap("main.go", 25, 2)}))).
 			WithObject(
-				dag.TypeDef().WithObject("ImageBuild", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("push.go", 13, 6)}).
+				dag.TypeDef().WithObject("ImageBuild", dagger.TypeDefWithObjectOpts{Description: "ImageBuild is a built image that can be inspected or pushed.", SourceMap: dag.SourceMap("build.go", 10, 6)}).
 					WithFunction(
 						dag.Function("GetContainer",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("GetContainer permit to get the container").
-							WithSourceMap(dag.SourceMap("push.go", 19, 1))).
+							WithDescription("GetContainer returns the image as a container.").
+							WithSourceMap(dag.SourceMap("build.go", 16, 1))).
 					WithFunction(
 						dag.Function("Push",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Push permits pushing an image to a registry, with support for insecure registries").
-							WithSourceMap(dag.SourceMap("push.go", 24, 1)).
-							WithArg("repositoryName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The repository name", SourceMap: dag.SourceMap("push.go", 27, 2)}).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The tag", SourceMap: dag.SourceMap("push.go", 29, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The registry username", SourceMap: dag.SourceMap("push.go", 32, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "The registry password", SourceMap: dag.SourceMap("push.go", 35, 2)}).
-							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "The registry URL", SourceMap: dag.SourceMap("push.go", 37, 2)}))), nil
+							WithDescription("Push pushes the image and returns its reference with tag and digest.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("push.go", 13, 1)).
+							WithArg("repositoryName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Repository, e.g. stuttgart-things/test", SourceMap: dag.SourceMap("push.go", 16, 2)}).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag. The \"+\" of a semantic version is not allowed in tags and becomes \"-\"", SourceMap: dag.SourceMap("push.go", 18, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("push.go", 21, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry", SourceMap: dag.SourceMap("push.go", 24, 2)}).
+							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Registry, e.g. ghcr.io", SourceMap: dag.SourceMap("push.go", 26, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
