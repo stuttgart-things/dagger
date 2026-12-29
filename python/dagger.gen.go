@@ -278,7 +278,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg date", err))
 				}
 			}
-			return (*Python).BuildImage(&parent, ctx, src, dockerfile, version, commit, date), nil
+			return (*Python).BuildImage(&parent, src, dockerfile, version, commit, date), nil
 		case "FormatCheck":
 			var parent Python
 			err = json.Unmarshal(parentJSON, &parent)
@@ -466,79 +466,80 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Reusable Dagger module for Python CI/CD workflows.\n\nProvides lint, test, format check, security scan, and Docker image build\nfunctions for Python projects. Uses ruff for linting/formatting,\npytest for testing, and bandit for security scanning.\n").
+			WithDescription("Python lints, tests and scans Python projects, and builds their images.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Python", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 15, 6)}).
+				dag.TypeDef().WithObject("Python", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 13, 6)}).
 					WithFunction(
 						dag.Function("BuildAndPushImage",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("BuildAndPushImage builds and pushes a Docker image to a registry").
-							WithSourceMap(dag.SourceMap("main.go", 195, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context directory", SourceMap: dag.SourceMap("main.go", 198, 2)}).
-							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Full image reference (e.g., ghcr.io/org/image:tag)", SourceMap: dag.SourceMap("main.go", 200, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "Registry authentication token", SourceMap: dag.SourceMap("main.go", 202, 2)}).
-							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 205, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 208, 2), DefaultValue: dagger.JSON("\"dev\"")}).
-							WithArg("commit", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 211, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
-							WithArg("date", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 214, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
-							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 217, 2), DefaultValue: dagger.JSON("\"ghcr.io\"")}).
-							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 220, 2), DefaultValue: dagger.JSON("\"\"")})).
+							WithDescription("BuildAndPushImage builds an image from a Dockerfile and pushes it. It returns\nthe reference with its digest.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 187, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context", SourceMap: dag.SourceMap("main.go", 190, 2)}).
+							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Reference of the image, e.g. ghcr.io/org/image:tag", SourceMap: dag.SourceMap("main.go", 192, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password for the registry. Needs a username", SourceMap: dag.SourceMap("main.go", 195, 2)}).
+							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the Dockerfile in the build context", SourceMap: dag.SourceMap("main.go", 199, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument VERSION", SourceMap: dag.SourceMap("main.go", 203, 2), DefaultValue: dagger.JSON("\"dev\"")}).
+							WithArg("commit", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument COMMIT", SourceMap: dag.SourceMap("main.go", 207, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
+							WithArg("date", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument DATE", SourceMap: dag.SourceMap("main.go", 211, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
+							WithArg("registryUrl", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to, by default that of the image", SourceMap: dag.SourceMap("main.go", 214, 2)}).
+							WithArg("username", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("main.go", 217, 2)})).
 					WithFunction(
 						dag.Function("BuildImage",
 							dag.TypeDef().WithObject("Container")).
-							WithDescription("BuildImage builds a Docker image from a Dockerfile").
-							WithSourceMap(dag.SourceMap("main.go", 167, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context directory (must contain Dockerfile)", SourceMap: dag.SourceMap("main.go", 170, 2)}).
-							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 173, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 176, 2), DefaultValue: dagger.JSON("\"dev\"")}).
-							WithArg("commit", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 179, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
-							WithArg("date", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 182, 2), DefaultValue: dagger.JSON("\"unknown\"")})).
+							WithDescription("BuildImage builds an image from a Dockerfile.").
+							WithSourceMap(dag.SourceMap("main.go", 154, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Build context", SourceMap: dag.SourceMap("main.go", 156, 2)}).
+							WithArg("dockerfile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the Dockerfile in the build context", SourceMap: dag.SourceMap("main.go", 160, 2), DefaultValue: dagger.JSON("\"Dockerfile\"")}).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument VERSION", SourceMap: dag.SourceMap("main.go", 164, 2), DefaultValue: dagger.JSON("\"dev\"")}).
+							WithArg("commit", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument COMMIT", SourceMap: dag.SourceMap("main.go", 168, 2), DefaultValue: dagger.JSON("\"unknown\"")}).
+							WithArg("date", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Build argument DATE", SourceMap: dag.SourceMap("main.go", 172, 2), DefaultValue: dagger.JSON("\"unknown\"")})).
 					WithFunction(
 						dag.Function("FormatCheck",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("FormatCheck runs ruff format check (non-modifying) on Python source code").
-							WithSourceMap(dag.SourceMap("main.go", 45, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Python source directory", SourceMap: dag.SourceMap("main.go", 48, 2)}).
-							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 51, 2), DefaultValue: dagger.JSON("\"3.12-slim\"")}).
-							WithArg("ruffVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 54, 2), DefaultValue: dagger.JSON("\"0.8.6\"")}).
-							WithArg("paths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated list of paths to check", SourceMap: dag.SourceMap("main.go", 58, 2), DefaultValue: dagger.JSON("\"src/,tests/\"")})).
+							WithDescription("FormatCheck checks the format with ruff, without changing anything.").
+							WithSourceMap(dag.SourceMap("main.go", 40, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 43, 2)}).
+							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image python\nrenovate: datasource=docker depName=python", SourceMap: dag.SourceMap("main.go", 48, 2), DefaultValue: dagger.JSON("\"3.14.11-slim\"")}).
+							WithArg("ruffVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of ruff\nrenovate: datasource=pypi depName=ruff", SourceMap: dag.SourceMap("main.go", 53, 2), DefaultValue: dagger.JSON("\"0.17.8\"")}).
+							WithArg("paths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Paths to check, separated by commas", SourceMap: dag.SourceMap("main.go", 57, 2), DefaultValue: dagger.JSON("\"src/,tests/\"")})).
 					WithFunction(
 						dag.Function("Lint",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Lint runs ruff linter on Python source code").
-							WithSourceMap(dag.SourceMap("main.go", 18, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Python source directory", SourceMap: dag.SourceMap("main.go", 21, 2)}).
-							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 24, 2), DefaultValue: dagger.JSON("\"3.12-slim\"")}).
-							WithArg("ruffVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 27, 2), DefaultValue: dagger.JSON("\"0.8.6\"")}).
-							WithArg("paths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Comma-separated list of paths to lint", SourceMap: dag.SourceMap("main.go", 31, 2), DefaultValue: dagger.JSON("\"src/,tests/\"")})).
+							WithDescription("Lint runs the linter of ruff.").
+							WithSourceMap(dag.SourceMap("main.go", 16, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 19, 2)}).
+							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image python\nrenovate: datasource=docker depName=python", SourceMap: dag.SourceMap("main.go", 24, 2), DefaultValue: dagger.JSON("\"3.14.11-slim\"")}).
+							WithArg("ruffVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of ruff\nrenovate: datasource=pypi depName=ruff", SourceMap: dag.SourceMap("main.go", 29, 2), DefaultValue: dagger.JSON("\"0.17.8\"")}).
+							WithArg("paths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Paths to lint, separated by commas", SourceMap: dag.SourceMap("main.go", 33, 2), DefaultValue: dagger.JSON("\"src/,tests/\"")})).
 					WithFunction(
 						dag.Function("SecurityScan",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("SecurityScan runs bandit Python security scanner").
-							WithSourceMap(dag.SourceMap("main.go", 141, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Python source directory", SourceMap: dag.SourceMap("main.go", 144, 2)}).
-							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 147, 2), DefaultValue: dagger.JSON("\"3.12-slim\"")}).
-							WithArg("banditVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 150, 2), DefaultValue: dagger.JSON("\"1.8.3\"")}).
-							WithArg("scanPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path to scan", SourceMap: dag.SourceMap("main.go", 154, 2), DefaultValue: dagger.JSON("\"src/\"")})).
+							WithDescription("SecurityScan searches for insecure code with bandit. Findings from medium\nseverity on are an error.").
+							WithSourceMap(dag.SourceMap("main.go", 121, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 124, 2)}).
+							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image python\nrenovate: datasource=docker depName=python", SourceMap: dag.SourceMap("main.go", 129, 2), DefaultValue: dagger.JSON("\"3.14.11-slim\"")}).
+							WithArg("banditVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of bandit\nrenovate: datasource=pypi depName=bandit", SourceMap: dag.SourceMap("main.go", 134, 2), DefaultValue: dagger.JSON("\"1.9.4\"")}).
+							WithArg("scanPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path to scan", SourceMap: dag.SourceMap("main.go", 138, 2), DefaultValue: dagger.JSON("\"src/\"")})).
 					WithFunction(
 						dag.Function("Test",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Test runs pytest on the Python source code").
-							WithSourceMap(dag.SourceMap("main.go", 72, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Python source directory", SourceMap: dag.SourceMap("main.go", 75, 2)}).
-							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 78, 2), DefaultValue: dagger.JSON("\"3.12-slim\"")}).
-							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path to test directory", SourceMap: dag.SourceMap("main.go", 82, 2), DefaultValue: dagger.JSON("\"tests/\"")}).
-							WithArg("installExtra", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Extra pip install specifier (e.g., \".[dev]\" or \"-r requirements-dev.txt\")", SourceMap: dag.SourceMap("main.go", 86, 2), DefaultValue: dagger.JSON("\"\"")})).
+							WithDescription("Test installs the project and runs pytest.").
+							WithSourceMap(dag.SourceMap("main.go", 64, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 67, 2)}).
+							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image python\nrenovate: datasource=docker depName=python", SourceMap: dag.SourceMap("main.go", 72, 2), DefaultValue: dagger.JSON("\"3.14.11-slim\"")}).
+							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the tests", SourceMap: dag.SourceMap("main.go", 76, 2), DefaultValue: dagger.JSON("\"tests/\"")}).
+							WithArg("installExtra", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to install, as arguments of pip install separated by spaces, e.g.\n\"-r requirements-dev.txt\". Has to include pytest", SourceMap: dag.SourceMap("main.go", 81, 2), DefaultValue: dagger.JSON("\".[dev]\"")})).
 					WithFunction(
 						dag.Function("TestWithCoverage",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("TestWithCoverage runs pytest with coverage reporting").
-							WithSourceMap(dag.SourceMap("main.go", 104, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Python source directory", SourceMap: dag.SourceMap("main.go", 107, 2)}).
-							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 110, 2), DefaultValue: dagger.JSON("\"3.12-slim\"")}).
-							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path to test directory", SourceMap: dag.SourceMap("main.go", 114, 2), DefaultValue: dagger.JSON("\"tests/\"")}).
-							WithArg("installExtra", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Extra pip install specifier", SourceMap: dag.SourceMap("main.go", 118, 2), DefaultValue: dagger.JSON("\"\"")}).
-							WithArg("coveragePath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Source path for coverage measurement", SourceMap: dag.SourceMap("main.go", 122, 2), DefaultValue: dagger.JSON("\"src/\"")}))), nil
+							WithDescription("TestWithCoverage installs the project, runs pytest and reports the coverage.").
+							WithSourceMap(dag.SourceMap("main.go", 89, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory of the project", SourceMap: dag.SourceMap("main.go", 92, 2)}).
+							WithArg("pythonVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Tag of the image python\nrenovate: datasource=docker depName=python", SourceMap: dag.SourceMap("main.go", 97, 2), DefaultValue: dagger.JSON("\"3.14.11-slim\"")}).
+							WithArg("testPath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the tests", SourceMap: dag.SourceMap("main.go", 101, 2), DefaultValue: dagger.JSON("\"tests/\"")}).
+							WithArg("installExtra", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "What to install, as arguments of pip install separated by spaces, e.g.\n\"-r requirements-dev.txt\". Has to include pytest", SourceMap: dag.SourceMap("main.go", 106, 2), DefaultValue: dagger.JSON("\".[dev]\"")}).
+							WithArg("coveragePath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the code whose coverage is measured", SourceMap: dag.SourceMap("main.go", 110, 2), DefaultValue: dagger.JSON("\"src/\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
