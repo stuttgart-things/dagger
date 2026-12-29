@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
-// AssignIP assigns an IP address to a cluster
+// AssignIP assigns a specific IP address to a cluster. It OVERWRITES an
+// existing assignment, reserve-ip with --ip does not.
 func (c *Clusterbook) AssignIP(
 	ctx context.Context,
 	// clusterbook server address (e.g. "localhost:8080")
@@ -23,14 +26,34 @@ func (c *Clusterbook) AssignIP(
 	// create a DNS record for this assignment
 	// +optional
 	createDns bool,
+	// TTL in seconds after which the assignment is reclaimed (0 = permanent)
+	// +optional
+	leaseDurationSeconds int,
 ) (string, error) {
-	body := map[string]interface{}{
-		"ip":         ip,
-		"cluster":    cluster,
-		"status":     status,
-		"create_dns": createDns,
-	}
-	return c.doPost(ctx, server, fmt.Sprintf("/api/v1/networks/%s/assign", networkKey), body)
+	return c.request(ctx, http.MethodPost, server, map[string]any{
+		"ip":                     ip,
+		"cluster":                cluster,
+		"status":                 status,
+		"create_dns":             createDns,
+		"lease_duration_seconds": leaseDurationSeconds,
+	}, "networks", networkKey, "assign")
+}
+
+// RenewIP extends the lease of an assigned IP address
+func (c *Clusterbook) RenewIP(
+	ctx context.Context,
+	// clusterbook server address (e.g. "localhost:8080")
+	server string,
+	// network key (e.g. "10.31.103")
+	networkKey string,
+	// full IP address (e.g. "10.31.103.5")
+	ip string,
+	// TTL in seconds from now after which the assignment is reclaimed
+	leaseDurationSeconds int,
+) (string, error) {
+	return c.request(ctx, http.MethodPost, server, map[string]any{
+		"lease_duration_seconds": leaseDurationSeconds,
+	}, "networks", networkKey, "ips", ip, "renew")
 }
 
 // ReleaseIP releases an IP address back to the available pool
@@ -43,10 +66,7 @@ func (c *Clusterbook) ReleaseIP(
 	// full IP address (e.g. "10.31.103.5")
 	ip string,
 ) (string, error) {
-	body := map[string]interface{}{
-		"ip": ip,
-	}
-	return c.doPost(ctx, server, fmt.Sprintf("/api/v1/networks/%s/release", networkKey), body)
+	return c.request(ctx, http.MethodPost, server, map[string]any{"ip": ip}, "networks", networkKey, "release")
 }
 
 // AddIPs adds IPs to an existing network
@@ -59,10 +79,7 @@ func (c *Clusterbook) AddIPs(
 	// list of last-octet IPs to add (e.g. ["11","12","13"])
 	ips []string,
 ) (string, error) {
-	body := map[string]interface{}{
-		"ips": ips,
-	}
-	return c.doPost(ctx, server, fmt.Sprintf("/api/v1/networks/%s/ips/add", networkKey), body)
+	return c.request(ctx, http.MethodPost, server, map[string]any{"ips": ips}, "networks", networkKey, "ips", "add")
 }
 
 // DeleteIP removes an IP from a network
@@ -75,21 +92,26 @@ func (c *Clusterbook) DeleteIP(
 	// last-octet IP to delete (e.g. "5")
 	ip string,
 ) (string, error) {
-	return c.doDelete(ctx, server, fmt.Sprintf("/api/v1/networks/%s/ips/%s", networkKey, ip))
+	return c.request(ctx, http.MethodDelete, server, nil, "networks", networkKey, "ips", ip)
 }
 
-// ReserveIP allocates the next free IP in a network to a cluster, optionally
-// creating the wildcard DNS record for it.
+// reservation is the answer of ReserveIP. It is the same for a new and a
+// reused address, so callers do not have to know which one they got.
+type reservation struct {
+	Cluster string `json:"cluster"`
+	Digit   string `json:"digit"`
+	IP      string `json:"ip"`
+	Reused  bool   `json:"reused"`
+	Status  string `json:"status"`
+}
+
+// ReserveIP allocates a free IP in a network to a cluster, optionally with its
+// wildcard DNS record.
 //
-// IDEMPOTENT ON PURPOSE. A plain POST /reserve hands out a NEW address every
-// time it is called, so a pipeline retry silently leaks an IP and a second DNS
-// record -- and neither shows up as a failure anywhere. This first asks whether
-// the cluster already holds an address in this network and returns that one if
-// so, which makes re-running a bake safe.
-//
-// The reply always has the same shape, reused telling the two paths apart:
-//
-//	{"ip":"10.31.103.6","digit":"6","status":"ASSIGNED:DNS","cluster":"c","reused":false}
+// IDEMPOTENT ON PURPOSE. The plain endpoint hands out a new address on every
+// call, so a retry would leak an IP and a DNS record without any failure. If
+// the cluster already holds an address in this network, that one is returned:
+// with --create-dns its record is written again, with a lease it is renewed.
 func (c *Clusterbook) ReserveIP(
 	ctx context.Context,
 	// clusterbook server address ("host:port" for http, or a full https:// URL)
@@ -108,93 +130,83 @@ func (c *Clusterbook) ReserveIP(
 	// TTL in seconds after which the assignment is reclaimed (0 = permanent)
 	// +optional
 	leaseDurationSeconds int,
+	// Full IP address to reserve instead of any free one. Fails if another cluster holds it
+	// +optional
+	ip string,
 ) (string, error) {
 	if cluster == "" {
-		return "", fmt.Errorf("cluster is required")
+		return "", errors.New("cluster is required")
 	}
 
-	if existing, err := c.lookupClusterIP(ctx, server, networkKey, cluster); err != nil {
-		return "", err
-	} else if existing != "" {
-		return existing, nil
-	}
-
-	body := map[string]interface{}{
-		"cluster":    cluster,
-		"status":     status,
-		"create_dns": createDns,
-	}
-	if leaseDurationSeconds > 0 {
-		body["lease_duration_seconds"] = leaseDurationSeconds
-	}
-
-	raw, err := c.doPost(ctx, server, fmt.Sprintf("/api/v1/networks/%s/reserve", networkKey), body)
+	held, err := c.heldIP(ctx, server, networkKey, cluster, ip)
 	if err != nil {
 		return "", err
 	}
-
-	var reserved struct {
-		IP      string `json:"ip"`
-		Digit   string `json:"digit"`
-		Status  string `json:"status"`
-		Cluster string `json:"cluster"`
+	if held != nil {
+		if createDns {
+			// Edit instead of assign: it keeps the lease.
+			held.Status = strings.TrimSuffix(held.Status, ":DNS") + ":DNS"
+			if _, err := c.request(ctx, http.MethodPut, server, map[string]any{
+				"cluster":    cluster,
+				"status":     held.Status,
+				"create_dns": true,
+			}, "networks", networkKey, "ips", held.Digit); err != nil {
+				return "", fmt.Errorf("%s: %w", held.IP, err)
+			}
+		}
+		if leaseDurationSeconds > 0 {
+			if _, err := c.RenewIP(ctx, server, networkKey, held.IP, leaseDurationSeconds); err != nil {
+				return "", fmt.Errorf("renew %s: %w", held.IP, err)
+			}
+		}
+		return marshal(held)
 	}
+
+	body := map[string]any{
+		"cluster":                cluster,
+		"status":                 status,
+		"create_dns":             createDns,
+		"lease_duration_seconds": leaseDurationSeconds,
+	}
+	if ip != "" {
+		body["ip"] = ip
+	}
+	raw, err := c.request(ctx, http.MethodPost, server, body, "networks", networkKey, "reserve")
+	if err != nil {
+		return "", err
+	}
+	var reserved reservation
 	if err := json.Unmarshal([]byte(raw), &reserved); err != nil {
 		return "", fmt.Errorf("reserve returned unparsable body %q: %w", raw, err)
 	}
-
-	// Rebuilt rather than passed through: the reserve endpoint also returns an
-	// "ips" array that the reuse path has no equivalent for, and a reply whose
-	// keys depend on which branch ran is exactly the kind of difference a
-	// caller only discovers on the rare path.
-	return marshalReservation(reserved.IP, reserved.Digit, reserved.Status, cluster, false)
+	if ip != "" && reserved.IP != ip {
+		return "", fmt.Errorf("server reserved %s instead of %s: it is too old to reserve a specific address", reserved.IP, ip)
+	}
+	return marshal(&reserved)
 }
 
-// lookupClusterIP returns a reserve-shaped reply if the cluster already holds
-// an IP in networkKey, or "" if it holds none.
-func (c *Clusterbook) lookupClusterIP(ctx context.Context, server, networkKey, cluster string) (string, error) {
-	raw, found, err := c.doGetAllowMissing(ctx, server, "/api/v1/clusters/"+cluster)
-	if err != nil || !found {
-		return "", err
-	}
-
-	var info struct {
-		IPs []struct {
-			Network string `json:"network"`
-			IP      string `json:"ip"`
-			Status  string `json:"status"`
-		} `json:"ips"`
-	}
-	if err := json.Unmarshal([]byte(raw), &info); err != nil {
-		return "", fmt.Errorf("cluster info returned unparsable body %q: %w", raw, err)
-	}
-
-	for _, ip := range info.IPs {
-		if ip.Network != networkKey {
-			continue
-		}
-		digit := ip.IP
-		if i := strings.LastIndex(digit, "."); i >= 0 {
-			digit = digit[i+1:]
-		}
-		return marshalReservation(ip.IP, digit, ip.Status, cluster, true)
-	}
-
-	return "", nil
-}
-
-// marshalReservation is the single reply shape ReserveIP returns, whichever
-// path produced it.
-func marshalReservation(ip, digit, status, cluster string, reused bool) (string, error) {
-	out, err := json.Marshal(map[string]interface{}{
-		"ip":      ip,
-		"digit":   digit,
-		"status":  status,
-		"cluster": cluster,
-		"reused":  reused,
-	})
+// heldIP returns the address the cluster holds in the network, or nil. If it
+// holds several, it is the first one of the network, or the given one.
+func (c *Clusterbook) heldIP(ctx context.Context, server, networkKey, cluster, ip string) (*reservation, error) {
+	raw, err := c.GetNetworkIPs(ctx, server, networkKey)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return string(out), nil
+	var addresses []reservation
+	if err := json.Unmarshal([]byte(raw), &addresses); err != nil {
+		return nil, fmt.Errorf("network returned unparsable body %q: %w", raw, err)
+	}
+
+	for _, address := range addresses {
+		if address.Cluster == cluster && address.Status != "" && (ip == "" || ip == address.IP) {
+			address.Reused = true
+			return &address, nil
+		}
+	}
+	return nil, nil
+}
+
+func marshal(r *reservation) (string, error) {
+	out, err := json.Marshal(r)
+	return string(out), err
 }
