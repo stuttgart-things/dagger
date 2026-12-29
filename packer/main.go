@@ -1,3 +1,4 @@
+// Packer builds templates of VMs, and manages them in vCenter and Proxmox.
 package main
 
 import (
@@ -6,178 +7,152 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-type Packer struct {
-	// Base Wolfi image to use
-	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-}
+type Packer struct{}
 
+// buildScript builds the template. The files with variables are created in the
+// same step as the build and in a temporary directory, so that decrypted
+// secrets do not stay in the cache of the engine.
+const buildScript = `set -eu
+[ -z "$VARS_FILE" ] || yq -o=json . "$VARS_FILE" >/vars/vars.json
+[ -z "$SOPS_FILE" ] || sops decrypt --output-type json "$SOPS_FILE" >/vars/sops.json
+exec packer build "$@"
+`
+
+// Bake builds a template with Packer and returns the log. A failed build is an
+// error with the end of the log.
+//
+// Values for the variables are taken from vars-file, sops-file and vars. Later
+// ones override earlier ones.
+//
+// +cache="never"
 func (m *Packer) Bake(
 	ctx context.Context,
-	// The Packer version to use
+	// Version of Packer
 	// +optional
-	// +default="1.12.0"
+	// renovate: datasource=docker depName=hashicorp/packer
+	// +default="1.16.3"
 	packerVersion string,
-	// The Packer arch
+	// Platform of the container with Packer
 	// +optional
 	// +default="linux_amd64"
 	arch string,
-	// If true, only init packer w/out build
+	// Only install the plugins, without a build
 	// +optional
 	// +default=false
 	initOnly bool,
-	// If true, force overwrite of existing template
+	// Replace an existing template
 	// +optional
 	// +default=false
 	force bool,
-	// vaultAddr
+	// Address of Vault
 	// +optional
 	vaultAddr string,
-	// vaultRoleID
+	// ID of the AppRole for Vault
 	// +optional
 	vaultRoleID *dagger.Secret,
-	// vaultSecretID
+	// Secret ID of the AppRole for Vault
 	// +optional
 	vaultSecretID *dagger.Secret,
-	// vaultToken
+	// Token for Vault
 	// +optional
 	vaultToken *dagger.Secret,
-	// Comma-separated packer build vars, e.g. "name=tpl,username=root,password=foo" # pragma: allowlist secret
+	// Variables as name=value, separated by commas. Values with commas need a file
 	// +optional
 	vars string,
-	// Path (relative to the packer build dir) to a plain YAML file with build vars
+	// YAML file with variables, relative to the directory of the build
 	// +optional
 	varsFile string,
-	// Path (relative to the packer build dir) to a SOPS-encrypted YAML file with secret build vars
+	// YAML file with variables that is encrypted with SOPS, relative to the
+	// directory of the build
 	// +optional
 	sopsFile string,
-	// Age private key used to decrypt sopsFile (SOPS_AGE_KEY)
+	// Private age key for sops-file
 	// +optional
 	sopsAgeKey *dagger.Secret,
+	// Path of the .pkr.hcl file in local-dir
 	buildPath string,
+	// Directory with the build
 	localDir *dagger.Directory,
-) string {
-	workingDir := filepath.Dir(buildPath)
+) (string, error) {
+	const logFile = "/tmp/packer.log"
 	packerFile := filepath.Base(buildPath)
 
-	repoContent := localDir
-	buildDir := repoContent.Directory(workingDir)
-
-	logFilePath := "/src/packer.log"
-
-	// PREPARE BASE CONTAINER WITH ENVIRONMENT AND SECRETS
-	base := m.container(packerVersion, arch).
-		WithMountedDirectory("/src", buildDir).
+	ctr := m.container(packerVersion, arch).
+		WithMountedDirectory("/src", localDir.Directory(filepath.Dir(buildPath))).
 		WithWorkdir("/src").
-		WithEnvVariable("VAULT_ADDR", vaultAddr).
-		WithEnvVariable("VAULT_SKIP_VERIFY", "TRUE").
 		WithEnvVariable("PACKER_LOG", "1").
-		WithEnvVariable("PACKER_LOG_PATH", logFilePath)
-
-	if vaultToken != nil {
-		base = base.WithSecretVariable("VAULT_TOKEN", vaultToken)
+		WithEnvVariable("PACKER_LOG_PATH", logFile).
+		WithEnvVariable("VAULT_SKIP_VERIFY", "TRUE")
+	if vaultAddr != "" {
+		ctr = ctr.WithEnvVariable("VAULT_ADDR", vaultAddr)
 	}
-	if vaultRoleID != nil {
-		base = base.WithSecretVariable("VAULT_ROLE_ID", vaultRoleID)
-	}
-	if vaultSecretID != nil { // pragma: allowlist secret
-		base = base.WithSecretVariable("VAULT_SECRET_ID", vaultSecretID)
-	}
-	if sopsAgeKey != nil {
-		base = base.WithSecretVariable("SOPS_AGE_KEY", sopsAgeKey)
-	}
-
-	// CONVERT PLAIN YAML VARS FILE -> JSON (packer -var-file accepts JSON)
-	if varsFile != "" {
-		base = base.WithExec([]string{
-			"sh", "-c",
-			fmt.Sprintf("yq -o=json '.' %s > /tmp/packer-vars.json", shellQuote(varsFile)),
-		})
-	}
-
-	// DECRYPT SOPS YAML -> JSON
-	if sopsFile != "" {
-		base = base.WithExec([]string{
-			"sh", "-c",
-			fmt.Sprintf("sops -d %s | yq -o=json '.' > /tmp/packer-sops.json", shellQuote(sopsFile)),
-		})
-	}
-
-	// RUN `PACKER INIT`
-	initContainer := base.WithExec([]string{
-		"packer",
-		"init",
-		packerFile,
-	})
-
-	// RUN `PACKER BUILD` UNLESS INITONLY IS TRUE
-	var buildContainer *dagger.Container
-	if !initOnly {
-		buildArgs := []string{"packer", "build"}
-		if force {
-			buildArgs = append(buildArgs, "-force")
+	for name, secret := range map[string]*dagger.Secret{
+		"VAULT_TOKEN":     vaultToken,
+		"VAULT_ROLE_ID":   vaultRoleID,
+		"VAULT_SECRET_ID": vaultSecretID,
+		"SOPS_AGE_KEY":    sopsAgeKey,
+	} {
+		if secret != nil {
+			ctr = ctr.WithSecretVariable(name, secret)
 		}
-		if varsFile != "" {
-			buildArgs = append(buildArgs, "-var-file=/tmp/packer-vars.json")
-		}
-		if sopsFile != "" {
-			buildArgs = append(buildArgs, "-var-file=/tmp/packer-sops.json")
-		}
-		for _, kv := range splitCSV(vars) {
-			buildArgs = append(buildArgs, "-var", kv)
-		}
-		buildArgs = append(buildArgs, packerFile)
-
-		buildContainer = initContainer.WithExec(
-			buildArgs,
-			dagger.ContainerWithExecOpts{
-				Expect: dagger.ReturnTypeAny,
-			},
-		)
-	} else {
-		buildContainer = initContainer
 	}
 
-	// READ THE PACKER LOG FROM THE CONTAINER
-	logContents, err := buildContainer.
-		File(logFilePath).
-		Contents(ctx)
+	ctr = ctr.WithExec([]string{"packer", "init", packerFile})
+	if initOnly {
+		return ctr.File(logFile).Contents(ctx)
+	}
+
+	ctr = ctr.
+		WithMountedTemp("/vars").
+		WithEnvVariable("VARS_FILE", varsFile).
+		WithEnvVariable("SOPS_FILE", sopsFile).
+		WithEnvVariable("CACHE_BUSTER", time.Now().String()).
+		WithExec(append([]string{"sh", "-c", buildScript, "build"},
+			buildArgs(packerFile, vars, varsFile != "", sopsFile != "", force)...),
+			dagger.ContainerWithExecOpts{Expect: dagger.ReturnTypeAny})
+	code, err := ctr.ExitCode(ctx)
 	if err != nil {
-		panic(fmt.Errorf("failed to read packer log: %w", err))
+		return "", err
 	}
-
-	// CHECK EXIT CODE AND INCLUDE IT IN OUTPUT IF FAILED
-	exitCode, err := buildContainer.ExitCode(ctx)
+	log, err := ctr.File(logFile).Contents(ctx)
 	if err != nil {
-		panic(fmt.Errorf("failed to get exit code: %w", err))
+		return "", fmt.Errorf("read the log of packer: %w", err)
 	}
-
-	if exitCode != 0 {
-		return fmt.Sprintf("BUILD FAILED (exit code: %d)\n\n%s", exitCode, logContents)
+	if code != 0 {
+		stderr, err := ctr.Stderr(ctx)
+		if err != nil {
+			return "", err
+		}
+		fmt.Println(log)
+		return "", fmt.Errorf("packer build failed with exit code %d\n%s\n%s", code, lastLines(log, 50), stderr)
 	}
-
-	return logContents
+	return log, nil
 }
 
-// splitCSV splits "k1=v1,k2=v2" into ["k1=v1","k2=v2"], skipping empties.
-func splitCSV(s string) []string {
-	if strings.TrimSpace(s) == "" {
-		return nil
+// buildArgs returns the arguments of packer build.
+func buildArgs(packerFile, vars string, varsFile, sopsFile, force bool) []string {
+	var args []string
+	if force {
+		args = append(args, "-force")
 	}
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
+	if varsFile {
+		args = append(args, "-var-file=/vars/vars.json")
+	}
+	if sopsFile {
+		args = append(args, "-var-file=/vars/sops.json")
+	}
+	for pair := range strings.SplitSeq(vars, ",") {
+		if pair = strings.TrimSpace(pair); pair != "" {
+			args = append(args, "-var", pair)
 		}
 	}
-	return out
+	return append(args, packerFile)
 }
 
-// shellQuote wraps a value in single quotes for safe shell interpolation.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+func lastLines(text string, count int) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.Join(lines[max(0, len(lines)-count):], "\n")
 }

@@ -13,7 +13,6 @@ type Packer struct { // packer (../../../../:0:0)
 	query *querybuilder.Selection
 
 	bake                       *string
-	baseImage                  *string
 	checkProxmoxNetworks       *string
 	checkProxmoxStorage        *string
 	getProxmoxTemplateIdByName *string
@@ -31,36 +30,43 @@ func (r *Packer) WithGraphQLQuery(q *querybuilder.Selection) *Packer {
 
 // PackerBakeOpts contains options for Packer.Bake
 type PackerBakeOpts struct {
-	// The Packer version to use
+	// Version of Packer
+	// renovate: datasource=docker depName=hashicorp/packer
 	//
-	// Default: "1.12.0"
+	// Default: "1.16.3"
 	PackerVersion string
-	// The Packer arch
+	// Platform of the container with Packer
 	//
 	// Default: "linux_amd64"
 	Arch string
-	// If true, only init packer w/out build
+	// Only install the plugins, without a build
 	InitOnly bool
-	// If true, force overwrite of existing template
+	// Replace an existing template
 	Force bool
-	// vaultAddr
+	// Address of Vault
 	VaultAddr string
-	// vaultRoleID
+	// ID of the AppRole for Vault
 	VaultRoleID *Secret
-	// vaultSecretID
+	// Secret ID of the AppRole for Vault
 	VaultSecretID *Secret
-	// vaultToken
+	// Token for Vault
 	VaultToken *Secret
-	// Comma-separated packer build vars, e.g. "name=tpl,username=root,password=foo" # pragma: allowlist secret
+	// Variables as name=value, separated by commas. Values with commas need a file
 	Vars string
-	// Path (relative to the packer build dir) to a plain YAML file with build vars
+	// YAML file with variables, relative to the directory of the build
 	VarsFile string
-	// Path (relative to the packer build dir) to a SOPS-encrypted YAML file with secret build vars
+	// YAML file with variables that is encrypted with SOPS, relative to the
+	// directory of the build
 	SopsFile string
-	// Age private key used to decrypt sopsFile (SOPS_AGE_KEY)
+	// Private age key for sops-file
 	SopsAgeKey *Secret
 }
 
+// Bake builds a template with Packer and returns the log. A failed build is an
+// error with the end of the log.
+//
+// Values for the variables are taken from vars-file, sops-file and vars. Later
+// ones override earlier ones.
 func (r *Packer) Bake(ctx context.Context, buildPath string, localDir *Directory, opts ...PackerBakeOpts) (string, error) {
 	assertNotNil("localDir", localDir)
 	if r.bake != nil {
@@ -126,26 +132,13 @@ func (r *Packer) Bake(ctx context.Context, buildPath string, localDir *Directory
 	return response, q.Execute(ctx)
 }
 
-// Base Wolfi image to use
-func (r *Packer) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // PackerCheckDatastoresOpts contains options for Packer.CheckDatastores
 type PackerCheckDatastoresOpts struct {
-	// The datacenter to query datastores from
+	// Datacenter, needed if there are several
 	Datacenter string
 }
 
-// CheckDatastores retrieves information about available datastores and their size
+// CheckDatastores returns a file with the datastores, their size and free space.
 func (r *Packer) CheckDatastores(vcenter *Secret, username *Secret, password *Secret, opts ...PackerCheckDatastoresOpts) *File {
 	assertNotNil("vcenter", vcenter)
 	assertNotNil("username", username)
@@ -168,11 +161,11 @@ func (r *Packer) CheckDatastores(vcenter *Secret, username *Secret, password *Se
 
 // PackerCheckNetworksOpts contains options for Packer.CheckNetworks
 type PackerCheckNetworksOpts struct {
-	// The datacenter to query networks from
+	// Datacenter, by default all
 	Datacenter string
 }
 
-// CheckNetworks retrieves information about available networks
+// CheckNetworks returns a file with the networks and their types.
 func (r *Packer) CheckNetworks(vcenter *Secret, username *Secret, password *Secret, opts ...PackerCheckNetworksOpts) *File {
 	assertNotNil("vcenter", vcenter)
 	assertNotNil("username", username)
@@ -468,14 +461,16 @@ func (r *Packer) Proxmoxoperation(ctx context.Context, operation string, node st
 
 // PackerVcenteroperationOpts contains options for Packer.Vcenteroperation
 type PackerVcenteroperationOpts struct {
-	// The Vm Operation to perform
+	// What to do: move, rename or delete. Deleting something that does not
+	// exist is not an error
 	Operation string
-
+	// Path of the VM or template, e.g. /Datacenter/vm/folder/name
 	Source string
-
+	// For move the folder, for rename the new name, for delete nothing
 	Target string
 }
 
+// Vcenteroperation moves, renames or deletes a VM or template in vCenter.
 func (r *Packer) Vcenteroperation(ctx context.Context, vcenter *Secret, username *Secret, password *Secret, opts ...PackerVcenteroperationOpts) error {
 	assertNotNil("vcenter", vcenter)
 	assertNotNil("username", username)

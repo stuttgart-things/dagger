@@ -64,9 +64,11 @@ func parseVMID(vmid string) (int, error) {
 
 // Proxmoxoperation performs move/rename/delete on a Proxmox VM or template
 // and returns the task UPID.
+//
+// +cache="never"
 func (m *Packer) Proxmoxoperation(
 	ctx context.Context,
-	// Operation: move | rename | delete
+	// What to do: move, rename or delete
 	operation string,
 	// Source node hosting the VM (e.g. "pve1")
 	node string,
@@ -75,8 +77,11 @@ func (m *Packer) Proxmoxoperation(
 	// For move: target node. For rename: new name. For delete: ignored.
 	// +optional
 	target string,
+	// URL of the API, e.g. https://pve1.example.com:8006
 	proxmoxUrl *dagger.Secret,
+	// ID of the API token, e.g. user@pve!name
 	tokenId *dagger.Secret,
+	// Secret of the API token
 	tokenSecret *dagger.Secret,
 	// Cluster CA (PEM) to verify the API certificate
 	// +optional
@@ -119,10 +124,15 @@ func (m *Packer) Proxmoxoperation(
 
 // CheckProxmoxStorage lists storages with usage: cluster-wide (every node),
 // or the VM-disk storages of one node.
+//
+// +cache="never"
 func (m *Packer) CheckProxmoxStorage(
 	ctx context.Context,
+	// URL of the API, e.g. https://pve1.example.com:8006
 	proxmoxUrl *dagger.Secret,
+	// ID of the API token, e.g. user@pve!name
 	tokenId *dagger.Secret,
+	// Secret of the API token
 	tokenSecret *dagger.Secret,
 	// Node to query (e.g. "pve1"); if empty, every storage on every node
 	// +optional
@@ -153,10 +163,15 @@ func (m *Packer) CheckProxmoxStorage(
 }
 
 // CheckProxmoxNetworks lists network interfaces/bridges on a node.
+//
+// +cache="never"
 func (m *Packer) CheckProxmoxNetworks(
 	ctx context.Context,
+	// URL of the API, e.g. https://pve1.example.com:8006
 	proxmoxUrl *dagger.Secret,
+	// ID of the API token, e.g. user@pve!name
 	tokenId *dagger.Secret,
+	// Secret of the API token
 	tokenSecret *dagger.Secret,
 	// Node to query (e.g. "pve1")
 	node string,
@@ -183,12 +198,17 @@ func (m *Packer) CheckProxmoxNetworks(
 
 // GetProxmoxTemplateIdByName looks up a VM/template VMID by its name.
 // Errors if zero or multiple matches are found. Optional pool/node narrow the search.
+//
+// +cache="never"
 func (m *Packer) GetProxmoxTemplateIdByName(
 	ctx context.Context,
 	// Name of the VM/template to look up
 	name string,
+	// URL of the API, e.g. https://pve1.example.com:8006
 	proxmoxUrl *dagger.Secret,
+	// ID of the API token, e.g. user@pve!name
 	tokenId *dagger.Secret,
+	// Secret of the API token
 	tokenSecret *dagger.Secret,
 	// Restrict search to this pool
 	// +optional
@@ -219,10 +239,15 @@ func (m *Packer) GetProxmoxTemplateIdByName(
 
 // ListProxmoxResources returns datacenter-wide resources: VMs/templates,
 // storages, nodes.
+//
+// +cache="never"
 func (m *Packer) ListProxmoxResources(
 	ctx context.Context,
+	// URL of the API, e.g. https://pve1.example.com:8006
 	proxmoxUrl *dagger.Secret,
+	// ID of the API token, e.g. user@pve!name
 	tokenId *dagger.Secret,
+	// Secret of the API token
 	tokenSecret *dagger.Secret,
 	// Resource type filter: vm | storage | node (empty = all three)
 	// +optional

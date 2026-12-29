@@ -1,0 +1,10 @@
+---
+- name: Smoke test
+  hosts: default
+  gather_facts: true
+  tasks:
+    - name: Write a password hash
+      ansible.builtin.copy:
+        content: "{{ 'smoke' | password_hash('sha512') }}"
+        dest: /etc/smoke
+        mode: "0600"
