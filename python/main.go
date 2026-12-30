@@ -20,7 +20,7 @@ func (m *Python) Lint(
 	// Tag of the image python
 	// +optional
 	// renovate: datasource=docker depName=python
-	// +default="3.14.11-slim"
+	// +default="3.15.3-slim"
 	pythonVersion string,
 	// Version of ruff
 	// +optional
@@ -44,7 +44,7 @@ func (m *Python) FormatCheck(
 	// Tag of the image python
 	// +optional
 	// renovate: datasource=docker depName=python
-	// +default="3.14.11-slim"
+	// +default="3.15.3-slim"
 	pythonVersion string,
 	// Version of ruff
 	// +optional
@@ -68,7 +68,7 @@ func (m *Python) Test(
 	// Tag of the image python
 	// +optional
 	// renovate: datasource=docker depName=python
-	// +default="3.14.11-slim"
+	// +default="3.15.3-slim"
 	pythonVersion string,
 	// Path of the tests
 	// +optional
@@ -93,7 +93,7 @@ func (m *Python) TestWithCoverage(
 	// Tag of the image python
 	// +optional
 	// renovate: datasource=docker depName=python
-	// +default="3.14.11-slim"
+	// +default="3.15.3-slim"
 	pythonVersion string,
 	// Path of the tests
 	// +optional
@@ -125,7 +125,7 @@ func (m *Python) SecurityScan(
 	// Tag of the image python
 	// +optional
 	// renovate: datasource=docker depName=python
-	// +default="3.14.11-slim"
+	// +default="3.15.3-slim"
 	pythonVersion string,
 	// Version of bandit
 	// +optional
