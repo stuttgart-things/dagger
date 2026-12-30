@@ -9,6 +9,20 @@ import (
 	"dagger/cosign/internal/dagger"
 )
 
+// verifyRetryDelaySeconds is the wait before the first retry of a verification.
+// No token can expire meanwhile, but somebody may be waiting for the answer.
+const verifyRetryDelaySeconds = 5
+
+// verifier returns container, set up to run cosign again after a
+// transientError. Reading is safe to repeat, and a refusal is not transient.
+func (m *Cosign) verifier(ctx context.Context, cosignVersion string, auth registryAuth, ref string) (*dagger.Container, error) {
+	ctr, err := m.container(ctx, cosignVersion, auth, ref)
+	if err != nil {
+		return nil, err
+	}
+	return withRetry(ctr, defaultAttempts, verifyRetryDelaySeconds)
+}
+
 // Verify checks the signatures on ref against an OIDC issuer and exactly one of
 // an identity or an identity regexp, and returns the verified payloads as
 // cosign prints them (JSON). It is an error when no signature verifies.
@@ -47,7 +61,8 @@ func (m *Cosign) Verify(
 	registryPassword *dagger.Secret,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 ) (string, error) {
 	flags, err := identityFlags(certificateOidcIssuer, certificateIdentity, certificateIdentityRegexp)
@@ -55,7 +70,10 @@ func (m *Cosign) Verify(
 		return "", err
 	}
 
-	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	ctr, err := m.verifier(ctx, cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	if err != nil {
+		return "", err
+	}
 
 	stdout, stderr, err := run(ctx, ctr, append(append([]string{"verify"}, flags...), ref)...)
 	if err != nil {
@@ -98,7 +116,8 @@ func (m *Cosign) VerifyAttestation(
 	registryPassword *dagger.Secret,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 ) (*dagger.File, error) {
 	if predicateType == "" {
@@ -109,7 +128,10 @@ func (m *Cosign) VerifyAttestation(
 		return nil, err
 	}
 
-	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	ctr, err := m.verifier(ctx, cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	if err != nil {
+		return nil, err
+	}
 
 	args := append([]string{"verify-attestation", "--type", predicateType}, flags...)
 	stdout, stderr, err := run(ctx, ctr, append(args, ref)...)
@@ -165,7 +187,8 @@ func (m *Cosign) VerifyRefuses(
 	registryPassword *dagger.Secret,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 ) (string, error) {
 	flags, err := identityFlags(certificateOidcIssuer, certificateIdentity, certificateIdentityRegexp)
@@ -181,7 +204,10 @@ func (m *Cosign) VerifyRefuses(
 	}
 	args = append(append(args, flags...), ref)
 
-	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	ctr, err := m.verifier(ctx, cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	if err != nil {
+		return "", err
+	}
 
 	_, _, err = run(ctx, ctr, args...)
 	if err == nil {

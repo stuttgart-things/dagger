@@ -11,15 +11,11 @@ artefacts keylessly with Sigstore's [cosign](https://github.com/sigstore/cosign)
 - Prove that verification refuses an identity that is not yours
 - A pinned cosign release, copied from `gcr.io/projectsigstore/cosign:v<version>`
 
-## Module Configuration
+## Common Parameters
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `base-image` | string | `cgr.dev/chainguard/wolfi-base:latest` | Image the cosign binary is copied into |
-
-Every function takes `--cosign-version` (default `2.6.5`). It stays on 2.x
-until someone has checked that Kyverno's verifier reads what cosign 3 writes by
-default.
+Every function takes `--cosign-version` (default `v2.6.6`). It stays on 2.x
+because Kyverno does not find what cosign 3 writes by default in every registry
+([kyverno#16664](https://github.com/kyverno/kyverno/issues/16664)).
 
 Every function also takes `--registry`, `--registry-username` and
 `--registry-password`. The registry is derived from `--ref` when not given. The
@@ -50,9 +46,12 @@ credentials never end up in a cached layer.
   Signing writes to a registry and Rekor, and a verification is only as current
   as the state it read.
 - **Locally, only verification works.** Signing needs a CI OIDC token.
-- **Transient Sigstore errors are retried.** See [Retries](#retries).
+- **Transient errors are retried.** See [Retries](#retries).
 
 ## Retries
+
+Every function pulls its images before it runs cosign, and pulls them again
+after a transient error: three more times, after 5, 15 and 45 seconds.
 
 `sign` and `attest` upload an entry to Rekor. cosign's Rekor client retries a
 failed upload three times without waiting in between, so a Rekor outage of a
@@ -64,7 +63,7 @@ POST https://rekor.sigstore.dev/api/v1/log/entries giving up after 4 attempt(s)
 
 Both functions therefore run cosign again when it fails with a transient
 error: a Sigstore client (such as the Rekor upload) that gave up after its own
-retries, a 5xx answer or a dropped connection. Any other error (an invalid or
+retries, a 5xx answer, a rate limit or a dropped connection. Any other error (an invalid or
 expired token, a refused push, a missing image, a Rekor 4xx rejection) fails
 at once. When an attempt fails with such an error after an earlier transient
 one, that last error is the one reported. The
@@ -96,8 +95,9 @@ registry password are never printed.
   Rekor after all; the next attempt signs again, so the digest may then carry
   two signatures, either of which verifies. With `--replace`, `attest` drops an
   attestation an earlier attempt managed to attach.
-- The verify functions do not retry: they upload nothing, and a refusal must
-  stay a refusal.
+- **The verify functions retry the same errors**, after 5, 10 and 20 seconds,
+  without parameters for it. A refusal is not a transient error: it fails at
+  once and stays a refusal.
 
 ## Sign
 

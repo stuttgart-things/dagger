@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Cosign) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Cosign) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -550,18 +544,18 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Attest attaches predicate to the artefact at ref as a signed in-toto\nattestation of predicateType, e.g. a CycloneDX SBOM from the trivy module's\nSbom as \"cyclonedx\". The token, the registry credentials and the digest\nrequirement work as they do for Sign.\n\npredicateType is one of cosign's names (cyclonedx, spdxjson, slsaprovenance,\nvuln, openvex, custom, ...) or a predicate type URI. It has no default: the\ntype is a claim about what the predicate is.\n\nAn empty predicate is refused. Attested and signed, an empty SBOM is a signed\nclaim that the image contains nothing.\n\ncosign adds an attestation next to those already there. VerifyAttestation\nrefuses to choose between attestations of one type that carry different\npredicates, so a job that may attest the same digest again, such as a\nre-run, should pass replace: it drops the earlier attestations of the same\ntype before adding this one.\n\nTransient Sigstore errors are retried as they are by Sign. With replace, an\nattestation an earlier attempt managed to attach is dropped again.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("sign.go", 112, 1)).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to attest, pinned to a digest (repo@sha256:...)", SourceMap: dag.SourceMap("sign.go", 115, 2)}).
-							WithArg("predicate", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Predicate document, e.g. a CycloneDX SBOM", SourceMap: dag.SourceMap("sign.go", 117, 2)}).
-							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cosign predicate type name (cyclonedx, spdxjson, slsaprovenance, ...) or URI", SourceMap: dag.SourceMap("sign.go", 119, 2)}).
-							WithArg("identityToken", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "OIDC token with audience \"sigstore\" for the identity to sign as", SourceMap: dag.SourceMap("sign.go", 121, 2)}).
-							WithArg("replace", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Replace earlier attestations of the same type on ref", SourceMap: dag.SourceMap("sign.go", 125, 2), DefaultValue: dagger.JSON("false")}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("sign.go", 128, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 130, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 132, 2)}).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("sign.go", 136, 2), DefaultValue: dagger.JSON("\"2.6.5\"")}).
-							WithArg("attempts", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Times to run cosign while it fails with a transient Sigstore error,\nsuch as a failed Rekor upload; 1 (or 0) runs it once, at most 10", SourceMap: dag.SourceMap("sign.go", 141, 2), DefaultValue: dagger.JSON("4")}).
-							WithArg("retryDelay", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Seconds to wait before the first retry; doubled before each further\none, up to 60s or retryDelay, whichever is longer. The defaults wait\n105s in all, well inside the lifetime of a CI identity token; more\nthan 300s in all is refused", SourceMap: dag.SourceMap("sign.go", 148, 2), DefaultValue: dagger.JSON("15")})).
+							WithSourceMap(dag.SourceMap("sign.go", 116, 1)).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to attest, pinned to a digest (repo@sha256:...)", SourceMap: dag.SourceMap("sign.go", 119, 2)}).
+							WithArg("predicate", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Predicate document, e.g. a CycloneDX SBOM", SourceMap: dag.SourceMap("sign.go", 121, 2)}).
+							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cosign predicate type name (cyclonedx, spdxjson, slsaprovenance, ...) or URI", SourceMap: dag.SourceMap("sign.go", 123, 2)}).
+							WithArg("identityToken", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "OIDC token with audience \"sigstore\" for the identity to sign as", SourceMap: dag.SourceMap("sign.go", 125, 2)}).
+							WithArg("replace", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Replace earlier attestations of the same type on ref", SourceMap: dag.SourceMap("sign.go", 129, 2), DefaultValue: dagger.JSON("false")}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("sign.go", 132, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 134, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 136, 2)}).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("sign.go", 141, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")}).
+							WithArg("attempts", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Times to run cosign while it fails with a transient Sigstore error,\nsuch as a failed Rekor upload; 1 (or 0) runs it once, at most 10", SourceMap: dag.SourceMap("sign.go", 146, 2), DefaultValue: dagger.JSON("4")}).
+							WithArg("retryDelay", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Seconds to wait before the first retry; doubled before each further\none, up to 60s or retryDelay, whichever is longer. The defaults wait\n105s in all, well inside the lifetime of a CI identity token; more\nthan 300s in all is refused", SourceMap: dag.SourceMap("sign.go", 153, 2), DefaultValue: dagger.JSON("15")})).
 					WithFunction(
 						dag.Function("Sign",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -573,60 +567,59 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("sign.go", 50, 2)}).
 							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 52, 2)}).
 							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("sign.go", 54, 2)}).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("sign.go", 58, 2), DefaultValue: dagger.JSON("\"2.6.5\"")}).
-							WithArg("attempts", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Times to run cosign while it fails with a transient Sigstore error,\nsuch as a failed Rekor upload; 1 (or 0) runs it once, at most 10", SourceMap: dag.SourceMap("sign.go", 63, 2), DefaultValue: dagger.JSON("4")}).
-							WithArg("retryDelay", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Seconds to wait before the first retry; doubled before each further\none, up to 60s or retryDelay, whichever is longer. The defaults wait\n105s in all, well inside the lifetime of a CI identity token; more\nthan 300s in all is refused", SourceMap: dag.SourceMap("sign.go", 70, 2), DefaultValue: dagger.JSON("15")})).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("sign.go", 59, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")}).
+							WithArg("attempts", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Times to run cosign while it fails with a transient Sigstore error,\nsuch as a failed Rekor upload; 1 (or 0) runs it once, at most 10", SourceMap: dag.SourceMap("sign.go", 64, 2), DefaultValue: dagger.JSON("4")}).
+							WithArg("retryDelay", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Seconds to wait before the first retry; doubled before each further\none, up to 60s or retryDelay, whichever is longer. The defaults wait\n105s in all, well inside the lifetime of a CI identity token; more\nthan 300s in all is refused", SourceMap: dag.SourceMap("sign.go", 71, 2), DefaultValue: dagger.JSON("15")})).
 					WithFunction(
 						dag.Function("Verify",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Verify checks the signatures on ref against an OIDC issuer and exactly one of\nan identity or an identity regexp, and returns the verified payloads as\ncosign prints them (JSON). It is an error when no signature verifies.\n\nThere is no default identity. For GitHub Actions the issuer is\nhttps://token.actions.githubusercontent.com and the identity is the signing\nworkflow, e.g.\n^https://github\\.com/<org>/<repo>/\\.github/workflows/<file>\\.yaml@refs/\nAnchor and escape a regexp, or it matches more repositories than yours.\n\nNo token and no local cosign install are needed, so this is also how to check\nan artefact by hand. A tag is accepted here and means whatever it points at\nright now.\n\nA verification that has never refused anything cannot be told apart from one\nthat cannot refuse. Pair it with VerifyRefuses.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("verify.go", 29, 1)).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to verify, ideally pinned to a digest", SourceMap: dag.SourceMap("verify.go", 32, 2)}).
-							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the certificate must name", SourceMap: dag.SourceMap("verify.go", 34, 2)}).
-							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity (certificate SAN) the signature must carry", SourceMap: dag.SourceMap("verify.go", 37, 2)}).
-							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Regexp the identity must match; anchor and escape it", SourceMap: dag.SourceMap("verify.go", 40, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 43, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 45, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 47, 2)}).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("verify.go", 51, 2), DefaultValue: dagger.JSON("\"2.6.5\"")})).
+							WithSourceMap(dag.SourceMap("verify.go", 43, 1)).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to verify, ideally pinned to a digest", SourceMap: dag.SourceMap("verify.go", 46, 2)}).
+							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the certificate must name", SourceMap: dag.SourceMap("verify.go", 48, 2)}).
+							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity (certificate SAN) the signature must carry", SourceMap: dag.SourceMap("verify.go", 51, 2)}).
+							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Regexp the identity must match; anchor and escape it", SourceMap: dag.SourceMap("verify.go", 54, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 57, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 59, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 61, 2)}).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("verify.go", 66, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")})).
 					WithFunction(
 						dag.Function("VerifyAttestation",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("VerifyAttestation checks the attestations of predicateType on ref against an\nOIDC issuer and an identity, as Verify does for signatures, and returns the\npredicate they carry, e.g. the CycloneDX document of a \"cyclonedx\"\nattestation.\n\nWhen several attestations of that type verify and carry different\npredicates -- a digest attested twice without replace -- this is an error\nrather than a pick of one of them.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("verify.go", 78, 1)).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to verify, ideally pinned to a digest", SourceMap: dag.SourceMap("verify.go", 81, 2)}).
-							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cosign predicate type name (cyclonedx, spdxjson, slsaprovenance, ...) or URI", SourceMap: dag.SourceMap("verify.go", 83, 2)}).
-							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the certificate must name", SourceMap: dag.SourceMap("verify.go", 85, 2)}).
-							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity (certificate SAN) the attestation must carry", SourceMap: dag.SourceMap("verify.go", 88, 2)}).
-							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Regexp the identity must match; anchor and escape it", SourceMap: dag.SourceMap("verify.go", 91, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 94, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 96, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 98, 2)}).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("verify.go", 102, 2), DefaultValue: dagger.JSON("\"2.6.5\"")})).
+							WithSourceMap(dag.SourceMap("verify.go", 96, 1)).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to verify, ideally pinned to a digest", SourceMap: dag.SourceMap("verify.go", 99, 2)}).
+							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cosign predicate type name (cyclonedx, spdxjson, slsaprovenance, ...) or URI", SourceMap: dag.SourceMap("verify.go", 101, 2)}).
+							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the certificate must name", SourceMap: dag.SourceMap("verify.go", 103, 2)}).
+							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity (certificate SAN) the attestation must carry", SourceMap: dag.SourceMap("verify.go", 106, 2)}).
+							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Regexp the identity must match; anchor and escape it", SourceMap: dag.SourceMap("verify.go", 109, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 112, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 114, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 116, 2)}).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("verify.go", 121, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")})).
 					WithFunction(
 						dag.Function("VerifyRefuses",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("VerifyRefuses proves that verification can refuse. It runs the check Verify\nruns (VerifyAttestation's, when predicateType is set) with an identity that\nmust NOT match, and succeeds only when cosign refuses it for that reason.\n\nIt is an error when the verification passes: the identity is broader than it\nlooks, or the check is not a check. It is also an error when cosign fails for\nany other reason -- an artefact with no signature at all, a registry that\ncannot be reached, a typo in the issuer -- because none of those shows that a\nsignature which does exist would be refused.\n\nUse an identity that differs from the real one in the part that matters,\nsuch as another repository of the same organisation, with the same issuer.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("verify.go", 144, 1)).
-							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact that is signed, by an identity other than the one below", SourceMap: dag.SourceMap("verify.go", 147, 2)}).
-							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the real signature was made with", SourceMap: dag.SourceMap("verify.go", 149, 2)}).
-							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity that must not match", SourceMap: dag.SourceMap("verify.go", 152, 2)}).
-							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Identity regexp that must not match", SourceMap: dag.SourceMap("verify.go", 155, 2)}).
-							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Check attestations of this type instead of signatures", SourceMap: dag.SourceMap("verify.go", 158, 2)}).
-							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 161, 2)}).
-							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 163, 2)}).
-							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 165, 2)}).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("verify.go", 169, 2), DefaultValue: dagger.JSON("\"2.6.5\"")})).
+							WithSourceMap(dag.SourceMap("verify.go", 166, 1)).
+							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact that is signed, by an identity other than the one below", SourceMap: dag.SourceMap("verify.go", 169, 2)}).
+							WithArg("certificateOidcIssuer", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "OIDC issuer the real signature was made with", SourceMap: dag.SourceMap("verify.go", 171, 2)}).
+							WithArg("certificateIdentity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Exact identity that must not match", SourceMap: dag.SourceMap("verify.go", 174, 2)}).
+							WithArg("certificateIdentityRegexp", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Identity regexp that must not match", SourceMap: dag.SourceMap("verify.go", 177, 2)}).
+							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Check attestations of this type instead of signatures", SourceMap: dag.SourceMap("verify.go", 180, 2)}).
+							WithArg("registry", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Registry to log in to; derived from ref when empty", SourceMap: dag.SourceMap("verify.go", 183, 2)}).
+							WithArg("registryUsername", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 185, 2)}).
+							WithArg("registryPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("verify.go", 187, 2)}).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("verify.go", 192, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")})).
 					WithFunction(
 						dag.Function("Version",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Version returns `cosign version` for the release the other functions use.").
-							WithSourceMap(dag.SourceMap("main.go", 216, 1)).
-							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release", SourceMap: dag.SourceMap("main.go", 221, 2), DefaultValue: dagger.JSON("\"2.6.5\"")})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base image the cosign binary is copied into. It needs a shell, which\nthe registry login runs in.", SourceMap: dag.SourceMap("main.go", 36, 2)})), nil
+							WithSourceMap(dag.SourceMap("main.go", 226, 1)).
+							WithArg("cosignVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "cosign release\nrenovate: datasource=docker depName=gcr.io/projectsigstore/cosign", SourceMap: dag.SourceMap("main.go", 232, 2), DefaultValue: dagger.JSON("\"v2.6.6\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

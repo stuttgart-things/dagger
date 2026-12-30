@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The error cosign 2.6.5 ends with when Rekor fails every upload of one call.
+// The error cosign 2.6 ends with when Rekor fails every upload of one call.
 const rekorGaveUp = `Error: signing [ttl.sh/x@sha256:00]: signing digest: ` +
 	`POST https://rekor.sigstore.dev/api/v1/log/entries giving up after 4 attempt(s)`
 
@@ -150,6 +150,8 @@ func TestCosignScript_DoesNotRetryOtherErrors(t *testing.T) {
 		`Error: signing [x]: GET https://ghcr.io/v2/x/manifests/sha256:00: MANIFEST_UNKNOWN: manifest unknown`,
 		`Error: signing [x]: PUT https://ghcr.io/v2/x/manifests/sha256-00.sig: DENIED: permission_denied`,
 		`Error: signing [x]: [POST /api/v1/log/entries][400] createLogEntryBadRequest  &{Code:400 Message:error processing entry}`,
+		`Error: no signatures found`,
+		`Error: no matching signatures: none of the expected identities matched what was in the certificate, got subjects [https://github.com/x/y/.github/workflows/ci.yml@refs/heads/main]`,
 		`Error: attesting [x]: reading predicate: unexpected EOF`,
 	} {
 		bin, counter := fakeCosign(t, 99, msg)
@@ -172,6 +174,8 @@ func TestCosignScript_TransientErrors(t *testing.T) {
 		`Error: signing [x]: [POST /api/v1/log/entries][502] createLogEntry default`,
 		`Error: signing [x]: getting key from Fulcio: POST https://fulcio.sigstore.dev/api/v2/signingCert giving up after 4 attempt(s)`,
 		`Error: signing [x]: PUT https://ghcr.io/v2/x/blobs/uploads/1: unexpected status code 503 Service Unavailable`,
+		`Error: GET https://ghcr.io/token?scope=x: unexpected status code 429 Too Many Requests`,
+		`Error: Get "https://ghcr.io/v2/": dial tcp 10.0.0.2:443: connect: connection refused`,
 		`main.go:74: error during command execution: signing [x]: read tcp 10.0.0.1:1->10.0.0.2:443: read: connection reset by peer`,
 	} {
 		bin, counter := fakeCosign(t, 1, msg)
@@ -194,7 +198,7 @@ func TestCosignScript_OneAttemptDisablesRetry(t *testing.T) {
 	}
 }
 
-// Without RETRY_* (Version and the verify functions) cosign runs once.
+// Without RETRY_* (Version) cosign runs once.
 func TestCosignScript_NoRetryByDefault(t *testing.T) {
 	bin, counter := fakeCosign(t, 99, rekorGaveUp)
 	c := exec.Command("sh", "-c", cosignScript, "cosign", "verify", "x")
