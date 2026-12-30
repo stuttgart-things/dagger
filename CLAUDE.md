@@ -8,9 +8,9 @@ Monorepo of independent Dagger modules (one per top-level directory: `kcl/`, `an
 
 ## Dagger 1.0 migration
 
-`main` stays on Dagger 0.21.9 until the repo is fully migrated; migration work
-goes to `feature/dagger-1.0`. Rules, commands and order are in
-[MIGRATION.md](./MIGRATION.md), which is binding for this work.
+`main` is on Dagger 1.0 since `v1.0.0`: use CLI 1.0 or later. The other repos
+(`blueprints`, `github-workflow-templates`) follow. Rules, commands and order
+are in [MIGRATION.md](./MIGRATION.md), which is binding for this work.
 
 ## Release flow
 
@@ -19,7 +19,7 @@ Releases are driven by [semantic-release](https://github.com/semantic-release/se
 Commit prefix → bump:
 - `fix:` / `fix(scope):` → patch
 - `feat:` / `feat(scope):` → minor
-- `BREAKING CHANGE:` footer or `feat!:` → major
+- `BREAKING CHANGE:` footer → major. The `!` in `feat!:` alone releases **nothing**: the angular preset does not know it
 - `chore:`, `docs:`, `refactor:`, `test:` → no release
 
 `ci:`, `build:`, `style:`, `perf:` follow the angular preset too — only

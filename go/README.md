@@ -1,5 +1,8 @@
 # Go
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Lints, tests, scans, builds and releases Go projects.
 
 | Function | Purpose |

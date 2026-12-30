@@ -1,5 +1,8 @@
 # GitLab Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 This module provides Dagger functions for GitLab API operations including project management, merge request handling, and repository cloning.
 
 ## Features
@@ -13,7 +16,7 @@ This module provides Dagger functions for GitLab API operations including projec
 
 ## Prerequisites
 
-- Dagger CLI installed
+- Dagger CLI 1.0 or later
 - Docker runtime available
 - GitLab API token: scope `read_api` for reading, `read_repository` for
   cloning, `api` for `update-merge-request-state`. For public projects an empty

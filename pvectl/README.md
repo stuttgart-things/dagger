@@ -1,5 +1,8 @@
 # pvectl Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Runs [pvectl](https://github.com/stuttgart-things/pvectl) from its container
 image (`ghcr.io/stuttgart-things/pvectl`) against a Proxmox VE cluster, for the
 LabUL template work in pipelines: list templates, check a config, follow

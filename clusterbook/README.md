@@ -1,5 +1,8 @@
 # Clusterbook Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Thin Dagger wrapper around the [clusterbook](https://github.com/stuttgart-things/clusterbook) HTTP API for managing cluster IP allocations. Use it from CI to query networks, allocate IPs to a cluster, and release them on teardown.
 
 All functions take `--server`, always run and, except `reserve-ip`, return the raw JSON response from the server.

@@ -1,5 +1,8 @@
 # techdocs
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Builds a repository's [Backstage TechDocs](https://backstage.io/docs/features/techdocs/)
 site in CI and publishes it to S3-compatible storage (MinIO). Backstage then
 runs with `techdocs.builder: external` and an `awsS3` publisher: it only reads

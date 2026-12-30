@@ -1,5 +1,8 @@
 # homerun
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Runs Redis for tests and for local development. It is
 [Redis Stack](https://hub.docker.com/r/redis/redis-stack-server), so JSON and
 search are available.

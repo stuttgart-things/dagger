@@ -1,5 +1,8 @@
 # Helm Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 This module provides Dagger functions for Helm chart operations including linting, packaging, rendering, and deployment.
 
 ## Features
@@ -38,7 +41,7 @@ The container is the official helmfile image, which ships helm, kubectl, sops an
 
 ## Prerequisites
 
-- Dagger CLI installed
+- Dagger CLI 1.0 or later
 - Docker runtime available
 - Kubernetes cluster access (for deployments)
 

@@ -1,7 +1,10 @@
 # Kyverno Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Runs the [Kyverno CLI](https://kyverno.io/docs/kyverno-cli/) against policies
-and resources, without a cluster. Needs a Dagger 1.0 CLI and engine.
+and resources, without a cluster.
 
 | Function | Answers | Fails when |
 | --- | --- | --- |

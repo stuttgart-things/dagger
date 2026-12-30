@@ -1,5 +1,8 @@
 # OCI Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 A Dagger module for building and pushing OCI artifacts to container registries using the [Flux CLI](https://fluxcd.io/flux/cmd/flux_push_artifact/). Designed for Flux GitOps workflows where Kubernetes manifests, Kustomize overlays, or other configuration are stored as OCI artifacts.
 
 ## Features
@@ -14,7 +17,7 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 
 ## Prerequisites
 
-- Dagger CLI installed
+- Dagger CLI 1.0 or later
 - Registry credentials (for private registries)
 
 ## Module Configuration

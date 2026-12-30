@@ -1,5 +1,8 @@
 # Terraform Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 This module provides Dagger functions for Terraform infrastructure automation including plan, apply, destroy operations with Vault integration.
 
 ## Features
@@ -15,7 +18,7 @@ This module provides Dagger functions for Terraform infrastructure automation in
 
 ## Prerequisites
 
-- Dagger CLI installed
+- Dagger CLI 1.0 or later
 - Docker runtime available
 - Terraform configuration files
 
