@@ -13,6 +13,7 @@ var defaultSchemaLocations = []string{
 	"https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json",
 }
 
+// Kubeconform renders a chart and validates the manifests against their schemas.
 func (m *Helm) Kubeconform(
 	ctx context.Context,
 	src *dagger.Directory,
@@ -44,7 +45,7 @@ func (m *Helm) Kubeconform(
 	}
 	args = append(args, "/manifests/rendered.yaml")
 
-	return m.container().
+	return m.withKubeconform(m.container(nil, nil)).
 		WithWorkdir("/manifests").
 		WithNewFile("rendered.yaml", renderedManifests).
 		WithExec(args).

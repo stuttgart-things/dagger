@@ -13,3 +13,12 @@ func splitValues(values string) []string {
 	}
 	return result
 }
+
+// stateValuesArgs turns comma-separated key=value pairs into helmfile arguments.
+func stateValuesArgs(stateValues string) []string {
+	var args []string
+	for _, pair := range splitValues(stateValues) {
+		args = append(args, "--state-values-set", pair)
+	}
+	return args
+}

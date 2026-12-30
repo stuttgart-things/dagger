@@ -8,6 +8,13 @@
   ],
   "packageRules": [
     {
+      "description": "cosign stays on 2.x: Kyverno does not find what cosign 3 writes by default in every registry. See https://github.com/kyverno/kyverno/issues/16664 and cosign/main.go.",
+      "matchPackageNames": [
+        "gcr.io/projectsigstore/cosign"
+      ],
+      "allowedVersions": "<3"
+    },
+    {
       "description": "The otel log packages are pinned via `replace` directives written by the Dagger SDK codegen. github.com/dagger/otel-go uses log.KeyValue and log.Value, which v0.22.0 removed, so bumping these breaks every module. Renovate cannot tell a deliberate pin from a stale one. See #27.",
       "matchPackageNames": [
         "go.opentelemetry.io/otel/log",
@@ -18,7 +25,7 @@
       "enabled": false
     },
     {
-      "description": "Go dependencies written by the Dagger Go SDK codegen (`dagger develop`): GraphQL client, querybuilder, OpenTelemetry, grpc, x/sync. Renovate cannot update their go.sum without running the codegen (renovate/artifacts fails), and the SDK pins them to versions it is tested with. They move with the engine version, via `dagger develop`.",
+      "description": "Go dependencies written by the Dagger Go SDK codegen (`dagger generate`): GraphQL client, querybuilder, OpenTelemetry, grpc, x/sync. Renovate cannot update their go.sum without running the codegen (renovate/artifacts fails), and the SDK pins them to versions it is tested with. They move with the engine version, via `dagger generate`.",
       "matchManagers": [
         "gomod"
       ],
@@ -37,13 +44,13 @@
   ],
   "customManagers": [
     {
-      "description": "Tool versions in Dagger module Go code, annotated with `// renovate:` above a `// +default=\"...\"` or a `const ... = \"...\"` (e.g. terraform/main.go, terraform/container.go). An optional @sha256 digest after the value is kept up to date as well (sops/container.go)",
+      "description": "Tool versions in Dagger module Go code, annotated with `// renovate:` above a `// +default=\"...\"` or a constant, alone or in a `const (...)` block (e.g. terraform/main.go, terraform/container.go). An optional @sha256 digest after the value is kept up to date as well (sops/container.go)",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)[^/]+\\.go$/"
       ],
       "matchStrings": [
-        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+?)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n(?:\\s*//[^\\n]*\\n)*?\\s*(?://\\s*\\+default=\"|const \\w+ = \")(?<currentValue>[^\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\""
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+?)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n(?:\\s*//[^\\n]*\\n)*?\\s*(?://\\s*\\+default=\"|(?:const )?\\w+ += \")(?<currentValue>[^\"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\""
       ]
     }
   ]

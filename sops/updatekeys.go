@@ -14,31 +14,31 @@ func (m *Sops) UpdateKeys(
 	// SOPS-encrypted file to update
 	encryptedFile *dagger.File,
 	// .sops.yaml with the new recipients. Its creation rule must match the
-	// file's name.
+	// file's name, or filePath.
 	sopsConfig *dagger.File,
 	// AGE private key that can decrypt the file
 	ageKey *dagger.Secret,
+	// Path of the file relative to the .sops.yaml, e.g.
+	// clusters/dev/secret.enc.yaml, if a creation rule depends on it
+	// +optional
+	filePath string,
 ) (*dagger.File, error) {
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("container init failed: %w", err)
-	}
-
 	fileName, err := encryptedFile.Name(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get file name: %w", err)
 	}
+	if filePath != "" {
+		if err := checkFilePath(filePath); err != nil {
+			return nil, err
+		}
+		fileName = filePath
+	}
 
-	ctr = ctr.
+	ctr := m.container().
 		WithFile("/src/"+fileName, encryptedFile).
-		WithWorkdir("/src").
 		WithSecretVariable("SOPS_AGE_KEY", ageKey)
 
 	cmd := withSopsConfig(&ctr, sopsConfig, "updatekeys", "-y", fileName)
 
-	ctr = ctr.
-		WithEntrypoint([]string{}).
-		WithExec(cmd)
-
-	return ctr.File("/src/" + fileName), nil
+	return ctr.WithExec(cmd).File("/src/" + fileName), nil
 }

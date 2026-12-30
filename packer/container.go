@@ -2,84 +2,46 @@ package main
 
 import (
 	"dagger/packer/internal/dagger"
-	"fmt"
+	"strings"
 )
 
-func (m *Packer) container(
-	// The Packer version to use
-	// +optional
-	// +default="1.15.1"
-	packerVersion,
-	// The Packer arch
-	// +optional
-	// +default="linux_amd64"
-	arch string) *dagger.Container {
+const (
+	// renovate: datasource=docker depName=debian
+	debianVersion = "13.8-slim"
+	// renovate: datasource=docker depName=mikefarah/yq
+	yqVersion = "4.55.1"
+	// renovate: datasource=docker depName=ghcr.io/getsops/sops
+	sopsVersion = "v3.13.3"
+	// renovate: datasource=docker depName=vmware/govc
+	govcVersion = "v0.56.2"
+	// renovate: datasource=pypi depName=ansible
+	ansibleVersion = "15.1.0"
+	// Vault lookups of Ansible need hvac.
+	// renovate: datasource=pypi depName=hvac
+	hvacVersion = "2.4.0"
+	// The filter password_hash of Ansible needs passlib.
+	// renovate: datasource=pypi depName=passlib
+	passlibVersion = "1.9.6"
+)
 
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
+// container returns a container with packer and what builds need: Ansible with
+// sshpass for provisioners, git for its roles, genisoimage for cd_files, and yq
+// and sops for the variables.
+func (m *Packer) container(packerVersion, arch string) *dagger.Container {
+	platform := dagger.ContainerOpts{Platform: dagger.Platform(strings.ReplaceAll(arch, "_", "/"))}
+	file := func(image, path string) *dagger.File {
+		return dag.Container(platform).From(image).File(path)
 	}
-
-	var (
-		packerBin   = "packer"
-		packerZip   = fmt.Sprintf("%s_%s_%s.zip", packerBin, packerVersion, arch)
-		packerURL   = fmt.Sprintf("https://releases.hashicorp.com/%s/%s/%s", packerBin, packerVersion, packerZip)
-		destBinPath = "/usr/bin/" + packerBin
-
-		// Govc configuration
-		govcVersion = "0.53.0"
-		govcArch    = "Linux_x86_64"
-		govcURL     = fmt.Sprintf("https://github.com/vmware/govmomi/releases/download/v%s/govc_%s.tar.gz", govcVersion, govcArch)
-		govcTarball = fmt.Sprintf("govc_%s.tar.gz", govcArch)
-	)
-
-	ctr := dag.
-		Container().
-		From(m.BaseImage)
-
-	// Install base packages + Ansible dependencies with Wolfi-compatible names
-	ctr = ctr.WithExec([]string{
-		"apk",
-		"add",
-		"--no-cache",
-		"wget",
-		"unzip",
-		"bash",
-		"coreutils",
-		"python3",
-		"py3-pip",
-		"openssh-client",
-		"ca-certificates-bundle",
-		"cdrkit",
-		"git",
-		"sshpass",
-		"gzip", // Already correct in Wolfi
-		"yq",
-		"sops",
-		"age",
-	})
-
-	// Install Ansible via pip
-	ctr = ctr.WithExec([]string{
-		"pip3",
-		"install",
-		"--no-cache-dir",
-		"ansible",
-		"hvac",
-		"passlib"})
-
-	// Install Packer
-	ctr = ctr.WithExec([]string{"wget", "-q", packerURL})  // Added -q for quieter output
-	ctr = ctr.WithExec([]string{"unzip", "-q", packerZip}) // Added -q for quieter output
-	ctr = ctr.WithExec([]string{"mv", packerBin, destBinPath})
-	ctr = ctr.WithExec([]string{"chmod", "+x", destBinPath})
-	ctr = ctr.WithExec([]string{"rm", packerZip}) // Clean up packer zip
-
-	// Install govc
-	ctr = ctr.WithExec([]string{"wget", "-q", govcURL, "-O", govcTarball})
-	ctr = ctr.WithExec([]string{"tar", "-xzf", govcTarball})
-	ctr = ctr.WithExec([]string{"mv", "govc", "/usr/bin"})
-	ctr = ctr.WithExec([]string{"chmod", "+x", "/usr/bin/govc"})
-	ctr = ctr.WithExec([]string{"rm", govcTarball}) // Clean up tarball
-
-	return ctr
+	return dag.Container(platform).
+		From("debian:"+debianVersion).
+		WithExec([]string{"sh", "-c", "apt-get update -q && " +
+			"apt-get install -qy --no-install-recommends ca-certificates genisoimage git openssh-client " +
+			"python3-venv sshpass unzip && rm -rf /var/lib/apt/lists/*"}).
+		WithExec([]string{"python3", "-m", "venv", "/opt/ansible"}).
+		WithEnvVariable("PATH", "/opt/ansible/bin:$PATH", dagger.ContainerWithEnvVariableOpts{Expand: true}).
+		WithExec([]string{"pip", "install", "-q", "--no-cache-dir", "--disable-pip-version-check",
+			"ansible==" + ansibleVersion, "hvac==" + hvacVersion, "passlib==" + passlibVersion}).
+		WithFile("/usr/bin/yq", file("mikefarah/yq:"+yqVersion, "/usr/bin/yq")).
+		WithFile("/usr/bin/sops", file("ghcr.io/getsops/sops:"+sopsVersion, "/usr/local/bin/sops")).
+		WithFile("/usr/bin/packer", file("hashicorp/packer:"+packerVersion, "/bin/packer"))
 }

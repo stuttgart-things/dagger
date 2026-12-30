@@ -1,40 +1,32 @@
 package main
 
 import (
-	"fmt"
-
 	"dagger/argocd/internal/dagger"
+	"fmt"
 )
 
-const (
-	defaultBaseImage         = "cgr.dev/chainguard/wolfi-base:latest"
-	defaultArgocdDownloadURL = "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
-)
+// Has kubectl, curl and git.
+// renovate: datasource=docker depName=alpine/k8s
+const kubectlVersion = "1.36.8"
 
-// BaseContainer returns a Wolfi-based container with curl, git, kubectl and the
-// argocd CLI installed. The argocd binary is fetched from the given download URL
-// and placed at /usr/local/bin/argocd.
+// BaseContainer returns a container with argocd, kubectl, curl and git.
 func (m *Argocd) BaseContainer(
+	// Version of the argocd CLI
 	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	baseImage string,
-	// Download URL for the argocd CLI binary.
+	// renovate: datasource=github-releases depName=argoproj/argo-cd
+	// +default="v3.6.7"
+	argocdVersion string,
+	// URL of the argocd CLI, e.g. of a mirror. Replaces the version
 	// +optional
-	// +default="https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
 	argocdDownloadURL string,
 ) *dagger.Container {
-	if baseImage == "" {
-		baseImage = defaultBaseImage
-	}
 	if argocdDownloadURL == "" {
-		argocdDownloadURL = defaultArgocdDownloadURL
+		argocdDownloadURL = fmt.Sprintf(
+			"https://github.com/argoproj/argo-cd/releases/download/%s/argocd-linux-amd64", argocdVersion)
 	}
 
 	return dag.Container().
-		From(baseImage).
-		WithExec([]string{"apk", "add", "--no-cache", "curl", "git", "kubectl"}).
-		WithExec([]string{"sh", "-c", fmt.Sprintf(
-			`mkdir -p /usr/local/bin && curl -fsSL -o /usr/local/bin/argocd %q && chmod +x /usr/local/bin/argocd`,
-			argocdDownloadURL,
-		)})
+		From("alpine/k8s:" + kubectlVersion).
+		WithExec([]string{"curl", "-fsSL", "--retry", "3", "-o", "/usr/local/bin/argocd", argocdDownloadURL}).
+		WithExec([]string{"chmod", "+x", "/usr/local/bin/argocd"})
 }

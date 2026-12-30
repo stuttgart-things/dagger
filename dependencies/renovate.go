@@ -3,115 +3,70 @@ package main
 import (
 	"context"
 	"dagger/dependencies/internal/dagger"
-	"strings"
+	"fmt"
+	"path"
+	"time"
 )
 
-// DryRun runs Renovate in dry-run mode against a repository and returns all findings
+// Dagger sets OTEL_* and TRACEPARENT for every exec. Renovate would then add
+// trace IDs to every log line and fail if it cannot deliver its traces.
+const renovateScript = `
+for name in $(env | sed -n 's/^\(OTEL_[A-Z_]*\|TRACEPARENT\)=.*/\1/p'); do unset "$name"; done
+exec renovate "$1"
+`
+
+// RenovateDryRun runs Renovate against a GitHub repository without changing
+// it and returns the log. "DRY-RUN" marks what Renovate would do.
+// +cache="never"
 func (m *Dependencies) RenovateDryRun(
 	ctx context.Context,
-	// Repository to scan (e.g., "owner/repo" or "stuttgart-things/dagger")
+	// Repository to scan, e.g. stuttgart-things/dagger
 	repo string,
-	// GitHub token for authentication (required)
+	// GitHub token that can read the repository
 	githubToken *dagger.Secret,
-	// Optional: Renovate configuration file from the repository
+	// Global Renovate configuration. The one in the repository is always used
 	// +optional
 	config *dagger.File,
 ) (string, error) {
-	// Use the official Renovate Docker image
-
-	renovateContainer := dag.Container().
-		From("renovate/renovate:latest")
-
-	renovateContainer = renovateContainer.
+	ctr := dag.Container().
+		From("renovate/renovate:"+m.RenovateVersion).
 		WithEnvVariable("RENOVATE_DRY_RUN", "full").
-		WithEnvVariable("LOG_LEVEL", "info"). // Reduced from debug
 		WithEnvVariable("RENOVATE_PLATFORM", "github").
 		WithEnvVariable("RENOVATE_AUTODISCOVER", "false").
-		// Multiple ways to disable OpenTelemetry
-		WithEnvVariable("RENOVATE_DISABLE_OPENTELEMETRY", "true").
-		WithEnvVariable("OTEL_SDK_DISABLED", "true").
-		WithEnvVariable("RENOVATE_OTEL_ENABLED", "false").
-		WithEnvVariable("OTEL_EXPORTER_OTLP_ENDPOINT", "").
-		WithEnvVariable("OTEL_TRACES_EXPORTER", "none").
-		WithEnvVariable("OTEL_METRICS_EXPORTER", "none").
-		WithEnvVariable("OTEL_LOGS_EXPORTER", "none").
+		WithEnvVariable("LOG_LEVEL", "info").
 		WithSecretVariable("GITHUB_COM_TOKEN", githubToken).
 		WithSecretVariable("RENOVATE_TOKEN", githubToken)
 
 	if config != nil {
-		renovateContainer = renovateContainer.
-			WithMountedFile("/usr/src/app/config.json", config).
-			WithEnvVariable("RENOVATE_CONFIG_FILE", "/usr/src/app/config.json")
-	}
-
-	// Use Sync to wait for the command to complete, ignoring exit code
-	// because Renovate may exit with non-zero due to OTLP errors even when successful
-	result := renovateContainer.
-		WithExec([]string{"renovate", repo}, dagger.ContainerWithExecOpts{
-			// Don't fail on non-zero exit code - we'll check the output
-			Expect: dagger.ReturnTypeAny,
-		})
-
-	// Get both stdout and stderr
-	stdout, stdoutErr := result.Stdout(ctx)
-	stderr, _ := result.Stderr(ctx)
-
-	// Check if this is just an OTLP error (which we can ignore)
-	// Look for "Repository finished" in stdout which indicates success
-	if stdoutErr != nil && containsOTLPError(stderr) && strings.Contains(stdout, "Repository finished") {
-		// The scan completed successfully, just had OTLP telemetry issues
-		// Filter out the OTLP error from the output
-		return filterOTLPErrors(stdout), nil
-	}
-
-	// Real error occurred
-	if stdoutErr != nil {
-		if stderr != "" {
-			return stdout + "\n\nSTDERR:\n" + stderr, stdoutErr
+		// Renovate picks the parser by the extension.
+		name, err := config.Name(ctx)
+		if err != nil {
+			return "", err
 		}
-		return stdout, stdoutErr
+		file := path.Join("/etc/renovate", name)
+		ctr = ctr.
+			WithMountedFile(file, config).
+			WithEnvVariable("RENOVATE_CONFIG_FILE", file)
 	}
 
-	return filterOTLPErrors(stdout), nil
-}
+	ctr = ctr.
+		WithEnvVariable("CACHE_BUSTER", time.Now().UTC().Format(time.RFC3339Nano)).
+		WithExec(
+			[]string{"sh", "-c", renovateScript, "sh", repo},
+			dagger.ContainerWithExecOpts{Expect: dagger.ReturnTypeAny},
+		)
 
-// Helper function to check for OTLP errors
-func containsOTLPError(text string) bool {
-	return strings.Contains(text, "OTLPExporterError") ||
-		strings.Contains(text, "unhandledRejection")
-}
-
-// Helper function to filter out OTLP errors from output
-func filterOTLPErrors(output string) string {
-	lines := strings.Split(output, "\n")
-	var filtered []string
-	skipBlock := false
-
-	for _, line := range lines {
-		// Start skipping when we hit the OTLP error
-		if strings.Contains(line, "ERROR: unhandledRejection") {
-			skipBlock = true
-			continue
-		}
-
-		// Stop skipping after the error block
-		if skipBlock && !strings.HasPrefix(line, " ") && line != "" {
-			skipBlock = false
-		}
-
-		if !skipBlock {
-			filtered = append(filtered, line)
-		}
+	code, err := ctr.ExitCode(ctx)
+	if err != nil {
+		return "", err
+	}
+	log, err := ctr.CombinedOutput(ctx)
+	if err != nil {
+		return "", err
+	}
+	if code != 0 {
+		return "", fmt.Errorf("renovate failed with exit code %d:\n%s", code, log)
 	}
 
-	return strings.Join(filtered, "\n")
-}
-
-// Helper to get last N lines
-func getLastLines(text string, n int) string {
-	lines := strings.Split(text, "\n")
-	if len(lines) <= n {
-		return text
-	}
-	return strings.Join(lines[len(lines)-n:], "\n")
+	return log, nil
 }

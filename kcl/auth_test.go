@@ -33,7 +33,7 @@ func runRetry(t *testing.T, cmd string) (exitCode int, stderr string) {
 	renderRetryDelaySeconds = 0
 	t.Cleanup(func() { renderRetryDelaySeconds = old })
 
-	c := exec.Command("sh", "-c", withRegistryRetry(cmd))
+	c := exec.Command("sh", withRegistryRetry([]string{cmd})[1:]...)
 	var errBuf strings.Builder
 	c.Stderr = &errBuf
 	err := c.Run()
@@ -100,7 +100,8 @@ func TestRegistryHost(t *testing.T) {
 		"ghcr.io/stuttgart-things/x-kustomize": "ghcr.io",
 		"ttl.sh/abc":                           "ttl.sh",
 		"registry.example.com:5000/a/b":        "registry.example.com:5000",
-		"noslash":                              "ghcr.io",
+		"oci://registry.example.com/a":         "registry.example.com",
+		"localhost:5000":                       "localhost:5000",
 	} {
 		if got := registryHost(in); got != want {
 			t.Errorf("registryHost(%q) = %q, want %q", in, got, want)

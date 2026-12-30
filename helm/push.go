@@ -8,6 +8,9 @@ import (
 	"fmt"
 )
 
+// Push packages a chart and pushes it to an OCI registry.
+//
+// +cache="never"
 func (m *Helm) Push(
 	ctx context.Context,
 	src *dagger.Directory,
@@ -15,11 +18,13 @@ func (m *Helm) Push(
 	repository string,
 	username string,
 	password *dagger.Secret,
+	// Docker config.json for dependencies in private registries
+	// +optional
+	registrySecret *dagger.Secret,
+	// Use HTTP instead of HTTPS for the registry
+	// +optional
+	plainHttp bool,
 ) (string, error) {
-
-	projectDir := "/helm"
-	helmContainer := m.container()
-
 	passwordPlaintext, err := password.Plaintext(ctx)
 	if err != nil {
 		return "", fmt.Errorf("failed to read password secret: %w", err)
@@ -30,32 +35,20 @@ func (m *Helm) Push(
 		return "", fmt.Errorf("failed to create Docker config.json: %w", err)
 	}
 
-	// Package chart
-	packedChart, err := m.Package(ctx, src)
+	chart, err := m.Package(ctx, src, registrySecret)
 	if err != nil {
-		return "", fmt.Errorf("failed to package chart: %w", err)
+		return "", err
 	}
 
-	archiveFileName, err := packedChart.Name(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get packaged chart filename: %w", err)
+	args := []string{"helm", "push", "/tmp/chart.tgz", "oci://" + registry + "/" + repository}
+	if plainHttp {
+		args = append(args, "--plain-http")
 	}
 
-	// Push the chart. Mount src first, then overlay the packaged
-	// .tgz and the docker config — otherwise WithDirectory can
-	// clobber the .tgz that was just placed at projectDir.
-	result, err := helmContainer.
-		WithDirectory(projectDir, src).
-		WithFile(projectDir+"/"+archiveFileName, packedChart).
-		WithMountedSecret("/root/.docker/config.json", dockerConfigSecret(configJSON)).
-		WithWorkdir(projectDir).
-		WithExec([]string{
-			"helm",
-			"push",
-			projectDir + "/" + archiveFileName,
-			"oci://" + registry + "/" + repository,
-		}).
-		Stdout(ctx)
+	// helm prints the pushed reference and digest to stderr.
+	ctr := uncached(m.container(nil, dockerConfigSecret(configJSON)).WithFile("/tmp/chart.tgz", chart)).
+		WithExec(args)
+	result, err := ctr.CombinedOutput(ctx)
 	if err != nil {
 		return "", fmt.Errorf("failed to push chart: %w", err)
 	}

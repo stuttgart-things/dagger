@@ -3,103 +3,82 @@ package main
 import (
 	"dagger/helm/internal/dagger"
 	"fmt"
+	"time"
 )
 
-func (m *Helm) container() *dagger.Container {
-	arch := "linux_amd64"
+// renovate: datasource=github-releases depName=FairwindsOps/polaris
+const polarisVersion = "10.2.9"
 
-	// --- BASE IMAGE ---
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
+// renovate: datasource=github-releases depName=yannh/kubeconform
+const kubeconformVersion = "0.8.0"
+
+// renovate: datasource=github-releases depName=open-policy-agent/conftest
+const conftestVersion = "0.71.1"
+
+// renovate: datasource=github-releases depName=helmfile/vals
+const valsVersion = "0.54.0"
+
+const (
+	// workDir must not be /helm: that is the home directory of the image and
+	// holds the helm plugins.
+	workDir          = "/src"
+	valuesPath       = "/tmp/values.yaml"
+	kubeConfigPath   = "/root/.kube/config"
+	dockerConfigPath = "/root/.docker/config.json"
+)
+
+// container returns the helmfile image with src, if given, as working directory.
+// registrySecret is an optional docker config.json.
+func (m *Helm) container(src *dagger.Directory, registrySecret *dagger.Secret) *dagger.Container {
+	ctr := dag.Container(dagger.ContainerOpts{Platform: "linux/amd64"}).
+		From("ghcr.io/helmfile/helmfile:v"+m.HelmfileVersion).
+		WithEnvVariable("KUBECONFIG", kubeConfigPath).
+		WithEnvVariable("DOCKER_CONFIG", "/root/.docker").
+		WithWorkdir(workDir)
+
+	if src != nil {
+		ctr = ctr.WithDirectory(workDir, src)
+	}
+	if registrySecret != nil { // pragma: allowlist secret
+		ctr = ctr.WithMountedSecret(dockerConfigPath, registrySecret)
 	}
 
-	ctr := dag.Container().
-		From(m.BaseImage).
-		WithExec([]string{"apk", "add", "--no-cache", "wget", "curl", "git", "kubectl-1.35", "kubectl-1.35-default"})
-
-	// ======================================================
-	// INSTALL HELM (manual: Wolfi does NOT ship Helm 3.x/4.x)
-	// ======================================================
-	helmVersion := "v4.1.4"
-
-	ctr = ctr.
-		WithExec([]string{"sh", "-c", "wget https://get.helm.sh/helm-" + helmVersion + "-linux-amd64.tar.gz -O /tmp/helm.tar.gz"}).
-		WithExec([]string{"tar", "-xzvf", "/tmp/helm.tar.gz", "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/linux-amd64/helm", "/usr/bin/helm"}).
-		WithExec([]string{"chmod", "+x", "/usr/bin/helm"})
-
-	// ======================================================
-	// INSTALL HELMFILE
-	// ======================================================
-	helmfileVersion := "1.4.4"
-	helmfileBin := "helmfile"
-	helmfileTar := fmt.Sprintf("%s_%s_%s.tar.gz", helmfileBin, helmfileVersion, arch)
-	helmfileURL := fmt.Sprintf("https://github.com/helmfile/helmfile/releases/download/v%s/%s", helmfileVersion, helmfileTar)
-	helmfileBinPath := "/usr/bin/" + helmfileBin
-
-	ctr = ctr.
-		WithExec([]string{"wget", "-O", "/tmp/" + helmfileTar, helmfileURL}).
-		WithExec([]string{"tar", "-xzf", "/tmp/" + helmfileTar, "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/" + helmfileBin, helmfileBinPath}).
-		WithExec([]string{"chmod", "+x", helmfileBinPath}).
-		WithExec([]string{"helmfile", "init", "--force"})
-
-	// ======================================================
-	// INSTALL POLARIS
-	// ======================================================
-	polarisVersion := "10.1.8"
-	polarisTar := fmt.Sprintf("polaris_%s.tar.gz", arch)
-	polarisURL := fmt.Sprintf("https://github.com/FairwindsOps/polaris/releases/download/%s/%s", polarisVersion, polarisTar)
-	polarisBinPath := "/usr/bin/polaris"
-
-	ctr = ctr.
-		WithExec([]string{"wget", "-O", "/tmp/" + polarisTar, polarisURL}).
-		WithExec([]string{"tar", "-xzf", "/tmp/" + polarisTar, "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/polaris", polarisBinPath}).
-		WithExec([]string{"chmod", "+x", polarisBinPath})
-
-	// ======================================================
-	// INSTALL KUBECONFORM
-	// ======================================================
-	kubeconformVersion := "0.7.0"
-	kubeconformTar := "kubeconform-linux-amd64.tar.gz"
-	kubeconformURL := fmt.Sprintf("https://github.com/yannh/kubeconform/releases/download/v%s/%s", kubeconformVersion, kubeconformTar)
-	kubeconformBinPath := "/usr/bin/kubeconform"
-
-	ctr = ctr.
-		WithExec([]string{"wget", "-O", "/tmp/" + kubeconformTar, kubeconformURL}).
-		WithExec([]string{"tar", "-xzf", "/tmp/" + kubeconformTar, "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/kubeconform", kubeconformBinPath}).
-		WithExec([]string{"chmod", "+x", kubeconformBinPath})
-
-	// ======================================================
-	// INSTALL CONFTEST
-	// ======================================================
-	conftestVersion := "0.68.2"
-	conftestTar := fmt.Sprintf("conftest_%s_Linux_x86_64.tar.gz", conftestVersion)
-	conftestURL := fmt.Sprintf("https://github.com/open-policy-agent/conftest/releases/download/v%s/%s", conftestVersion, conftestTar)
-	conftestBinPath := "/usr/bin/conftest"
-
-	ctr = ctr.
-		WithExec([]string{"wget", "-O", "/tmp/" + conftestTar, conftestURL}).
-		WithExec([]string{"tar", "-xzf", "/tmp/" + conftestTar, "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/conftest", conftestBinPath}).
-		WithExec([]string{"chmod", "+x", conftestBinPath})
-
-	// ======================================================
-	// INSTALL VALS
-	// ======================================================
-	valsVersion := "0.43.9"
-	valsBin := "vals"
-	valsTar := fmt.Sprintf("%s_%s_%s.tar.gz", valsBin, valsVersion, arch)
-	valsURL := fmt.Sprintf("https://github.com/helmfile/vals/releases/download/v%s/%s", valsVersion, valsTar)
-	valsBinPath := "/usr/bin/" + valsBin
-
-	ctr = ctr.
-		WithExec([]string{"wget", "-O", "/tmp/" + valsTar, valsURL}).
-		WithExec([]string{"tar", "-xzf", "/tmp/" + valsTar, "-C", "/tmp/"}).
-		WithExec([]string{"mv", "/tmp/" + valsBin, valsBinPath}).
-		WithExec([]string{"chmod", "+x", valsBinPath})
-
 	return ctr
+}
+
+// uncached makes every following step of ctr run again. Use it in front of
+// steps that read or change a cluster or registry: +cache="never" only covers
+// the function, not the layers of its containers.
+func uncached(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithEnvVariable("CACHE_BUSTER", time.Now().Format(time.RFC3339Nano))
+}
+
+// releaseBinary downloads a release archive from GitHub and returns name out of it.
+func (m *Helm) releaseBinary(name, url string) *dagger.File {
+	return m.container(nil, nil).
+		WithMountedFile("/tmp/release.tar.gz", dag.HTTP(url)).
+		WithExec([]string{"tar", "-xzf", "/tmp/release.tar.gz", "-C", "/usr/local/bin", name}).
+		File("/usr/local/bin/" + name)
+}
+
+func (m *Helm) withPolaris(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithFile("/usr/local/bin/polaris", m.releaseBinary("polaris", fmt.Sprintf(
+		"https://github.com/FairwindsOps/polaris/releases/download/v%s/polaris_%s_linux_amd64.tar.gz",
+		polarisVersion, polarisVersion)))
+}
+
+func (m *Helm) withKubeconform(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithFile("/usr/local/bin/kubeconform", m.releaseBinary("kubeconform", fmt.Sprintf(
+		"https://github.com/yannh/kubeconform/releases/download/v%s/kubeconform-linux-amd64.tar.gz", kubeconformVersion)))
+}
+
+func (m *Helm) withConftest(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithFile("/usr/local/bin/conftest", m.releaseBinary("conftest", fmt.Sprintf(
+		"https://github.com/open-policy-agent/conftest/releases/download/v%s/conftest_%s_Linux_x86_64.tar.gz",
+		conftestVersion, conftestVersion)))
+}
+
+func (m *Helm) withVals(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithFile("/usr/local/bin/vals", m.releaseBinary("vals", fmt.Sprintf(
+		"https://github.com/helmfile/vals/releases/download/v%s/vals_%s_linux_amd64.tar.gz", valsVersion, valsVersion)))
 }

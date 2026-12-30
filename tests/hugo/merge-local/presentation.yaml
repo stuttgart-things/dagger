@@ -1,0 +1,8 @@
+---
+slides:
+  second:
+    order: 02
+    file: b.md
+  first:
+    order: 01
+    file: a.md

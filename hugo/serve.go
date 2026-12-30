@@ -1,15 +1,16 @@
 package main
 
 import (
-	"context"
 	"dagger/hugo/internal/dagger"
 	"fmt"
 	"strconv"
 )
 
+// Serve runs the Hugo development server for a site
 func (m *Hugo) Serve(
-	ctx context.Context,
+	// Hugo configuration (hugo.toml)
 	config *dagger.File,
+	// Content directory
 	content *dagger.Directory,
 	// The project name
 	// +optional
@@ -23,38 +24,18 @@ func (m *Hugo) Serve(
 	// +optional
 	// +default="1313"
 	port string,
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	// +optional
 	// +default="github.com/joshed-io/reveal-hugo"
 	theme string,
 ) (*dagger.Service, error) {
-
-	// STEP 0: GET PORT AS INT
 	portNumber, err := strconv.Atoi(port)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid port %q: %w", port, err)
 	}
 
-	// STEP 1: INIT HUGO SITE
-	siteDir, err := m.InitSite(ctx, name, config, content, theme)
-	if err != nil {
-		return nil, err
-	}
-
-	// Patch vendored theme to fix Hugo v0.157+ compatibility (.Site.Author removed)
-	headPath := fmt.Sprintf("_vendor/%s/layouts/partials/layout/head.html", theme)
-	patchedDir := m.container().
-		WithMountedDirectory("/src", siteDir).
-		WithWorkdir("/src").
-		WithExec([]string{
-			"sh", "-c",
-			fmt.Sprintf(`[ -f "%s" ] && sed -i 's/\.Site\.Author\.name/site.Title/g' "%s" || true`, headPath, headPath),
-		}).
-		Directory("/src")
-
-	// STEP 2: START HUGO SERVER FROM GENERATED SITE
-	svc := m.container().
-		WithMountedDirectory("/src", patchedDir).
+	return m.container().
+		WithDirectory("/src", m.InitSite(name, config, content, theme)).
 		WithWorkdir("/src").
 		WithExposedPort(portNumber).
 		AsService(dagger.ContainerAsServiceOpts{
@@ -64,7 +45,5 @@ func (m *Hugo) Serve(
 				"--baseURL", baseURL,
 				"--port", port,
 			},
-		})
-
-	return svc, nil
+		}), nil
 }

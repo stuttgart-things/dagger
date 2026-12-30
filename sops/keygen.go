@@ -3,41 +3,59 @@ package main
 import (
 	"context"
 	"dagger/sops/internal/dagger"
+	"errors"
 	"fmt"
-	"strconv"
+	"os"
 	"strings"
 	"time"
+
+	"filippo.io/age"
 )
 
-// GenerateAgeKey generates a new AGE key pair using age-keygen.
+// GenerateAgeKey generates a new AGE key pair.
 // Returns the key file containing both the public key (in a comment) and the private key.
 //
 // Never cached: with Dagger's function and exec cache, every call on the same
-// engine used to return the same private key.
+// engine used to return the same private key. In Go, call Sync on the result
+// before reading it more than once, or every read returns another key.
 // +cache="never"
 func (m *Sops) GenerateAgeKey(
-	ctx context.Context,
+	// Generate a post-quantum key, as age-keygen does since age 1.4. Whatever
+	// encrypts or decrypts with it, e.g. Flux, has to know age 1.3 or later
+	// +optional
+	postQuantum bool,
 ) (*dagger.File, error) {
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("container init failed: %w", err)
-	}
-
-	keyFile := "/tmp/age-key.txt"
-
-	ctr = ctr.
-		WithEntrypoint([]string{}).
-		// A per-call value, so the exec is never served from cache either.
-		WithEnvVariable("KEYGEN_NONCE", strconv.FormatInt(time.Now().UnixNano(), 10)).
-		WithExec([]string{"age-keygen", "-o", keyFile})
-
-	// Sync to validate execution succeeded
-	_, err = ctr.Sync(ctx)
+	content, err := newKeyFile(postQuantum, time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate age key: %w", err)
 	}
 
-	return ctr.File(keyFile), nil
+	// Not WithNewFile: the private key would be an argument of a call, and
+	// those show up in traces.
+	const keyFile = "age-key.txt"
+	if err := os.WriteFile(keyFile, []byte(content), 0o600); err != nil {
+		return nil, err
+	}
+	return dag.CurrentModule().WorkdirFile(keyFile), nil
+}
+
+// newKeyFile returns a key file as age-keygen writes it.
+func newKeyFile(postQuantum bool, created time.Time) (string, error) {
+	var public, private string
+	if postQuantum {
+		key, err := age.GenerateHybridIdentity()
+		if err != nil {
+			return "", err
+		}
+		public, private = key.Recipient().String(), key.String()
+	} else {
+		key, err := age.GenerateX25519Identity() //nolint:staticcheck // Deprecated for new keys, but files for existing keys need it.
+		if err != nil {
+			return "", err
+		}
+		public, private = key.Recipient().String(), key.String()
+	}
+	return fmt.Sprintf("# created: %s\n# public key: %s\n%s\n", created.UTC().Format(time.RFC3339), public, private), nil
 }
 
 // AgePublicKey derives the public key (age1...) from an AGE private key
@@ -47,19 +65,30 @@ func (m *Sops) AgePublicKey(
 	// AGE private key (AGE-SECRET-KEY-1...) or a key file with comments
 	ageKey *dagger.Secret,
 ) (string, error) {
-	ctr, err := m.container(ctx)
+	content, err := ageKey.Plaintext(ctx)
 	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
+		return "", fmt.Errorf("failed to read the age key: %w", err)
 	}
+	return publicKeys(content)
+}
 
-	out, err := ctr.
-		WithMountedSecret("/run/sops/age-key.txt", ageKey).
-		WithEntrypoint([]string{}).
-		WithExec([]string{"age-keygen", "-y", "/run/sops/age-key.txt"}).
-		Stdout(ctx)
+// publicKeys returns the public key of every private key, one per line. Its
+// errors never contain the input, which may be a key with a typo.
+func publicKeys(content string) (string, error) {
+	identities, err := age.ParseIdentities(strings.NewReader(content))
 	if err != nil {
-		return "", fmt.Errorf("failed to derive public key: %w", err)
+		return "", errors.New("failed to derive public key: the input is not a valid age private key")
 	}
-
-	return strings.TrimSpace(out), nil
+	var keys []string
+	for _, identity := range identities {
+		switch key := identity.(type) {
+		case *age.X25519Identity:
+			keys = append(keys, key.Recipient().String())
+		case *age.HybridIdentity:
+			keys = append(keys, key.Recipient().String())
+		default:
+			return "", fmt.Errorf("failed to derive public key: unsupported kind of key %T", identity)
+		}
+	}
+	return strings.Join(keys, "\n"), nil
 }

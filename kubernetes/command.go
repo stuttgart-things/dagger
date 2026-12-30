@@ -3,86 +3,103 @@ package main
 import (
 	"context"
 	"dagger/kubernetes/internal/dagger"
+	"errors"
 	"fmt"
 	"strings"
 )
 
+// Command runs a kubectl operation, e.g. get, describe or delete, and returns
+// its output. It fails if kubectl fails, see ignoreErrors.
+//
+// +cache="never"
 func (m *Kubernetes) Command(
 	ctx context.Context,
-	// src *dagger.Directory,
 	// +optional
 	// +default="get"
 	operation string,
+	// Kind and further arguments, e.g. "secret my-secret -o json". Read by a
+	// shell, so quote special characters
 	// +optional
 	// +default="pods"
 	resourceKind string,
+	// Namespace, ALL for all namespaces, or empty for cluster-wide resources
 	// +optional
 	namespace string,
+	// Kubeconfig for the cluster (required)
 	// +optional
 	kubeConfig *dagger.Secret,
+	// Shell command that filters the output, e.g. "grep ingress". No match is
+	// not an error
 	// +optional
 	additionalCommand string,
+	// Return the output and the error messages instead of failing
 	// +optional
 	// +default=false
 	ignoreErrors bool,
 ) (string, error) {
-
-	kubeConfigPath := "/root/.kube/config"
-
-	// Build kubectl command arguments
-	parts := strings.Fields(resourceKind)
-	args := append([]string{"kubectl", operation}, parts...)
-
-	// Handle namespace options:
-	// - Empty string: no namespace flag (for cluster-wide resources)
-	// - Specific namespace: use -n flag
-	// - Special values for all namespaces: use -A flag
-	if namespace != "" {
-		// Check if user wants all namespaces
-		if namespace == "ALL" || namespace == "all" || namespace == "*" {
-			args = append(args, "-A")
-		} else {
-			args = append(args, "-n", namespace)
-		}
-	}
-
-	kubectlContainer := m.container().
-		WithMountedSecret(kubeConfigPath, kubeConfig).
-		WithEnvVariable("KUBECONFIG", kubeConfigPath)
-
-	// If additional command is provided, pipe kubectl output through it
-	if additionalCommand != "" {
-		// Build a shell command that pipes kubectl through the additional command
-		// Redirect stderr to stdout so we capture error messages
-		// Use '|| true' to ignore exit codes and still get the output
-		fullCommand := fmt.Sprintf("(%s 2>&1) || true; %s", strings.Join(args, " "), additionalCommand)
-		kubectlContainer = kubectlContainer.WithExec([]string{"sh", "-c", fullCommand})
-	} else {
-		// Execute kubectl command directly through sh to capture stderr in stdout
-		// Use '|| true' to ignore exit codes, so we can always capture the output
-		fullCommand := fmt.Sprintf("(%s 2>&1) || true", strings.Join(args, " "))
-		kubectlContainer = kubectlContainer.WithExec([]string{"sh", "-c", fullCommand})
-	}
-
-	// Run the command and capture output
-	out, err := kubectlContainer.Stdout(ctx)
-
+	ctr, err := m.container(kubeConfig)
 	if err != nil {
-		if ignoreErrors {
-			// If ignoring errors, return output with no error
-			fmt.Printf("kubectl warning (ignoring error): %v\n", err)
-			return out, nil
-		}
-
-		// Return the error but include the output for the caller to inspect
-		// (The CheckResourceStatus function needs to check for "not found" in the output)
-		return out, fmt.Errorf("kubectl error: %w", err)
+		return "", err
 	}
 
-	return out, nil
+	command := "kubectl " + operation + " " + resourceKind
+	switch namespace {
+	case "":
+	case "ALL", "all", "*":
+		command += " -A"
+	default:
+		command += " -n " + namespace
+	}
+
+	if additionalCommand != "" {
+		command = fmt.Sprintf(filterScript, command, additionalCommand, kubectlFailed)
+	}
+
+	res, err := run(ctx, ctr, []string{"bash", "-c", command})
+	if err != nil {
+		return "", err
+	}
+
+	// grep ends with 1 and without a message if nothing matches.
+	noMatch := additionalCommand != "" && res.exitCode == 1 && res.stderr == ""
+
+	switch {
+	case res.exitCode == 0 || noMatch:
+		if res.stdout == "" && additionalCommand == "" {
+			// e.g. "No resources found in default namespace."
+			return res.stderr, nil
+		}
+		return res.stdout, nil
+	case ignoreErrors:
+		return res.stdout + res.stderr, nil
+	case additionalCommand != "" && res.exitCode != kubectlFailed:
+		return "", res.failure("additional-command")
+	default:
+		return "", res.failure("kubectl " + operation)
+	}
 }
 
-// Kubectl applies or manages Kubernetes manifests from files or URLs
+// kubectlFailed is the exit code of filterScript if kubectl failed and not the
+// filter.
+const kubectlFailed = 100
+
+// filterScript pipes a kubectl command through a filter. The filter is on its
+// own line, because it may end with a comment. The messages of kubectl are only
+// shown if it fails, so that stderr is otherwise the one of the filter. 141 is
+// kubectl being stopped by a filter that has read enough, like head.
+const filterScript = `{
+%s
+} 2>/tmp/kubectl.err | {
+%s
+}
+status=("${PIPESTATUS[@]}")
+case "${status[0]}" in 0 | 141) exit "${status[1]}" ;; esac
+cat /tmp/kubectl.err >&2
+exit %d`
+
+// Kubectl applies or manages Kubernetes manifests from files or URLs.
+//
+// +cache="never"
 func (m *Kubernetes) Kubectl(
 	ctx context.Context,
 	// Kubectl operation (apply, delete, create, etc.)
@@ -101,7 +118,7 @@ func (m *Kubernetes) Kubectl(
 	// Namespace for the operation
 	// +optional
 	namespace string,
-	// Kubeconfig secret for authentication
+	// Kubeconfig for the cluster (required)
 	// +optional
 	kubeConfig *dagger.Secret,
 	// Use server-side apply (only valid with apply operation)
@@ -117,57 +134,43 @@ func (m *Kubernetes) Kubectl(
 		operation = "apply"
 	}
 
-	kubeConfigPath := "/root/.kube/config"
-	manifestPath := "/tmp/manifest.yaml"
-
-	kubectlContainer := m.container().
-		WithMountedSecret(kubeConfigPath, kubeConfig).
-		WithEnvVariable("KUBECONFIG", kubeConfigPath)
-
-	// Build kubectl command
-	var args []string
-
-	// Handle source: either local file, URL, or kustomize source
-	if sourceFile != nil {
-		// Mount the file and use it
-		kubectlContainer = kubectlContainer.WithMountedFile(manifestPath, sourceFile)
-		args = []string{"kubectl", operation, "-f", manifestPath}
-	} else if kustomizeSource != "" {
-		// Use kustomize source with -k flag
-		args = []string{"kubectl", operation, "-k", kustomizeSource}
-	} else if urlSource != "" {
-		// Use URL directly - kubectl supports this natively
-		args = []string{"kubectl", operation, "-f", urlSource}
-	} else {
-		return "", fmt.Errorf("either sourceFile, urlSource, or kustomizeSource must be provided")
+	ctr, err := m.container(kubeConfig)
+	if err != nil {
+		return "", err
 	}
 
-	// Add server-side flag if specified (only valid with apply operation)
+	args := []string{"kubectl", operation}
+
+	switch {
+	case sourceFile != nil:
+		const manifestPath = "/tmp/manifest.yaml"
+		ctr = ctr.WithMountedFile(manifestPath, sourceFile)
+		args = append(args, "-f", manifestPath)
+	case kustomizeSource != "":
+		args = append(args, "-k", kustomizeSource)
+	case urlSource != "":
+		args = append(args, "-f", urlSource)
+	default:
+		return "", errors.New("either sourceFile, urlSource, or kustomizeSource must be provided")
+	}
+
 	if serverSide && operation == "apply" {
 		args = append(args, "--server-side")
 	}
 
-	// Add namespace if specified
 	if namespace != "" {
 		args = append(args, "-n", namespace)
 	}
 
-	// Add additional flags if provided
-	if additionalFlags != "" {
-		// Split additional flags and append them
-		flags := strings.Fields(additionalFlags)
-		args = append(args, flags...)
-	}
+	args = append(args, strings.Fields(additionalFlags)...)
 
-	// Execute kubectl command
-	kubectlContainer = kubectlContainer.WithExec(args)
-
-	// Run the command and capture output
-	out, err := kubectlContainer.Stdout(ctx)
+	out, err := ctr.WithExec(args).Stdout(ctx)
 	if err != nil {
-		// also capture stderr for debugging
-		stderr, _ := kubectlContainer.Stderr(ctx)
-		return "", fmt.Errorf("kubectl error: %w\nstderr: %s", err, stderr)
+		var execErr *dagger.ExecError
+		if errors.As(err, &execErr) {
+			return "", fmt.Errorf("kubectl error: %w\nstderr: %s", err, execErr.Stderr)
+		}
+		return "", fmt.Errorf("kubectl error: %w", err)
 	}
 
 	return out, nil

@@ -6,47 +6,27 @@ import (
 	"fmt"
 )
 
+// Test runs the tests and returns the output with the coverage.
 func (m *Go) Test(
 	ctx context.Context,
+	// Directory with the go.mod
 	src *dagger.Directory,
-	// Go version to use for testing
-	// renovate: datasource=golang-version depName=golang
+	// Version of Go, by default the one pinned in the module
 	// +optional
-	// +default="1.27.3"
 	goVersion string,
-	// Test arguments to pass to `go test`
+	// Packages to test
 	// +optional
 	// +default="./..."
-	testArg string, // Arguments for `go test`
+	testArg string,
 ) (string, error) {
-	// Create a container with the specified Go version
-	container := dag.Container().
-		From(fmt.Sprintf("golang:%s", goVersion)). // Use the specified Go version
+	// Not alpine: tests may need cgo.
+	output, err := m.GetGoLangContainer(goVersion, "").
 		WithDirectory("/src", src).
-		WithWorkdir("/src")
-
-	testOutput, err := container.
-		WithExec([]string{
-			"go",
-			"test",
-			"-v",
-			testArg}).
+		WithWorkdir("/src").
+		WithExec([]string{"go", "test", "-v", "-cover", testArg}).
 		Stdout(ctx)
-
-	// RUN GO TESTS WITH COVERAGE
-	coverageOutput, err := container.
-		WithExec([]string{
-			"go",
-			"test",
-			"-cover",
-			testArg}).
-		Stdout(ctx)
-
-	output := testOutput + "\n" + coverageOutput
-
 	if err != nil {
 		return "", fmt.Errorf("error running tests: %w", err)
 	}
-
 	return output, nil
 }

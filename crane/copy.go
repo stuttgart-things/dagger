@@ -3,133 +3,73 @@ package main
 import (
 	"context"
 	"dagger/crane/internal/dagger"
-	"fmt"
 	"strings"
 )
 
-// Copy copies an image between registries with authentication
-// +call
+// Copy copies an image to another registry or tag and returns the target with
+// its digest.
+//
+// By default it only copies the image for linux/amd64, also from an image for
+// several platforms. Use the platform all for the whole image.
+// +cache="never"
 func (m *Crane) Copy(
 	ctx context.Context,
+	// Image to copy, e.g. nginx:1.29
 	source string,
+	// Reference of the copy, e.g. ghcr.io/stuttgart-things/nginx:1.29
 	target string,
+	// Registry of the source. Default: that of the reference
 	// +optional
 	sourceRegistry string,
+	// User for the registry of the source
 	// +optional
 	sourceUsername string,
+	// Password for the registry of the source
 	// +optional
 	sourcePassword *dagger.Secret,
+	// Registry of the target. Default: that of the reference
 	// +optional
 	targetRegistry string,
+	// User for the registry of the target
 	// +optional
 	targetUsername string,
+	// Password for the registry of the target
 	// +optional
 	targetPassword *dagger.Secret,
+	// Allow registries without TLS or with an invalid certificate
 	// +optional
-	// +flag
 	// +default=false
 	insecure bool,
+	// Platform to copy, or all
 	// +optional
-	// +flag
 	// +default="linux/amd64"
 	platform string,
+	// Docker config.json with logins. The other logins are added to it
 	// +optional
-	dockerConfigSecret *dagger.Secret, // NEW: Docker config.json secret
+	dockerConfigSecret *dagger.Secret,
 ) (string, error) {
-	if platform == "" {
-		platform = "linux/amd64"
-	}
-
-	if sourceRegistry == "" {
-		sourceRegistry = extractRegistry(source)
-	}
-	if targetRegistry == "" {
-		targetRegistry = extractRegistry(target)
-	}
-
-	var sourceAuth, targetAuth *RegistryAuth
-
-	if sourceRegistry != "" && sourceUsername != "" && sourcePassword != nil { // pragma: allowlist secret
-		sourceAuth = &RegistryAuth{
-			URL:      sourceRegistry,
-			Username: sourceUsername,
-			Password: sourcePassword,
-		}
-	}
-
-	if targetRegistry != "" && targetUsername != "" && targetPassword != nil { // pragma: allowlist secret
-		targetAuth = &RegistryAuth{
-			URL:      targetRegistry,
-			Username: targetUsername,
-			Password: targetPassword,
-		}
-	}
-
-	return m.copyImage(
-		ctx,
-		source,
-		target,
-		sourceAuth,
-		targetAuth,
-		insecure,
-		platform,
-		dockerConfigSecret, // Pass to copyImage
-	)
-}
-
-func extractRegistry(imageRef string) string {
-	parts := strings.Split(imageRef, "/")
-	if len(parts) > 1 && (strings.Contains(parts[0], ".") || strings.Contains(parts[0], ":")) {
-		return parts[0]
-	}
-	return ""
-}
-
-func (m *Crane) copyImage(
-	ctx context.Context,
-	source string,
-	target string,
-	sourceAuth *RegistryAuth,
-	targetAuth *RegistryAuth,
-	insecure bool,
-	platform string,
-	dockerConfigSecret *dagger.Secret, // NEW: Docker config secret
-) (string, error) {
-	ctr := m.container(insecure)
-
-	// MOUNT DOCKER CONFIG SECRET IF PROVIDED
-	if dockerConfigSecret != nil { // pragma: allowlist secret
-		// Set DOCKER_CONFIG environment variable to custom path
-		configDir := "/.docker"
-		configPath := configDir + "/config.json"
-
-		ctr = ctr.
-			WithEnvVariable("DOCKER_CONFIG", configDir).
-			WithMountedSecret(configPath, dockerConfigSecret)
-	} else {
-		// REGULAR AUTHENTICATION IF NO CONFIG SECRET
-		if sourceAuth != nil {
-			ctr = authenticate(ctr, sourceAuth, insecure)
-		}
-		if targetAuth != nil {
-			ctr = authenticate(ctr, targetAuth, insecure)
-		}
-	}
-
-	cmd := []string{"crane", "copy", "--platform", platform}
-	if insecure {
-		cmd = append(cmd, "--insecure")
-	}
-	cmd = append(cmd, source, target)
-
-	fmt.Println("Executing command:", strings.Join(cmd, " "))
-
-	result := ctr.WithExec(cmd)
-	out, err := result.Stdout(ctx)
+	sourceLogin, err := newLogin(sourceRegistry, source, sourceUsername, sourcePassword)
 	if err != nil {
-		stderr, _ := result.Stderr(ctx)
-		return "", fmt.Errorf("copy failed: %w\nStdout: %s\nStderr: %s", err, out, stderr)
+		return "", err
+	}
+	targetLogin, err := newLogin(targetRegistry, target, targetUsername, targetPassword)
+	if err != nil {
+		return "", err
+	}
+	ctr, err := m.container(ctx, dockerConfigSecret, sourceLogin, targetLogin)
+	if err != nil {
+		return "", err
 	}
 
-	return out, nil
+	if _, err := crane(ctx, ctr, insecure, "copy", "--platform", platform, source, target); err != nil {
+		return "", err
+	}
+	if strings.Contains(target, "@") {
+		return target, nil
+	}
+	digest, err := crane(ctx, ctr, insecure, "digest", target)
+	if err != nil {
+		return "", err
+	}
+	return target + "@" + digest, nil
 }

@@ -15,14 +15,11 @@ tasks:
   create:
     desc: Create new dagger module
     cmds:
-      - dagger init --sdk={{ .SDK }} --source=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }}
-      - jq '.source = "."' dagger.json > tmp.json && mv tmp.json dagger.json
-      - mv dagger.json ./{{ .MODULE_NAME }}/dagger.json
+      # go is the only SDK installed in dagger.toml
+      - dagger module init go --path=./{{ .MODULE_NAME }} --name={{ .MODULE_NAME }} -y
     vars:
       MODULE_NAME:
         sh: gum input --placeholder "Module name"
-      SDK:
-        sh: gum choose "go" "python"
 
   test:
     desc: Select test to run
@@ -39,7 +36,7 @@ tasks:
         curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION={{ .DAGGER_VERSION }} BIN_DIR={{ .BIN_DIR }} sudo -E sh
     vars:
       # keep in step with DAGGER_VERSION in .github/workflows/this-test-modules.yaml
-      DAGGER_VERSION: 0.21.9
+      DAGGER_VERSION: 1.0.0
       BIN_DIR:
         sh: gum choose "/usr/bin" "/usr/local/bin"
 
@@ -64,40 +61,9 @@ tasks:
       - echo released version $(git describe --tags --abbrev=0)
 
   test-linting:
-    desc: Test linting functions
+    desc: Smoke test the linting module
     cmds:
-      - |
-        dagger call -m linting \
-        lint-yaml --src {{ .YAML_TEST_DIR }} \
-        export --path={{ .LINT_REPORT_PATH }}
-      - |
-        dagger call -m linting \
-        lint-markdown --src {{ .MARKDOWN_TEST_DIR }} \
-        export --path={{ .MARKDOWN_REPORT_PATH }}
-      - |
-        # hadolint now runs natively in-container (no docker daemon needed), so
-        # no hooks need skipping; the deliberately-broken invalid Dockerfile
-        # fixture is excluded via .pre-commit-config.yaml. See #302.
-        dagger call -m linting \
-        run-pre-commit --src "{{ .PRE_COMMIT_SRC }}" \
-        export --path="{{ .PRE_COMMIT_REPORT_PATH }}"
-      - |
-        # happy path: all schemas valid
-        dagger call -m linting \
-        validate-json-schema --src {{ .SCHEMAS_TEST_DIR }}
-      - |
-        # regression path: broken schema must fail the step
-        ! dagger call -m linting \
-        validate-json-schema --src {{ .SCHEMAS_INVALID_DIR }}
-    vars:
-      YAML_TEST_DIR: tests/linting/yaml/
-      LINT_REPORT_PATH: /tmp/report.yaml
-      MARKDOWN_TEST_DIR: tests/linting/markdown/
-      MARKDOWN_REPORT_PATH: /tmp/markdown-report.yaml
-      PRE_COMMIT_REPORT_PATH: /tmp/pre-commit-report.txt
-      PRE_COMMIT_SRC: "./"
-      SCHEMAS_TEST_DIR: tests/linting/schemas/
-      SCHEMAS_INVALID_DIR: tests/linting/schemas-invalid/
+      - ./tests/smoke/linting.sh
 
   test-linting-schemas:
     desc: Run validate-json-schema against an external source tree (default ../argocd; issue #233 acceptance)
@@ -109,24 +75,15 @@ tasks:
       SCHEMAS_SRC: '{{ .SCHEMAS_SRC | default "../argocd" }}'
 
   test-argocd:
-    desc: Test argocd.VerifyCatalog against happy-path and duplicate-name fixtures
+    desc: Smoke test the argocd module and render a clusterbook cluster
     cmds:
-      - |
-        # happy path: unique chart names, all schemas valid, all charts render+pass kubeconform
-        dagger call -m argocd \
-        verify-catalog --src {{ .HAPPY_DIR }}
-      - |
-        # regression: duplicate Chart.yaml names must fail the step (issue stuttgart-things/argocd#41)
-        ! dagger call -m argocd \
-        verify-catalog --src {{ .DUP_DIR }}
+      - ./tests/smoke/argocd.sh
       - |
         # render the clusterbook-cluster-gen module against the philly fixture
         dagger call -m kcl render-clusterbook-cluster \
         --parameters-file {{ .CLUSTERBOOK_PARAMS }} \
         export --path={{ .CLUSTERBOOK_OUTPUT }}
     vars:
-      HAPPY_DIR: tests/argocd/verify-catalog-happy/
-      DUP_DIR: tests/argocd/verify-catalog-dup/
       CLUSTERBOOK_PARAMS: tests/argocd/clusterbook-cluster-philly.yaml
       CLUSTERBOOK_OUTPUT: /tmp/dagger/clusterbook-cluster-philly.yaml
 
@@ -140,212 +97,19 @@ tasks:
       CATALOG_SRC: '{{ .CATALOG_SRC | default "../argocd" }}'
 
   test-templating:
-    desc: Test templating functions
+    desc: Smoke test the templating module
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} render \
-        --src={{ .TEST_TEMPLATING_SRC }} \
-        --templates="{{ .TEMPLATES }}" \
-        --variables="{{ .VARIABLES }}" \
-        --variables-file={{ .VARIABLES_FILE }} \
-        export --path={{ .OUTPUT_DIR }}
-      - |
-        dagger call -m {{ .MODULE }} render-from-file \
-        --src {{ .TEST_TEMPLATING_SRC }} \
-        --templates {{ .RENDER_FROM_FILE_TEMPLATES }} \
-        --data-file {{ .RENDER_FROM_FILE_DATA }} \
-        export --path {{ .RENDER_FROM_FILE_OUTPUT }}
-    vars:
-      MODULE: templating
-      TEST_TEMPLATING_SRC: tests/templating
-      TEMPLATES: "config-string.yaml.tmpl,deployment.yaml.tmpl,service.yaml.tmpl"
-      VARIABLES: "name=myapp,namespace=default,version=1.0.0,replicas=3,image=nginx,port=8080,serviceType=ClusterIP,debug=false"
-      VARIABLES_FILE: example-vars.yaml
-      OUTPUT_DIR: /tmp/templating
-      RENDER_FROM_FILE_TEMPLATES: config.yaml.tmpl
-      RENDER_FROM_FILE_DATA: data.yaml
-      RENDER_FROM_FILE_OUTPUT: ./output
+      - ./tests/smoke/templating.sh
 
   test-packer:
-    desc: Test packer functions
+    desc: Smoke test the packer module
     cmds:
-      - |
-        # BASIC HELLO BUILD
-        dagger call -m {{ .MODULE }} bake \
-        --local-dir "." \
-        --build-path {{ .TEST_HELLO }} \
-        --progress plain
-      - |
-        # VARS (COMMA-SEPARATED CLI)
-        dagger call -m {{ .MODULE }} bake \
-        --local-dir "." \
-        --build-path {{ .TEST_VARS_TEMPLATE }} \
-        --vars "{{ .TEST_VARS_CLI }}" \
-        --progress plain
-      - |
-        # VARS FILE (PLAIN YAML)
-        dagger call -m {{ .MODULE }} bake \
-        --local-dir "." \
-        --build-path {{ .TEST_VARS_TEMPLATE }} \
-        --vars-file {{ .TEST_VARS_FILE }} \
-        --progress plain
-      - |
-        # VARS FILE + SOPS FILE + CLI OVERRIDE
-        # REQUIRES: SOPS_AGE_KEY env var AND tests/packer/vars/secrets.enc.yaml
-        if [ -f tests/packer/vars/secrets.enc.yaml ] && [ -n "${SOPS_AGE_KEY}" ]; then
-          dagger call -m {{ .MODULE }} bake \
-          --local-dir "." \
-          --build-path {{ .TEST_VARS_TEMPLATE }} \
-          --vars-file {{ .TEST_VARS_FILE }} \
-          --sops-file {{ .TEST_SOPS_FILE }} \
-          --sops-age-key env:SOPS_AGE_KEY \
-          --vars "{{ .TEST_VARS_OVERRIDE }}" \
-          --progress plain
-        else
-          echo "SKIP: sops test (missing secrets.enc.yaml or SOPS_AGE_KEY)"
-        fi
-    vars:
-      MODULE: packer
-      TEST_HELLO: tests/packer/hello/hello.pkr.hcl
-      TEST_VARS_TEMPLATE: tests/packer/vars/template.pkr.hcl
-      TEST_VARS_FILE: vars.yaml
-      TEST_SOPS_FILE: secrets.enc.yaml
-      TEST_VARS_CLI: "name=from-cli,environment=ci,owner=dagger"
-      TEST_VARS_OVERRIDE: "environment=prod"
+      - ./tests/smoke/packer.sh
 
   test-kcl:
-    desc: Test KCL functions
+    desc: Smoke test the kcl module
     cmds:
-      - |
-        echo "Testing KCL version..."
-        dagger call -m {{ .MODULE }} \
-        kcl-version \
-        --progress plain
-      - |
-        echo "Testing KCL basic functionality..."
-        dagger call -m {{ .MODULE }} \
-        test-kcl \
-        --progress plain
-      - |
-        echo "Testing KCL with project files..."
-        dagger call -m {{ .MODULE }} \
-        run \
-        --source {{ .TEST_KCL_PROJECT }} \
-        --entrypoint {{ .TEST_KCL_ENTRYPOINT }} \
-        --progress plain
-      - |
-        echo "Testing KCL validation..."
-        dagger call -m {{ .MODULE }} \
-        validate-kcl \
-        --source {{ .TEST_KCL_PROJECT }} \
-        --progress plain
-      - |
-        echo "Testing CRD conversion with local file..."
-        dagger call -m {{ .MODULE }} \
-        convert-crd \
-        --crd-file {{ .TEST_CRD_FILE }} \
-        --progress plain \
-        export --path={{ .OUTPUT_MODELS_DIR }}
-        echo "Generated CRD models:"
-        find {{ .OUTPUT_MODELS_DIR }} -name "*.k" -exec basename {} \;
-      - |
-        echo "Testing kustomize base rendering..."
-        dagger call -m {{ .MODULE }} \
-        render-kustomize-base \
-        --source {{ .TEST_KUSTOMIZE_PROJECT }} \
-        --parameters-file {{ .TEST_KUSTOMIZE_PARAMS }} \
-        --progress plain \
-        export --path={{ .OUTPUT_KUSTOMIZE_DIR }}
-        echo "Generated kustomize base:"
-        ls {{ .OUTPUT_KUSTOMIZE_DIR }}/
-      - |
-        echo "Testing install.yaml rendering..."
-        dagger call -m {{ .MODULE }} \
-        render-install-yaml \
-        --source {{ .TEST_KUSTOMIZE_PROJECT }} \
-        --parameters-file {{ .TEST_KUSTOMIZE_PARAMS }} \
-        --progress plain \
-        export --path={{ .OUTPUT_INSTALL_YAML }}
-        echo "Generated install.yaml:"
-        ls -la {{ .OUTPUT_INSTALL_YAML }}
-        # sanity-check: must contain at least one kind: line
-        grep -q '^kind:' {{ .OUTPUT_INSTALL_YAML }}
-    vars:
-      MODULE: kcl
-      TEST_KCL_PROJECT: tests/kcl/test-kcl-project
-      TEST_KCL_ENTRYPOINT: main.k
-      TEST_CRD_FILE: tests/kcl/test-crd.yaml
-      OUTPUT_MODELS_DIR: /tmp/dagger/kcl-test-models
-      TEST_KUSTOMIZE_PROJECT: tests/kcl/test-kustomize-project
-      TEST_KUSTOMIZE_PARAMS: tests/kcl/test-kustomize-project/params.yaml
-      OUTPUT_KUSTOMIZE_DIR: /tmp/dagger/kcl-test-kustomize-base
-      OUTPUT_INSTALL_YAML: /tmp/dagger/kcl-test-install.yaml
-
-  test-kcl-kustomize:
-    desc: Test KCL kustomize base rendering
-    cmds:
-      - |
-        echo "Testing kustomize base rendering..."
-        dagger call -m {{ .MODULE }} \
-        render-kustomize-base \
-        --source {{ .TEST_KUSTOMIZE_PROJECT }} \
-        --parameters-file {{ .TEST_KUSTOMIZE_PARAMS }} \
-        --progress plain \
-        export --path={{ .OUTPUT_KUSTOMIZE_DIR }}
-
-        echo ""
-        echo "Generated kustomize base:"
-        ls -la {{ .OUTPUT_KUSTOMIZE_DIR }}/
-
-        echo ""
-        echo "kustomization.yaml:"
-        cat {{ .OUTPUT_KUSTOMIZE_DIR }}/kustomization.yaml
-
-        echo ""
-        echo "All resource files:"
-        for f in {{ .OUTPUT_KUSTOMIZE_DIR }}/*.yaml; do
-          BASENAME=$(basename "$f")
-          if [ "$BASENAME" != "kustomization.yaml" ]; then
-            echo "--- $BASENAME ---"
-            cat "$f"
-            echo ""
-          fi
-        done
-    vars:
-      MODULE: kcl
-      TEST_KUSTOMIZE_PROJECT: tests/kcl/test-kustomize-project
-      TEST_KUSTOMIZE_PARAMS: tests/kcl/test-kustomize-project/params.yaml
-      OUTPUT_KUSTOMIZE_DIR: /tmp/dagger/kcl-test-kustomize-base
-
-  test-kcl-install-yaml:
-    desc: Test KCL render-install-yaml (KCL → kustomize → flat install.yaml)
-    cmds:
-      - |
-        echo "Rendering install.yaml from KCL source..."
-        dagger call -m {{ .MODULE }} \
-        render-install-yaml \
-        --source {{ .TEST_KUSTOMIZE_PROJECT }} \
-        --parameters-file {{ .TEST_KUSTOMIZE_PARAMS }} \
-        --progress plain \
-        export --path={{ .OUTPUT_INSTALL_YAML }}
-
-        echo ""
-        echo "Generated install.yaml:"
-        ls -la {{ .OUTPUT_INSTALL_YAML }}
-
-        echo ""
-        echo "--- install.yaml ---"
-        cat {{ .OUTPUT_INSTALL_YAML }}
-
-        echo ""
-        echo "Sanity check: must contain at least one 'kind:' line"
-        grep -q '^kind:' {{ .OUTPUT_INSTALL_YAML }}
-        echo "OK"
-    vars:
-      MODULE: kcl
-      TEST_KUSTOMIZE_PROJECT: tests/kcl/test-kustomize-project
-      TEST_KUSTOMIZE_PARAMS: tests/kcl/test-kustomize-project/params.yaml
-      OUTPUT_INSTALL_YAML: /tmp/dagger/kcl-test-install.yaml
+      - ./tests/smoke/kcl.sh
 
   render-kustomize-base:
     desc: Render kustomize base from KCL source
@@ -416,41 +180,9 @@ tasks:
       - ./tests/smoke/terraform.sh
 
   test-crane:
-    desc: Test crane digest functions (public registry, no credentials needed)
+    desc: Smoke test the crane module
     cmds:
-      - |
-        set -e
-        # the default is the index digest -- the one a multi-arch release is
-        # signed on -- so it has to differ from one platform's manifest digest.
-        index=$(dagger call -m {{ .MODULE }} digest --ref {{ .REF }})
-        amd64=$(dagger call -m {{ .MODULE }} digest --ref {{ .REF }} --platform linux/amd64)
-        echo "index=${index} amd64=${amd64}"
-        echo "$index" | grep -Eq '^sha256:[0-9a-f]{64}$'
-        echo "$amd64" | grep -Eq '^sha256:[0-9a-f]{64}$'
-        test "$index" != "$amd64"
-      - |
-        set -e
-        # a tag and its own digest agree, and the common digest comes back
-        index=$(dagger call -m {{ .MODULE }} digest --ref {{ .REF }})
-        same=$(dagger call -m {{ .MODULE }} same-digest --ref-a {{ .REF }} --ref-b "{{ .REPO }}@${index}")
-        test "$same" = "$index"
-      - |
-        # two tags naming different images fail, and the error names both
-        out=$(dagger call -m {{ .MODULE }} same-digest --ref-a {{ .REF }} --ref-b {{ .OTHER_REF }} 2>&1) \
-        && { echo "same-digest accepted two different images"; exit 1; }
-        echo "$out" | grep -q "point at different digests"
-      - |
-        # a tag that does not exist is an error carrying the registry's
-        # message, never an empty digest a caller would turn into "repo@"
-        out=$(dagger call -m {{ .MODULE }} digest --ref {{ .MISSING_REF }} 2>&1) \
-        && { echo "digest resolved a missing tag"; exit 1; }
-        echo "$out" | grep -q MANIFEST_UNKNOWN
-    vars:
-      MODULE: crane
-      REPO: alpine
-      REF: alpine:3.20
-      OTHER_REF: alpine:3.19
-      MISSING_REF: alpine:does-not-exist
+      - ./tests/smoke/crane.sh
 
   test-kyverno:
     desc: Test Kyverno
@@ -475,101 +207,12 @@ tasks:
   test-hugo:
     desc: Test hugo
     cmds:
-      - |
-        # CLEANUP OUTPUT FOLDER
-        rm -rf {{ .OUTPUT_HUGO_FOLDER }} || true
-
-        # INIT SITE
-        dagger call -m {{ .MODULE }} \
-        init-site --name {{ .NAME }} \
-        --config {{ .TEST_HUGO_CONFIG }} \
-        --content {{ .TEST_HUGO_CONTENT }} \
-        export \
-        --path {{ .OUTPUT_HUGO_FOLDER }} -vvv
-      - |
-        # CLEANUP STATIC CONTENT
-        rm -rf {{ .OUTPUT_HUGO_STATIC_CONTENT }} || true
-
-        # INIT SITE & EXPORT STAIC CONTENT
-        dagger call -m {{ .MODULE }} \
-        build-and-export \
-        --name {{ .NAME }} \
-        --config {{ .TEST_HUGO_CONFIG }} \
-        --content {{ .TEST_HUGO_CONTENT }} \
-        export \
-        --path {{ .OUTPUT_HUGO_STATIC_CONTENT }}  -vvv
-      - |
-        # TEST MARKDOWN MERGE
-        dagger call -m {{ .MODULE }} \
-        merge-markdowns \
-        --src={{ .TEST_HUGO_MERGE_DIR }} \
-        --presentation-file={{ .TEST_HUGO_MERGE_PRESENTATION }} \
-        export --path={{ .OUTPUT_HUGO_MERGE }}
-        echo "✅ Merged markdown: {{ .OUTPUT_HUGO_MERGE }}"
-        cat {{ .OUTPUT_HUGO_MERGE }}
-    vars:
-      NAME: presentation
-      MODULE: hugo
-      TEST_HUGO_CONFIG: tests/hugo/hugo.toml
-      TEST_HUGO_CONTENT: tests/hugo/content
-      TEST_HUGO_MERGE_DIR: tests/hugo/merge
-      TEST_HUGO_MERGE_PRESENTATION: tests/hugo/merge/presentation.yaml
-      OUTPUT_HUGO_FOLDER: /tmp/dagger/hugo
-      OUTPUT_HUGO_STATIC_CONTENT: /tmp/dagger/hugo/{{ .NAME }}/static
-      OUTPUT_HUGO_MERGE: /tmp/merged.md
+      - ./tests/smoke/hugo.sh
 
   test-slidev:
     desc: Test slidev
     cmds:
-      - |
-        # CLEANUP DECK FOLDER
-        rm -rf {{ .OUTPUT_SLIDEV_DECK }} || true
-
-        # INIT DECK
-        dagger call -m {{ .MODULE }} \
-        init-deck \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        export \
-        --path {{ .OUTPUT_SLIDEV_DECK }} -vvv
-      - |
-        # CLEANUP STATIC CONTENT
-        rm -rf {{ .OUTPUT_SLIDEV_DIST }} || true
-
-        # BUILD STATIC DIST
-        dagger call -m {{ .MODULE }} \
-        build \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        export \
-        --path {{ .OUTPUT_SLIDEV_DIST }} -vvv
-        echo "✅ Static dist: {{ .OUTPUT_SLIDEV_DIST }}"
-        ls {{ .OUTPUT_SLIDEV_DIST }}
-      - |
-        # CLEANUP EXPORT FOLDER
-        rm -rf {{ .OUTPUT_SLIDEV_EXPORT }} || true
-
-        # EXPORT PRINTABLE PDF
-        dagger call -m {{ .MODULE }} \
-        export \
-        --slides {{ .TEST_SLIDEV_SLIDES }} \
-        --style {{ .TEST_SLIDEV_STYLE }} \
-        --extras {{ .TEST_SLIDEV_EXTRAS }} \
-        --format pdf \
-        export \
-        --path {{ .OUTPUT_SLIDEV_EXPORT }} -vvv
-        echo "✅ Printable export: {{ .OUTPUT_SLIDEV_EXPORT }}"
-        ls {{ .OUTPUT_SLIDEV_EXPORT }}
-    vars:
-      MODULE: slidev
-      TEST_SLIDEV_SLIDES: tests/slidev/slides.md
-      TEST_SLIDEV_STYLE: tests/slidev/style.css
-      TEST_SLIDEV_EXTRAS: tests/slidev
-      OUTPUT_SLIDEV_DECK: /tmp/dagger/slidev/deck
-      OUTPUT_SLIDEV_DIST: /tmp/dagger/slidev/dist
-      OUTPUT_SLIDEV_EXPORT: /tmp/dagger/slidev/out
+      - ./tests/smoke/slidev.sh
 
   test-slidev-export:
     desc: Test slidev export (PDF / PPTX / PNG) — set FORMAT=pdf|pptx|png
@@ -596,139 +239,24 @@ tasks:
       FORMAT: '{{ .FORMAT | default "pdf" }}'
 
   test-trivy:
-    desc: Test trivy scanning functions
+    desc: Smoke test the trivy module
     cmds:
-      - |
-        # happy path: a dependency-free tree has nothing to find, so the gate
-        # must stay quiet and the report must still be exported.
-        dagger call -m {{ .MODULE }} \
-        scan-filesystem --src {{ .CLEAN_SRC }} --fail-on-finding \
-        export --path={{ .FS_REPORT_PATH }}
-      - |
-        # the summary has to carry what the raw report carries. This is the
-        # regression that shipped: ParsedSummary was null while the report
-        # listed a HIGH CVE, because only secrets were ever parsed. See #355.
-        dagger call -m {{ .MODULE }} \
-        scan-filesystem --src {{ .VULN_SRC }} \
-        export --path={{ .FS_VULN_REPORT_PATH }}
-        test "$(jq '.ParsedSummary | length' {{ .FS_VULN_REPORT_PATH }})" -gt 0
-      - |
-        # regression path: the fixture pins gopkg.in/yaml.v2 v2.2.1, which
-        # trivy reports as a HIGH finding, so --fail-on-finding must fail the
-        # step. Without this the gate can silently never fire.
-        ! dagger call -m {{ .MODULE }} \
-        scan-filesystem --src {{ .VULN_SRC }} --fail-on-finding
-      - |
-        set -e
-        # sbom happy path: one platform of a digest-pinned image, as a
-        # CycloneDX document that actually lists packages.
-        dagger call -m {{ .MODULE }} \
-        sbom --image-ref {{ .SBOM_REF }} \
-        export --path={{ .SBOM_PATH }}
-        test "$(jq -r '.bomFormat' {{ .SBOM_PATH }})" = CycloneDX
-        test "$(jq '.components | length' {{ .SBOM_PATH }})" -gt 0
-      - |
-        # a tag names nothing in particular, so sbom refuses it before trivy runs
-        out=$(dagger call -m {{ .MODULE }} sbom --image-ref {{ .SBOM_TAG_REF }} 2>&1) \
-        && { echo "sbom accepted a tag"; exit 1; }
-        echo "$out" | grep -q "not pinned to a digest"
-      - |
-        # an image that cannot be pulled is an error, never an empty document:
-        # attested and signed, that would claim the image contains nothing.
-        out=$(dagger call -m {{ .MODULE }} sbom --image-ref {{ .SBOM_MISSING_REF }} 2>&1) \
-        && { echo "sbom returned a document for a missing image"; exit 1; }
-        echo "$out" | grep -q MANIFEST_UNKNOWN
-      - |
-        # a platform the index does not carry is an error, not another platform
-        out=$(dagger call -m {{ .MODULE }} sbom --image-ref {{ .SBOM_REF }} --platform linux/mips64 2>&1) \
-        && { echo "sbom returned a document for a platform the index lacks"; exit 1; }
-        echo "$out" | grep -q "no child with platform"
-    vars:
-      MODULE: trivy
-      CLEAN_SRC: tests/go/calculator/
-      VULN_SRC: tests/go/vulnerable/
-      FS_REPORT_PATH: /tmp/trivy-fs-clean.json
-      FS_VULN_REPORT_PATH: /tmp/trivy-fs-vuln.json
-      # alpine:3.20, the multi-arch index
-      SBOM_REF: alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-      SBOM_TAG_REF: alpine:3.20
-      SBOM_MISSING_REF: alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
-      SBOM_PATH: /tmp/trivy-sbom.cdx.json
+      - ./tests/smoke/trivy.sh
 
   test-oci:
-    desc: Test OCI functions (uses local zot registry, no credentials needed)
+    desc: Test oci
     cmds:
-      - |
-        echo "Testing push-artifact with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifact \
-        --progress plain
-      - |
-        echo "Testing push-artifacts with local zot registry..."
-        dagger call -m {{ .MODULE }} \
-        test-push-artifacts \
-        --progress plain
-    vars:
-      MODULE: oci
+      - ./tests/smoke/oci.sh
 
-  test-crossplane-smoke:
-    desc: Smoke-test the crossplane container (no secrets needed; this is what CI runs)
+  test-crossplane:
+    desc: Smoke test the crossplane module
     cmds:
       - ./tests/smoke/crossplane.sh
 
-  test-crossplane:
-    desc: Test crossplane functions
-    cmds:
-      - dagger call -m ./{{ .MODULE }} init-package --name test --progress plain export --path={{ .OUTPUT_DIR }}
-      - dagger call -m ./{{ .MODULE }} package --src {{ .TEST_PACKAGE }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
-      #- dagger call -m ./{{ .MODULE }} init-custom-package --name {{ .NEW_MODULE_KIND }} --progress plain export --path={{ .OUTPUT_DIR_PACKAGE }}
-      - dagger call -m ./{{ .MODULE }} push --src {{ .TEST_PACKAGE }} --progress plain --username stuttgart-things --password=env:GITHUB_TOKEN --registry {{ .PACKAGE_REGISTRY }} --destination {{ .DESTINATION }}/{{ .PACKAGE_NAME }}:{{ .TAG }}
-    vars:
-      MODULE: crossplane
-      TEST_PACKAGE: tests/registry
-      OUTPUT_DIR: /tmp/crossplane
-      NEW_MODULE_KIND: test
-      OUTPUT_DIR_PACKAGE: "/tmp/crossplane/{{ .NEW_MODULE_KIND }}"
-      PACKAGE_REGISTRY: ghcr.io
-      DESTINATION: "{{ .PACKAGE_REGISTRY }}/stuttgart-things/stuttgart-things"
-      PACKAGE_NAME: xplane-registry
-      TAG: 2.2.7
-
   test-go:
-    desc: Test go functions
+    desc: Test go
     cmds:
-      - dagger call -m ./{{ .MODULE }} lint --src {{ .TEST_GO_CODE }} --timeout 300s --progress plain || true
-      - dagger call -m ./{{ .MODULE }} build-binary --src {{ .TEST_GO_CODE }} --goMainFile main.go --binName calc --progress plain export --path={{ .OUTPUT_DIR }} && ls -lta {{ .OUTPUT_DIR }} && rm -rf {{ .OUTPUT_DIR }}
-      - dagger call -m ./{{ .MODULE }} ko-build --src {{ .TEST_GO_CODE }} --token=env:GITHUB_TOKEN --repo "{{ .KO_REPO }}" --ko-version {{ .KO_VERSION }} --push true --progress plain
-      - dagger call -m ./{{ .MODULE }} security-scan --src {{ .TEST_GO_CODE }} --progress plain
-      - |
-        # happy path: a dependency-free tree has nothing reachable, so the
-        # gate must stay quiet and the report must still be exported.
-        dagger call -m ./{{ .MODULE }} \
-        govulncheck --src {{ .TEST_GO_CODE }} --fail-on-finding \
-        export --path={{ .VULN_REPORT_PATH }}
-      - |
-        # regression path: the fixture pins gopkg.in/yaml.v2 v2.2.1 and calls
-        # yaml.Unmarshal, so --fail-on-finding must fail the step. Run it in
-        # sarif as well: govulncheck exits 0 in machine formats even when it
-        # finds something, so this is what proves the text-mode gate pass is
-        # wired up. See #337.
-        ! dagger call -m ./{{ .MODULE }} \
-        govulncheck --src {{ .VULN_TEST_CODE }} --fail-on-finding
-      - |
-        ! dagger call -m ./{{ .MODULE }} \
-        govulncheck --src {{ .VULN_TEST_CODE }} --format sarif --fail-on-finding
-    vars:
-      MODULE: go
-      TEST_GO_CODE: tests/go/calculator/
-      VULN_TEST_CODE: tests/go/vulnerable/
-      VULN_REPORT_PATH: /tmp/govulncheck.txt
-      OUTPUT_DIR: /tmp/calc
-      KO_REPO: ttl.sh #ghcr.io/stuttgart-things/dagger
-      KO_VERSION: 3979dd70544adde24d336d5b605f4cf6f0ea9479 # pragma: allowlist secret
-      OUTPUT_GO_DIR: /tmp/go
-      #TEST_IMG_TAR: test.tar
-      WORKFLOW_REPORT: /tmp/workflow.json
+      - ./tests/smoke/go.sh
 
   ko-build:
     desc: Build and push container with Ko (interactive)
@@ -736,7 +264,7 @@ tasks:
       - |
         dagger call -m github.com/stuttgart-things/daggerverse/go@{{ .MODULE_VERSION }} ko-build \
         --src {{ .SRC }} \
-        --token env:GITHUB_TOKEN \
+        --token env://GITHUB_TOKEN \
         --repo {{ .REPO }} \
         --progress plain -vv
     vars:
@@ -748,97 +276,54 @@ tasks:
         sh: gum input --placeholder "Container repository (e.g., ghcr.io/stuttgart-things/myapp)" --value "ghcr.io/stuttgart-things/myapp"
 
   test-helm:
-    desc: Test helm functions
+    desc: Test helm
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        version \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        lint \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render \
-        --src {{ .TEST_CHART }} \
-        --valuesFile {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        render-helmfile \
-        --src {{ .TEST_HELMFILE_DIR }} \
-        --helmfile-name helmfile.yaml \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        package \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        push \
-        --src {{ .TEST_CHART }} \
-        --registry {{ .PACKAGE_REGISTRY }} \
-        --repository {{ .REPOSITORY }} \
-        --username {{ .USERNAME }} \
-        --password env:GITHUB_TOKEN \
-        -vv --progress plain \
-      - |
-        dagger call -m {{ .MODULE }} \
-        validate-chart \
-        --src {{ .TEST_CHART }} \
-        -vv --progress plain \
-        export --path={{ .TEST_EXPORT_POLARIS }}
-      - |
-        dagger call -m {{ .MODULE }} \
-        kubeconform \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        -vv --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        conftest \
-        --src {{ .TEST_CHART }} \
-        --values-file {{ .TEST_VALUES }} \
-        --policy-dir {{ .TEST_POLICY }} \
-        -vv --progress plain
-    vars:
-      MODULE: helm
-      TEST_CHART: tests/{{ .MODULE }}/test-chart/
-      TEST_HELMFILE_DIR: tests/{{ .MODULE }}/
-      TEST_PACKAGE: tests/{{ .MODULE }}/chart.tgz
-      TEST_VALUES: tests/{{ .MODULE }}/test-values.yaml
-      TEST_POLICY: tests/{{ .MODULE }}/test-policy/
-      TEST_EXPORT: /tmp/{{ .MODULE }}
-      TEST_EXPORT_POLARIS: "/tmp/polaris.json"
-      PACKAGE_REGISTRY: ghcr.io
-      REPOSITORY: stuttgart-things
-      USERNAME: patrick-hermann-sva
+      - ./tests/smoke/helm.sh
+
+  test-git:
+    desc: Test git. Writes to GIT_TEST_REPO (owner/repo), needs GITHUB_TOKEN
+    requires:
+      vars: [GIT_TEST_REPO]
+    cmds:
+      - ./tests/git/integration.sh {{ .GIT_TEST_REPO }}
+
+  test-clusterbook:
+    desc: Test clusterbook
+    cmds:
+      - ./tests/smoke/clusterbook.sh
+
+  test-dependencies:
+    desc: Test dependencies
+    cmds:
+      - ./tests/smoke/dependencies.sh
+
+  test-release:
+    desc: Test release
+    cmds:
+      - ./tests/smoke/release.sh
+
+  test-kubernetes:
+    desc: Test kubernetes
+    cmds:
+      - ./tests/smoke/kubernetes.sh
 
   test-gitlab:
-    desc: Test gitlab functions
+    desc: Test gitlab
+    cmds:
+      - ./tests/smoke/gitlab.sh
+
+  test-gitlab-instance:
+    desc: Test gitlab against your own instance (GITLAB_TOKEN and .env, see README)
     cmds:
       - |
         dagger call -m {{ .MODULE }} list-projects \
         --server {{ .gitlab_server }} \
         --group-path {{ .gitlab_group_escaped }} \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --progress plain
       - |
         dagger call -m {{ .MODULE }} get-project-id \
-        --token env:GITLAB_TOKEN \
+        --token env://GITLAB_TOKEN \
         --server {{ .gitlab_server }} \
         --project-name "{{ .gitlab_project }}" \
         --group-path "{{ .gitlab_group}}" \
@@ -847,80 +332,24 @@ tasks:
       MODULE: gitlab
 
   test-docker:
-    desc: Test docker module
+    desc: Test docker
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        build-and-push \
-        --source {{ .SOURCE }} \
-        --repository-name {{ .REPOSITORY_NAME }} \
-        --registry-url {{ .REGISTRY_URL }} \
-        --tag {{ .VERSION }} \
-        --progress plain
+      - ./tests/smoke/docker.sh
 
-        # dagger call -m {{ .MODULE }} \
-        # mirror-apk-packages \
-        # --source {{ .SOURCE }} \
-        # --packages-file={{ .PACKAGES_FILE }} \
-        # --progress plain
-    vars:
-      MODULE: docker
-      SOURCE: tests/docker/
-      PACKAGES_FILE: packages.yaml
-      REPOSITORY_NAME: stuttgart-things/nginx-dagger
-      REGISTRY_URL: ttl.sh
-      VERSION: 1h
+  test-pvectl:
+    desc: Smoke test the pvectl module
+    cmds:
+      - ./tests/smoke/pvectl.sh
 
   test-homerun:
-    desc: Test homerun module with Redis
+    desc: Smoke test the homerun module
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        run-test-with-redis \
-        --source {{ .TEST_SOURCE }} \
-        --test-path {{ .TEST_PATH }} \
-        --go-version {{ .GO_VERSION }} \
-        --redis-version {{ .REDIS_VERSION }} \
-        --progress plain
-    vars:
-      MODULE: homerun
-      TEST_SOURCE: tests/homerun/
-      TEST_PATH: .
-      GO_VERSION: "1.27.1"
-      REDIS_VERSION: "7.2.0-v18"
+      - ./tests/smoke/homerun.sh
 
   test-python:
-    desc: Test python functions
+    desc: Smoke test the python module
     cmds:
-      - |
-        dagger call -m {{ .MODULE }} \
-        lint --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        format-check --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        test --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        test-with-coverage --src {{ .TEST_PYTHON_CODE }} \
-        --coverage-path src/ \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        security-scan --src {{ .TEST_PYTHON_CODE }} \
-        --scan-path src/ \
-        --progress plain
-      - |
-        dagger call -m {{ .MODULE }} \
-        build-image --src {{ .TEST_PYTHON_CODE }} \
-        --progress plain
-    vars:
-      MODULE: python
-      TEST_PYTHON_CODE: tests/python/
+      - ./tests/smoke/python.sh
 
   run-redis:
     desc: Start Redis with dagger up (port forwarding)

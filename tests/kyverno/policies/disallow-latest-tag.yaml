@@ -1,19 +1,16 @@
 # policies/disallow-latest-tag.yaml
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-latest-tag
 spec:
-  validationFailureAction: enforce
-  rules:
-    - name: no-latest-tag
-      match:
-        resources:
-          kinds:
-            - Pod
-      validate:
-        message: "Using 'latest' tag is not allowed."
-        pattern:
-          spec:
-            containers:
-              - image: "!*:latest"
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.spec.containers.all(c, !c.image.endsWith(':latest'))"
+      message: "Using the 'latest' tag is not allowed."

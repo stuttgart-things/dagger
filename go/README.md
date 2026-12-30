@@ -1,226 +1,126 @@
-# Go Dagger Module
+# Go
 
-This module provides Dagger functions for Go application development including building, testing, and container creation.
+Lints, tests, scans, builds and releases Go projects.
 
-## Features
+| Function | Purpose |
+|---|---|
+| `lint` | [golangci-lint](https://golangci-lint.run/), uses the `.golangci.yml` of the project |
+| `test` | `go test` with coverage |
+| `security-scan` | [gosec](https://github.com/securego/gosec): unsafe patterns in your code |
+| `govulncheck` | Known vulnerabilities your code can reach |
+| `build-binary` | Static binary |
+| `ko-build` | Image with [ko](https://ko.build/), pushed to a registry |
+| `release` | GitHub release with [goreleaser](https://goreleaser.com/) |
 
-- ✅ Go project linting with golangci-lint
-- ✅ Binary building with custom LDFLAGS and cross-compilation
-- ✅ Ko-based container building and pushing
-- ✅ Static security analysis with gosec
-- ✅ Reachable-vulnerability scanning with govulncheck
-- ✅ Flexible Go version and build configuration
+`get-go-lang-container`, `get-ko-container` and `get-releaser-container` return
+the images with caches for modules and builds, to use them on your own.
 
-## Prerequisites
-
-- Dagger CLI installed
-- Docker runtime available
-
-## Quick Start
-
-### Lint Project
+## Lint and test
 
 ```bash
-# Lint Go project
-dagger call -m go lint \
-  --src "." \
-  --timeout 300s \
-  --progress plain -vv
+dagger call -m go lint --src . stdout
+dagger call -m go test --src .
 ```
 
-### Build Binary
+golangci-lint refuses a `go.mod` with a newer Go than it was built with. Set
+`--lint-version` then.
+
+## build-binary
 
 ```bash
-# Build Go binary with custom flags
 dagger call -m go build-binary \
-  --src "." \
-  --os linux \
-  --arch amd64 \
-  --ldflags "cmd.version=1.278910; cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  --go-main-file main.go \
+  --src . \
+  --go-main-file ./cmd/myapp \
   --bin-name myapp \
-  export --path=/tmp/go/build/ \
-  --progress plain -vv
-```
-
-### Ko Build Container
-
-```bash
-# Build and push container with Ko
-dagger call -m go ko-build \
-  --src tests/go/calculator/ \
-  --token env:GITHUB_TOKEN \
-  --repo ghcr.io/stuttgart-things/myapp \
-  --progress plain -vv
-```
-
-```bash
-# Build and push w/o auth
-dagger call -m go ko-build \
-  --src tests/go/calculator/ \
-  --push=true \
-  --repo=ttl.sh/test-calc:1h \
-  --progress plain
-```
-
-### Release Binaries to GitHub
-
-```bash
-# CHECK ONLY + EXPORT RELEASER LOG
-dagger call -m go release \
---src ~/projects/k2n \
---token=env:GITHUB_TOKEN \
---check-only=true \
---progress plain \
--vv export \
---path=/tmp/goreleaser.log
-```
-
-```bash
-# RELEASE + EXPORT RELEASER LOG
-dagger call -m go release \
---src ~/projects/k2n \
---token=env:GITHUB_TOKEN \
---progress plain \
--vv export \
---path=/tmp/goreleaser.log
-```
-
-### Test Module
-
-```bash
-# Run comprehensive tests
-task test-go
-```
-
-## API Reference
-
-### Linting
-
-```bash
-dagger call -m go lint \
-  --src "." \
-  --timeout 300s \
-  --progress plain
-```
-
-`--lint-version` (default `v2.15.0`) pins the golangci-lint image, `--go-version`
-(default `1.27.3`) the Go image it runs in. golangci-lint refuses a module whose
-`go` directive is newer than the Go it was built with, so bump `--lint-version`
-together with the Go version.
-
-### Binary Building
-
-```bash
-dagger call -m go build-binary \
-  --src "." \
-  --os linux \
-  --arch amd64 \
+  --ldflags "-s -w; cmd.version=1.2.3; cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --package-name github.com/stuttgart-things/myapp \
-  --go-main-file main.go \
-  --bin-name myapp \
-  --go-version 1.27.1 \
-  export --path=/tmp/go/build/
+  export --path /tmp/build
 ```
 
-### Ko Container Building
+`--ldflags` takes variables as `name=value` and linker flags, separated by
+semicolons. `--package-name` is put in front of every variable, here
+`github.com/stuttgart-things/myapp/cmd.version`.
+
+The default of `--go-main-file` is `main.go`. That only builds if the package
+has no other files, otherwise use `.`.
+
+## ko-build
 
 ```bash
-# Local build only
 dagger call -m go ko-build \
-  --src tests/go/calculator/ \
-  --push false \
-  --progress plain
-
-# Build and push
-dagger call -m go ko-build \
-  --src tests/go/calculator/ \
-  --token env:GITHUB_TOKEN \
+  --src . \
   --repo ghcr.io/stuttgart-things/myapp \
-  --progress plain
+  --token env://GITHUB_TOKEN
+
+# Only build
+dagger call -m go ko-build --src . --push false
 ```
 
-### Security Scanning
+Returns the reference with the digest. A push always runs, it never comes from
+the cache.
 
-`security-scan` runs gosec, a static analyser that looks for unsafe patterns in
-code you wrote.
+## release
 
 ```bash
-dagger call -m go security-scan \
-  --src "." \
-  --progress plain
+# Check the configuration
+dagger call -m go release --src . --token env://GITHUB_TOKEN --check-only contents
+
+# Build, but do not publish
+dagger call -m go release --src . --token env://GITHUB_TOKEN --snapshot contents
+
+# Release the tag of the current commit
+dagger call -m go release --src . --token env://GITHUB_TOKEN \
+  export --path /tmp/goreleaser.log
 ```
 
-### Vulnerability Scanning
+Returns the log of goreleaser. If goreleaser fails, the call fails and the error
+contains the log, an `export` does not run then. `--check-only` accepts
+deprecated options, the log names them.
 
-`govulncheck` answers a different question: it reads the Go vulnerability
-database and then does call-graph analysis, so it reports only vulnerabilities
-on a path your binary can actually reach. A CVE in a dependency whose affected
-function is never called stays quiet, which is what makes it usable as a build
-gate instead of noise.
+## security-scan
 
 ```bash
-# Human-readable report
-dagger call -m go govulncheck \
-  --src "." \
-  export --path=/tmp/govulncheck.txt
+dagger call -m go security-scan --src . export --path report.txt
+dagger call -m go security-scan --src . --fail-on-finding contents
 ```
+
+Findings only fail the call with `--fail-on-finding`. Code that gosec cannot
+analyse always does.
+
+## govulncheck
+
+Reads the Go vulnerability database and analyses the call graph. It only reports
+vulnerabilities on a path your code can reach, which makes it usable as a gate.
 
 ```bash
-# SARIF, for GitHub code scanning
-dagger call -m go govulncheck \
-  --src "." \
-  --format sarif \
-  export --path=/tmp/govulncheck.sarif
+dagger call -m go govulncheck --src . export --path report.txt
+
+# Keep the report and fail for a finding: call twice
+dagger call -m go govulncheck --src . --format sarif export --path report.sarif
+dagger call -m go govulncheck --src . --format sarif --fail-on-finding contents
 ```
+
+With `--fail-on-finding` the call returns an error, so an `export` does not run.
+
+govulncheck only signals findings with its exit code in the format `text`. For
+`json`, `sarif` and `openvex`, `--fail-on-finding` runs it once more as text.
+
+The database changes independently of your code. `--no-cache` scans again even if
+the code has not changed.
+
+`--go-version` is a minimum: a newer version in `go.mod` wins.
+
+## Versions
+
+The default versions of all tools are pinned in the module and updated by
+Renovate. Every function takes other ones: `--go-version`, `--lint-version`,
+`--ko-version`, `--releaser-version`, `--secure-go-version` and
+`--govulncheck-version`.
+
+## Test
 
 ```bash
-# Fail the build on a reachable vulnerability
-dagger call -m go govulncheck \
-  --src "." \
-  --fail-on-finding
+./tests/smoke/go.sh
 ```
 
-| Flag | Default | Notes |
-| --- | --- | --- |
-| `--format` | `text` | `text`, `json`, `sarif` or `openvex` |
-| `--govulncheck-version` | `v1.7.0` | Version installed via `go install` |
-| `--go-version` | `1.27.1` | A floor, not a pin -- `GOTOOLCHAIN=auto`, so a `go.mod` requiring something newer wins |
-| `--variant` | `alpine` | Base image variant |
-| `--fail-on-finding` | `false` | Return an error when something reachable is found |
-| `--no-cache` | `false` | Bypass Dagger's result cache; the vulnerability database moves independently of your source |
-
-Two behaviours are worth knowing before wiring this into a workflow.
-
-The report is written even when vulnerabilities are found, so it is never lost
-at the moment it is most wanted. But with `--fail-on-finding` the function
-returns an error, which means a trailing `export` never runs. To both keep the
-report and gate the build, call twice -- the second call hits Dagger's cache
-and costs nothing:
-
-```bash
-dagger call -m go govulncheck --src . --format sarif export --path=report.sarif
-dagger call -m go govulncheck --src . --format sarif --fail-on-finding
-```
-
-Second, govulncheck only signals findings through its exit code in `text` mode;
-in `json`, `sarif` and `openvex` it exits 0 and expects the caller to parse the
-output. `--fail-on-finding` therefore runs an extra text-mode pass in the same
-container to get a trustworthy verdict, so the gate behaves identically in
-every format.
-
-## Examples
-
-See the [main README](../README.md#go) for detailed usage examples.
-
-## Testing
-
-```bash
-task test-go
-```
-
-## Resources
-
-- [Go Documentation](https://golang.org/doc/)
-- [Ko Documentation](https://ko.build/)
-- [golangci-lint](https://golangci-lint.run/)
+It pushes to a throwaway registry and needs no secrets.

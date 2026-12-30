@@ -1,0 +1,10 @@
+---
+# Writes a value that differs in every run, so a cached run is noticed.
+- name: Write a stamp
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Write the current time
+      ansible.builtin.shell: date +%s%N > /tmp/stamp

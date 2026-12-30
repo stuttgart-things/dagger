@@ -1,0 +1,31 @@
+---
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: smokes.example.stuttgart-things.com
+spec:
+  group: example.stuttgart-things.com
+  scope: Namespaced
+  names:
+    kind: Smoke
+    plural: smokes
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                text:
+                  type: string
+              required:
+                - text
+            status:
+              type: object
+              properties:
+                configMap:
+                  type: string

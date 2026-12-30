@@ -8,13 +8,16 @@ A Dagger module for executing kubectl commands in a containerized environment wi
 - Support for namespace filtering (specific namespace, all namespaces, or cluster-wide)
 - Pipe kubectl output through additional shell commands
 - Use custom kubeconfig files
-- Built on Chainguard Wolfi base image with kubectl and helm
+- Apply and delete manifests from files, URLs and kustomize sources
+- Every call reaches the cluster: results are never taken from the Dagger cache
 
 ## Examples
 
 ### Basic Operations
 
-#### CREATE KUBECONFIG FILE AS SECRET ON A CLUSTER
+#### Check whether a resource exists
+
+Returns `true` or `false`. It is an error if the cluster cannot answer.
 
 ```bash
 dagger call -m kubernetes check-resource-status \
@@ -24,6 +27,8 @@ dagger call -m kubernetes check-resource-status \
 --kube-config file:///home/sthings/.kube/ana-dev \
 --progress plain -vv
 ```
+
+#### Store a kubeconfig as a secret on a cluster
 
 ```bash
 # USECASE = CROSSPLANE
@@ -113,7 +118,7 @@ dagger call -m kubernetes command \
   --operation get \
   --resource-kind pods \
   --namespace ALL \
-  --additional-command="awk '{print \$1, \$3}'" \
+  --additional-command="awk '{print \$2, \$4}'" \
   --kube-config file://~/.kube/config \
   --progress plain
 ```
@@ -130,13 +135,13 @@ dagger call -m kubernetes command \
   --progress plain
 ```
 
-#### Get services in JSON format
+#### Get the names of all services with jq
 ```bash
 dagger call -m kubernetes command \
   --operation get \
-  --resource-kind services \
+  --resource-kind "services -o json" \
   --namespace default \
-  --additional-command="kubectl get svc -o json" \
+  --additional-command="jq -r '.items[].metadata.name'" \
   --kube-config file://~/.kube/config \
   --progress plain
 ```
@@ -222,7 +227,7 @@ dagger call -m kubernetes command \
 
 - **operation**: kubectl operation (default: "get")
   - Examples: get, describe, top, explain, api-resources
-- **resource-kind**: Kubernetes resource type (default: "pods")
+- **resource-kind**: Kubernetes resource type (default: "pods"), can be followed by further arguments, e.g. `"secret my-secret -o json"`
   - Examples: pods, deployments, services, nodes, configmaps, secrets, ingresses
 - **namespace**: Target namespace
   - Empty: cluster-wide resources
@@ -230,12 +235,23 @@ dagger call -m kubernetes command \
   - All namespaces: `--namespace ALL` (or `all`, `*`)
 - **kube-config**: Path to kubeconfig file
   - Local file: `file://~/.kube/config`
-  - Environment variable: Uses Dagger secret mounting
+  - Environment variable: `env://KUBECONFIG_CONTENT`
 - **additional-command**: Optional shell command to pipe kubectl output through
-  - Examples: grep, awk, sed, tail, head, wc
+  - Examples: grep, awk, jq, sed, tail, head, wc
+  - No match is not an error, a filter that fails is one
+- **ignore-errors**: Return the output and the error message instead of failing
 
 ## Notes
 
-- The module uses `cgr.dev/chainguard/wolfi-base:latest` as the base image
-- kubectl and helm are pre-installed in the container
-- Kubeconfig is securely mounted as a Dagger secret at `/root/.kube/config`
+- `command` fails if kubectl fails, e.g. for a missing resource. Use `--ignore-errors` to get the message as output instead
+- The image is `alpine/k8s` with kubectl, helm, git, curl, jq and yq. `--kubectl-version` selects another tag: kubectl supports clusters that are at most one minor version older or newer
+- The kubeconfig is mounted as a Dagger secret
+
+## Testing
+
+```bash
+task test-kubernetes   # starts a throwaway k3s container
+
+# with a cluster of your own; only writes to the namespace dagger-smoke
+SMOKE_KUBECONFIG=<path> task test-kubernetes
+```

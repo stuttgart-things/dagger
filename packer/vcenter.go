@@ -3,208 +3,148 @@ package main
 import (
 	"context"
 	"dagger/packer/internal/dagger"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
 )
 
+// vcenter returns a container with govc and the login. Commands in it never
+// come from the cache.
+func (m *Packer) vcenter(url, username, password *dagger.Secret, datacenter string) *dagger.Container {
+	ctr := dag.Container().
+		From("vmware/govc:"+govcVersion).
+		WithSecretVariable("GOVC_URL", url).
+		WithSecretVariable("GOVC_USERNAME", username).
+		WithSecretVariable("GOVC_PASSWORD", password).
+		WithEnvVariable("GOVC_INSECURE", "true").
+		WithEnvVariable("CACHE_BUSTER", time.Now().String())
+	if datacenter != "" {
+		ctr = ctr.WithEnvVariable("GOVC_DATACENTER", datacenter)
+	}
+	return ctr
+}
+
+// Vcenteroperation moves, renames or deletes a VM or template in vCenter.
+//
+// +cache="never"
 func (m *Packer) Vcenteroperation(
 	ctx context.Context,
-	// The Vm Operation to perform
+	// What to do: move, rename or delete. Deleting something that does not
+	// exist is not an error
 	// +optional
 	operation string,
+	// Path of the VM or template, e.g. /Datacenter/vm/folder/name
 	// +optional
 	source string,
+	// For move the folder, for rename the new name, for delete nothing
 	// +optional
 	target string,
+	// URL of vCenter
 	vcenter *dagger.Secret,
+	// User for vCenter
 	username *dagger.Secret,
+	// Password for vCenter
 	password *dagger.Secret,
-) {
-	var cmd []string
-
-	ctr := m.container("1.13.1", "linux_amd64").
-		WithSecretVariable("GOVC_URL", vcenter).
-		WithSecretVariable("GOVC_USERNAME", username).
-		WithSecretVariable("GOVC_PASSWORD", password).
-		WithEnvVariable("GOVC_INSECURE", "true")
-
-	switch operation {
-	case "move":
-		if source == "" || target == "" {
-			panic("source and target must be specified for move operation")
-		}
-		cmd = []string{
-			"govc",
-			"object.mv",
-			source,
-			target}
-
-	case "rename":
-		if source == "" || target == "" {
-			panic("source (current VM name) and target (new VM name) must be specified for rename operation")
-		}
-		cmd = []string{
-			"govc",
-			"vm.change",
-			"-vm", source,
-			"-name", target,
-		}
-
-	case "delete":
-		if source == "" {
-			panic("source (VM or template path) must be specified for delete operation")
-		}
-
-		switch target {
-		case "template", "vm", "":
-			// Check existence first — treat missing source as a no-op so the
-			// caller can use this idempotently (e.g. "delete if exists").
-			existsCmd := []string{"govc", "ls", source}
-			out, err := ctr.WithExec(existsCmd).Stdout(ctx)
-			if err != nil || out == "" {
-				fmt.Printf("govc delete: source %q not found, skipping\n", source)
-				return
-			}
-
-			// For templates, mark-as-VM first. Tolerate failure: the object
-			// may already be a VM, in which case vm.destroy works directly.
-			if target == "template" {
-				unmarkCmd := []string{"govc", "vm.markasvm", source}
-				if _, err := ctr.WithExec(unmarkCmd).Stdout(ctx); err != nil {
-					fmt.Printf("govc vm.markasvm failed (maybe already a VM), continuing to destroy: %v\n", err)
-				}
-			}
-
-			cmd = []string{"govc", "vm.destroy", source}
-
-		default:
-			panic(fmt.Errorf("unsupported delete target type: %s", target))
-		}
-
-	default:
-		panic(fmt.Errorf("unsupported operation: %s", operation))
-	}
-
-	exec := ctr.WithExec(cmd)
-
-	stdout, err := exec.Stdout(ctx)
+) error {
+	args, err := govcArgs(operation, source, target)
 	if err != nil {
-		stderr, _ := exec.Stderr(ctx) // Try to get stderr even if stdout failed
-		panic(fmt.Errorf("govc %s failed: %w\nstderr: %s", operation, err, stderr))
+		return err
 	}
-
-	fmt.Printf("govc %s succeeded:\n%s\n", operation, stdout)
+	ctr := m.vcenter(vcenter, username, password, "")
+	if operation == "delete" {
+		out, err := ctr.WithExec([]string{"/govc", "vm.info", "-json", source}).Stdout(ctx)
+		if err != nil {
+			return fmt.Errorf("look for %s: %w", source, err)
+		}
+		var found struct {
+			VirtualMachines []json.RawMessage `json:"virtualMachines"`
+		}
+		if err := json.Unmarshal([]byte(out), &found); err != nil {
+			return fmt.Errorf("look for %s: %w", source, err)
+		}
+		if len(found.VirtualMachines) == 0 {
+			fmt.Printf("%s does not exist, nothing to delete\n", source)
+			return nil
+		}
+	}
+	if _, err := ctr.WithExec(args).Sync(ctx); err != nil {
+		return fmt.Errorf("%s of %s failed: %w", operation, source, err)
+	}
+	return nil
 }
 
-// CheckDatastores retrieves information about available datastores and their size
+// govcArgs returns the command for an operation.
+func govcArgs(operation, source, target string) ([]string, error) {
+	if source == "" {
+		return nil, errors.New("--source is needed")
+	}
+	switch operation {
+	case "move", "rename":
+		if target == "" {
+			return nil, fmt.Errorf("--target is needed for %s", operation)
+		}
+		if operation == "move" {
+			return []string{"/govc", "object.mv", source, target}, nil
+		}
+		return []string{"/govc", "vm.change", "-vm", source, "-name", target}, nil
+	case "delete":
+		// Older callers say what it is. It makes no difference.
+		if target != "" && target != "template" && target != "vm" {
+			return nil, fmt.Errorf("--target %s is not supported for delete", target)
+		}
+		return []string{"/govc", "vm.destroy", source}, nil
+	}
+	return nil, fmt.Errorf("unsupported operation %q, use move, rename or delete", operation)
+}
+
+// CheckDatastores returns a file with the datastores, their size and free space.
+//
+// +cache="session"
 func (m *Packer) CheckDatastores(
 	ctx context.Context,
+	// URL of vCenter
 	vcenter *dagger.Secret,
+	// User for vCenter
 	username *dagger.Secret,
+	// Password for vCenter
 	password *dagger.Secret,
-	// The datacenter to query datastores from
+	// Datacenter, needed if there are several
 	// +optional
 	datacenter string,
 ) (*dagger.File, error) {
-	ctr := m.container("1.13.1", "linux_amd64").
-		WithSecretVariable("GOVC_URL", vcenter).
-		WithSecretVariable("GOVC_USERNAME", username).
-		WithSecretVariable("GOVC_PASSWORD", password).
-		WithEnvVariable("GOVC_INSECURE", "true")
-
-	// Set datacenter if specified
-	if datacenter != "" {
-		ctr = ctr.WithEnvVariable("GOVC_DATACENTER", datacenter)
-	}
-
-	// Use govc datastore.info to get detailed information about datastores
-	// Redirect output to a file
-	cmd := []string{
-		"sh", "-c",
-		"govc datastore.info > /tmp/datastore-info.txt",
-	}
-
-	exec := ctr.WithExec(cmd)
-
-	// Check if command succeeded
-	_, err := exec.Sync(ctx)
-	if err != nil {
-		stderr, _ := exec.Stderr(ctx)
-		return nil, fmt.Errorf("govc datastore.info failed: %w\nstderr: %s", err, stderr)
-	}
-
-	// Return the file
-	file := exec.File("/tmp/datastore-info.txt")
-
-	// Also print to stdout for visibility
-	content, _ := file.Contents(ctx)
-	fmt.Printf("Datastore information:\n%s\n", content)
-
-	return file, nil
+	return m.report(ctx, m.vcenter(vcenter, username, password, datacenter), "datastore-info.txt", "datastore.info")
 }
 
-// CheckNetworks retrieves information about available networks
+// CheckNetworks returns a file with the networks and their types.
+//
+// +cache="session"
 func (m *Packer) CheckNetworks(
 	ctx context.Context,
+	// URL of vCenter
 	vcenter *dagger.Secret,
+	// User for vCenter
 	username *dagger.Secret,
+	// Password for vCenter
 	password *dagger.Secret,
-	// The datacenter to query networks from
+	// Datacenter, by default all
 	// +optional
 	datacenter string,
 ) (*dagger.File, error) {
-	ctr := m.container("1.13.1", "linux_amd64").
-		WithSecretVariable("GOVC_URL", vcenter).
-		WithSecretVariable("GOVC_USERNAME", username).
-		WithSecretVariable("GOVC_PASSWORD", password).
-		WithEnvVariable("GOVC_INSECURE", "true")
-
-	// Set datacenter if specified
+	root := "/"
 	if datacenter != "" {
-		ctr = ctr.WithEnvVariable("GOVC_DATACENTER", datacenter)
+		root = "."
 	}
+	return m.report(ctx, m.vcenter(vcenter, username, password, datacenter),
+		"network-info.txt", "find", "-l", root, "-type", "n")
+}
 
-	// Use govc to list networks with basic information
-	cmd := []string{
-		"sh", "-c",
-		`govc ls 'network/*' 2>/dev/null | while read net; do
-			echo "=== Network: $net ==="
-			echo "Network ID and Name:"
-			govc object.collect -s "$net" name summary.network 2>/dev/null || true
-			echo ""
-			echo "Network Type:"
-			govc object.collect -s "$net" summary 2>/dev/null | head -5 || true
-			echo ""
-			echo "---"
-			echo ""
-		done > /tmp/network-info.txt ||
-		govc ls '/*/network/*' 2>/dev/null | while read net; do
-			echo "=== Network: $net ==="
-			echo "Network ID and Name:"
-			govc object.collect -s "$net" name summary.network 2>/dev/null || true
-			echo ""
-			echo "Network Type:"
-			govc object.collect -s "$net" summary 2>/dev/null | head -5 || true
-			echo ""
-			echo "---"
-			echo ""
-		done > /tmp/network-info.txt`,
-	}
-
-	exec := ctr.WithExec(cmd)
-
-	// Check if command succeeded
-	_, err := exec.Sync(ctx)
+// report returns the output of govc as a file, and prints it.
+func (m *Packer) report(ctx context.Context, ctr *dagger.Container, name string, args ...string) (*dagger.File, error) {
+	out, err := ctr.WithExec(append([]string{"/govc"}, args...)).Stdout(ctx)
 	if err != nil {
-		stderr, _ := exec.Stderr(ctx)
-		return nil, fmt.Errorf("govc network.info failed: %w\nstderr: %s", err, stderr)
+		return nil, fmt.Errorf("govc %s: %w", args[0], err)
 	}
-
-	// Return the file
-	file := exec.File("/tmp/network-info.txt")
-
-	// Also print to stdout for visibility
-	content, _ := file.Contents(ctx)
-	fmt.Printf("Network information:\n%s\n", content)
-
-	return file, nil
+	fmt.Println(out)
+	return dag.File(name, out), nil
 }

@@ -1,8 +1,8 @@
 package main
 
 import (
-	"context"
 	"dagger/slidev/internal/dagger"
+	"strings"
 )
 
 // InitDeck scaffolds a Slidev project from a single slides.md (+ optional
@@ -16,7 +16,6 @@ import (
 // The explicit `slides` and `style` files always win over what the overlay
 // brings.
 func (m *Slidev) InitDeck(
-	ctx context.Context,
 	slides *dagger.File,
 	// +optional
 	style *dagger.File,
@@ -27,9 +26,9 @@ func (m *Slidev) InitDeck(
 	addons []string,
 	// +optional
 	extras *dagger.Directory,
-) (*dagger.Directory, error) {
+) *dagger.Directory {
 	return m.installDeck(m.container(), slides, style, theme, addons, extras, nil).
-		Directory("/deck"), nil
+		Directory("/deck")
 }
 
 // installDeck is the shared scaffolding pipeline used by InitDeck, Build,
@@ -46,7 +45,19 @@ func (m *Slidev) installDeck(
 	extras *dagger.Directory,
 	extraDev []string,
 ) *dagger.Container {
-	pkgs := append([]string{"pnpm", "add", "@slidev/cli", "vue", theme}, addons...)
+	if theme == "" || theme == defaultTheme {
+		theme = defaultTheme + "@" + defaultThemeVersion
+	}
+
+	pkgs := append([]string{
+		"pnpm", "add",
+		"@slidev/cli@" + m.SlidevVersion,
+		// Slidev 53 moved MDC syntax (`mdc: true`) to this addon and refuses to
+		// build such decks without it.
+		"@slidev/addon-comark@" + m.SlidevVersion,
+		"vue@" + vueVersion,
+		theme,
+	}, addons...)
 
 	c := ctr.WithWorkdir("/deck").
 		WithExec([]string{"pnpm", "init"}).
@@ -68,4 +79,19 @@ func (m *Slidev) installDeck(
 	}
 
 	return c
+}
+
+// themeArgs makes slidev use the theme that was installed. Without it a deck
+// that does not name the theme itself falls back to the default theme, which
+// is then missing. The default needs no argument, so a deck can still pick
+// another theme that comes in through addons.
+func themeArgs(theme string) []string {
+	if theme == "" || theme == defaultTheme {
+		return nil
+	}
+	// Drop a version, but keep the @ of the npm scope.
+	if at := strings.LastIndex(theme, "@"); at > 0 {
+		theme = theme[:at]
+	}
+	return []string{"--theme", theme}
 }

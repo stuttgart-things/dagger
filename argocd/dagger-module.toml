@@ -1,0 +1,13 @@
+name = "argocd"
+engineVersion = "v1.0.0"
+
+[runtime]
+source = "go"
+
+[[dependencies]]
+name = "helm"
+source = "../helm"
+
+[[dependencies]]
+name = "linting"
+source = "../linting"

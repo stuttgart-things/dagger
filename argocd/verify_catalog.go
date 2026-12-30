@@ -3,246 +3,242 @@ package main
 import (
 	"context"
 	"dagger/argocd/internal/dagger"
+	"errors"
 	"fmt"
+	"io"
 	"path"
-	"sort"
+	"slices"
 	"strings"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
 
-// Probe destinations used by the argocd#41 regression check. Hostnames are
-// .invalid (RFC 2606) so they can never be confused with a real cluster.
+// Destinations for the check of the names. The hosts cannot exist (RFC 2606).
 const (
 	probeServerA = "https://cluster-a.verify-catalog.invalid"
 	probeServerB = "https://cluster-b.verify-catalog.invalid"
 )
 
-// VerifyCatalog is the catalog-wide gate for an argocd app-of-apps tree.
+// parallelCharts limits how many charts are verified at the same time.
+const parallelCharts = 8
+
+type chart struct {
+	dir  string // relative to the catalog
+	name string // from Chart.yaml
+}
+
+// VerifyCatalog verifies all Helm charts of a catalog.
 //
-// Pipeline (fail-fast):
-//  1. linting.ValidateJsonSchema — every *.schema.json under src parses.
-//  2. Chart discovery + Chart.yaml name uniqueness pre-flight.
-//  3. Per chart: helm.Lint + helm.Kubeconform (with ci/default-values.yaml
-//     when present so charts with required values still render).
-//  4. argocd#41 regression guard: render each chart twice with different
-//     destination.server values and assert the rendered Application
-//     metadata.name set differs. Charts that emit no Application resources
-//     are skipped.
+//   - All JSON schemas can be parsed.
+//   - No two charts have the same name.
+//   - Every chart passes helm lint and kubeconform, with the values of
+//     ci/default-values.yaml if the chart has them.
+//   - Every chart names its Applications differently for different clusters
+//     (stuttgart-things/argocd#41).
 //
-// A chart is any directory containing a Chart.yaml.
+// The error names all charts that failed.
 func (m *Argocd) VerifyCatalog(
 	ctx context.Context,
-	// Root of the argocd catalog (expected to contain Chart.yaml files in subdirs).
+	// Directory with the charts, in any subdirectories
 	src *dagger.Directory,
-	// Schema locations passed through to kubeconform. Empty uses helm module defaults.
+	// Schema locations for kubeconform. Default: those of the helm module
 	// +optional
 	schemaLocations []string,
-	// Registry secret forwarded to helm functions for private OCI dependencies.
+	// Docker config.json for dependencies in private registries
 	// +optional
 	registrySecret *dagger.Secret,
-	// Basename glob for JSON-schema validation, forwarded to linting.ValidateJsonSchema.
+	// Pattern for the names of the JSON schemas
 	// +optional
 	// +default="**/*.schema.json"
 	schemaGlob string,
 ) (string, error) {
-	var out strings.Builder
-
-	// 1. JSON schema parse gate.
-	out.WriteString("=== [1/4] linting.ValidateJsonSchema ===\n")
-	schemaOut, err := dag.Linting().ValidateJSONSchema(ctx, src, dagger.LintingValidateJSONSchemaOpts{Glob: schemaGlob})
-	out.WriteString(schemaOut)
+	schemas, err := dag.Linting().ValidateJSONSchema(ctx, src, dagger.LintingValidateJSONSchemaOpts{Glob: schemaGlob})
 	if err != nil {
-		return out.String(), fmt.Errorf("validate-json-schema failed: %w", err)
+		return "", fmt.Errorf("JSON schemas: %w", err)
 	}
 
-	// 2. Chart discovery + Chart.yaml name uniqueness pre-flight.
-	out.WriteString("\n=== [2/4] chart discovery + Chart.yaml name uniqueness ===\n")
 	charts, err := discoverCharts(ctx, src)
 	if err != nil {
-		return out.String(), err
+		return "", err
 	}
 	if len(charts) == 0 {
-		return out.String(), fmt.Errorf("no Chart.yaml files found under src")
+		return "", errors.New("the catalog contains no Chart.yaml")
 	}
-	fmt.Fprintf(&out, "found %d chart(s)\n", len(charts))
-	seen := map[string][]string{}
-	for _, c := range charts {
-		seen[c.name] = append(seen[c.name], c.dir)
-		fmt.Fprintf(&out, "  %s  (name=%s)\n", c.dir, c.name)
-	}
-	var dupes []string
-	for name, dirs := range seen {
-		if len(dirs) > 1 {
-			dupes = append(dupes, fmt.Sprintf("%q used by: %s", name, strings.Join(dirs, ", ")))
-		}
-	}
-	if len(dupes) > 0 {
-		sort.Strings(dupes)
-		return out.String(), fmt.Errorf("Chart.yaml name uniqueness violated:\n  %s", strings.Join(dupes, "\n  "))
-	}
-	out.WriteString("all Chart.yaml names are unique\n")
-
-	// 3. Per-chart helm.Lint + helm.Kubeconform.
-	out.WriteString("\n=== [3/4] helm.Lint + helm.Kubeconform per chart ===\n")
-	for _, c := range charts {
-		fmt.Fprintf(&out, "\n--- %s ---\n", c.dir)
-		chartDir := src.Directory(c.dir)
-
-		lintOut, err := dag.Helm().Lint(ctx, chartDir)
-		out.WriteString(lintOut)
-		if err != nil {
-			return out.String(), fmt.Errorf("helm.Lint failed for %s: %w", c.dir, err)
-		}
-
-		kcOpts := dagger.HelmKubeconformOpts{
-			SchemaLocations: schemaLocations,
-			RegistrySecret:  registrySecret,
-		}
-		ciValues := path.Join(c.dir, "ci", "default-values.yaml")
-		if has, _ := pathExists(ctx, src, ciValues); has {
-			fmt.Fprintf(&out, "using values-file %s\n", ciValues)
-			kcOpts.ValuesFile = src.File(ciValues)
-		}
-		kcOut, err := dag.Helm().Kubeconform(ctx, chartDir, kcOpts)
-		out.WriteString(kcOut)
-		if err != nil {
-			return out.String(), fmt.Errorf("kubeconform failed for %s: %w", c.dir, err)
-		}
+	if err := uniqueNames(charts); err != nil {
+		return "", err
 	}
 
-	// 4. argocd#41 regression: rendered Application metadata.name must differ
-	//    across destination.server values. Skip charts that emit no Applications.
-	out.WriteString("\n=== [4/4] argocd#41 regression: rendered Application name uniqueness across cluster destinations ===\n")
-	for _, c := range charts {
-		fmt.Fprintf(&out, "\n--- %s ---\n", c.dir)
-		chartDir := src.Directory(c.dir)
-
-		var baseBytes []byte
-		ciValues := path.Join(c.dir, "ci", "default-values.yaml")
-		if has, _ := pathExists(ctx, src, ciValues); has {
-			s, err := src.File(ciValues).Contents(ctx)
-			if err != nil {
-				return out.String(), fmt.Errorf("read %s: %w", ciValues, err)
-			}
-			baseBytes = []byte(s)
-		}
-
-		fileA, err := overlayDestinationServer(baseBytes, probeServerA)
-		if err != nil {
-			return out.String(), fmt.Errorf("build probe values A for %s: %w", c.dir, err)
-		}
-		fileB, err := overlayDestinationServer(baseBytes, probeServerB)
-		if err != nil {
-			return out.String(), fmt.Errorf("build probe values B for %s: %w", c.dir, err)
-		}
-
-		manifestsA, err := dag.Helm().Render(ctx, chartDir, dagger.HelmRenderOpts{ValuesFile: fileA, RegistrySecret: registrySecret})
-		if err != nil {
-			return out.String(), fmt.Errorf("render probe A for %s: %w", c.dir, err)
-		}
-		manifestsB, err := dag.Helm().Render(ctx, chartDir, dagger.HelmRenderOpts{ValuesFile: fileB, RegistrySecret: registrySecret})
-		if err != nil {
-			return out.String(), fmt.Errorf("render probe B for %s: %w", c.dir, err)
-		}
-
-		appsA := extractApplicationNames(manifestsA)
-		appsB := extractApplicationNames(manifestsB)
-		if len(appsA) == 0 && len(appsB) == 0 {
-			out.WriteString("no Application resources emitted — skipping\n")
-			continue
-		}
-		// Identical Application name sets across two distinct destination.server
-		// values means the chart does not differentiate Application names per
-		// cluster — that is the argocd#41 regression.
-		if equalStringSlices(appsA, appsB) {
-			fmt.Fprintf(&out,
-				"FAIL: rendered Application names did not change between cluster destinations\n  cluster-a (%s): %v\n  cluster-b (%s): %v\n",
-				probeServerA, appsA, probeServerB, appsB)
-			return out.String(), fmt.Errorf("argocd#41 regression: %s emits identical Application metadata.name set for different destination.server values", c.dir)
-		}
-		fmt.Fprintf(&out, "OK: Application names differ across destination.server\n  cluster-a: %v\n  cluster-b: %v\n", appsA, appsB)
+	reports := make([]string, len(charts))
+	errs := make([]error, len(charts))
+	slots := make(chan struct{}, parallelCharts)
+	var wg sync.WaitGroup
+	for i, c := range charts {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			reports[i], errs[i] = verifyChart(ctx, src, c, schemaLocations, registrySecret)
+		})
 	}
+	wg.Wait()
 
-	out.WriteString("\n=== VerifyCatalog: OK ===\n")
-	return out.String(), nil
+	var failed []string
+	for i, err := range errs {
+		if err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %s%s", charts[i].dir, err, toolOutput(err)))
+		}
+	}
+	if len(failed) > 0 {
+		return "", fmt.Errorf("%d of %d charts failed:\n\n%s", len(failed), len(charts), strings.Join(failed, "\n\n"))
+	}
+	return fmt.Sprintf("%s\n%s\nall %d charts are valid\n", schemas, strings.Join(reports, "\n"), len(charts)), nil
 }
 
-type chartEntry struct {
-	dir  string // directory containing Chart.yaml, relative to src
-	name string // name: field from Chart.yaml
-}
+func verifyChart(
+	ctx context.Context,
+	src *dagger.Directory,
+	c chart,
+	schemaLocations []string,
+	registrySecret *dagger.Secret,
+) (string, error) {
+	dir := src.Directory(c.dir)
 
-func discoverCharts(ctx context.Context, src *dagger.Directory) ([]chartEntry, error) {
-	matches, err := src.Glob(ctx, "**/Chart.yaml")
+	lint, err := dag.Helm().Lint(ctx, dir, dagger.HelmLintOpts{RegistrySecret: registrySecret})
 	if err != nil {
-		return nil, fmt.Errorf("glob Chart.yaml: %w", err)
+		return "", fmt.Errorf("helm lint: %w", err)
 	}
-	sort.Strings(matches)
 
-	charts := make([]chartEntry, 0, len(matches))
-	for _, m := range matches {
-		body, err := src.File(m).Contents(ctx)
+	opts := dagger.HelmKubeconformOpts{SchemaLocations: schemaLocations, RegistrySecret: registrySecret}
+	var values string
+	const valuesPath = "ci/default-values.yaml"
+	exists, err := dir.Exists(ctx, valuesPath)
+	if err != nil {
+		return "", err
+	}
+	if exists {
+		opts.ValuesFile = dir.File(valuesPath)
+		if values, err = opts.ValuesFile.Contents(ctx); err != nil {
+			return "", err
+		}
+	}
+	conform, err := dag.Helm().Kubeconform(ctx, dir, opts)
+	if err != nil {
+		return "", fmt.Errorf("kubeconform: %w", err)
+	}
+
+	var names [2][]string
+	for i, server := range []string{probeServerA, probeServerB} {
+		probe, err := withDestination(values, server)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", m, err)
+			return "", fmt.Errorf("%s: %w", valuesPath, err)
+		}
+		manifests, err := dag.Helm().Render(ctx, dir, dagger.HelmRenderOpts{
+			ValuesFile:     dag.Directory().WithNewFile("values.yaml", probe).File("values.yaml"),
+			RegistrySecret: registrySecret,
+		})
+		if err != nil {
+			return "", fmt.Errorf("helm template for %s: %w", server, err)
+		}
+		if names[i], err = applicationNames(manifests); err != nil {
+			return "", fmt.Errorf("manifests for %s: %w", server, err)
+		}
+	}
+	if shared := intersection(names[0], names[1]); len(shared) > 0 {
+		return "", fmt.Errorf("these Applications have the same name for every destination.server, "+
+			"so two clusters overwrite each other: %s", strings.Join(shared, ", "))
+	}
+
+	applications := "none"
+	if len(names[0]) > 0 {
+		applications = strings.Join(names[0], ", ")
+	}
+	return fmt.Sprintf("--- %s\n%s\n%s\nApplications: %s\n",
+		c.dir, strings.TrimSpace(lint), strings.TrimSpace(conform), applications), nil
+}
+
+// toolOutput returns what a failed tool printed. The error itself only has the
+// exit code.
+func toolOutput(err error) string {
+	var failed *dagger.ExecError
+	if !errors.As(err, &failed) {
+		return ""
+	}
+	output := strings.TrimSpace(failed.Stdout + "\n" + failed.Stderr)
+	if output == "" {
+		return ""
+	}
+	return "\n" + output
+}
+
+func discoverCharts(ctx context.Context, src *dagger.Directory) ([]chart, error) {
+	paths, err := src.Glob(ctx, "**/Chart.yaml")
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(paths)
+
+	charts := make([]chart, 0, len(paths))
+	for _, p := range paths {
+		content, err := src.File(p).Contents(ctx)
+		if err != nil {
+			return nil, err
 		}
 		var parsed struct {
 			Name string `yaml:"name"`
 		}
-		if err := yaml.Unmarshal([]byte(body), &parsed); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", m, err)
+		if err := yaml.Unmarshal([]byte(content), &parsed); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		if parsed.Name == "" {
-			return nil, fmt.Errorf("%s: name field is empty", m)
+			return nil, fmt.Errorf("%s has no name", p)
 		}
-		charts = append(charts, chartEntry{
-			dir:  path.Dir(m),
-			name: parsed.Name,
-		})
+		charts = append(charts, chart{dir: path.Dir(p), name: parsed.Name})
 	}
 	return charts, nil
 }
 
-func pathExists(ctx context.Context, src *dagger.Directory, p string) (bool, error) {
-	matches, err := src.Glob(ctx, p)
-	if err != nil {
-		return false, err
+func uniqueNames(charts []chart) error {
+	dirs := map[string][]string{}
+	for _, c := range charts {
+		dirs[c.name] = append(dirs[c.name], c.dir)
 	}
-	return len(matches) > 0, nil
+	var duplicates []string
+	for name, used := range dirs {
+		if len(used) > 1 {
+			duplicates = append(duplicates, fmt.Sprintf("  %s: %s", name, strings.Join(used, ", ")))
+		}
+	}
+	if len(duplicates) == 0 {
+		return nil
+	}
+	slices.Sort(duplicates)
+	return fmt.Errorf("charts with the same name:\n%s", strings.Join(duplicates, "\n"))
 }
 
-// overlayDestinationServer returns a values file containing the optional base
-// values plus destination.server forced to `server`. Backs the argocd#41
-// double-render probe.
-func overlayDestinationServer(base []byte, server string) (*dagger.File, error) {
+// withDestination returns values with destination.server set to server.
+func withDestination(values, server string) (string, error) {
 	root := map[string]any{}
-	if len(base) > 0 {
-		if err := yaml.Unmarshal(base, &root); err != nil {
-			return nil, fmt.Errorf("unmarshal base values: %w", err)
-		}
-		if root == nil {
-			root = map[string]any{}
-		}
+	if err := yaml.Unmarshal([]byte(values), &root); err != nil {
+		return "", err
 	}
-	dest, _ := root["destination"].(map[string]any)
-	if dest == nil {
-		dest = map[string]any{}
+	if root == nil {
+		root = map[string]any{}
 	}
-	dest["server"] = server
-	root["destination"] = dest
+	destination, _ := root["destination"].(map[string]any)
+	if destination == nil {
+		destination = map[string]any{}
+	}
+	destination["server"] = server
+	root["destination"] = destination
 
-	body, err := yaml.Marshal(root)
-	if err != nil {
-		return nil, fmt.Errorf("marshal probe values: %w", err)
-	}
-	return dag.Directory().WithNewFile("probe-values.yaml", string(body)).File("probe-values.yaml"), nil
+	content, err := yaml.Marshal(root)
+	return string(content), err
 }
 
-// extractApplicationNames returns the sorted metadata.name list of every
-// argoproj.io Application resource in the rendered manifest stream.
-func extractApplicationNames(manifests string) []string {
-	names := []string{}
-	dec := yaml.NewDecoder(strings.NewReader(manifests))
+// applicationNames returns the names of all Argo CD Applications.
+func applicationNames(manifests string) ([]string, error) {
+	var names []string
+	decoder := yaml.NewDecoder(strings.NewReader(manifests))
 	for {
 		var doc struct {
 			APIVersion string `yaml:"apiVersion"`
@@ -251,32 +247,26 @@ func extractApplicationNames(manifests string) []string {
 				Name string `yaml:"name"`
 			} `yaml:"metadata"`
 		}
-		if err := dec.Decode(&doc); err != nil {
-			break
+		err := decoder.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			slices.Sort(names)
+			return names, nil
 		}
-		if doc.Kind != "Application" {
-			continue
+		if err != nil {
+			return nil, err
 		}
-		if !strings.HasPrefix(doc.APIVersion, "argoproj.io/") {
-			continue
+		if doc.Kind == "Application" && strings.HasPrefix(doc.APIVersion, "argoproj.io/") && doc.Metadata.Name != "" {
+			names = append(names, doc.Metadata.Name)
 		}
-		if doc.Metadata.Name == "" {
-			continue
-		}
-		names = append(names, doc.Metadata.Name)
 	}
-	sort.Strings(names)
-	return names
 }
 
-func equalStringSlices(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+func intersection(a, b []string) []string {
+	var both []string
+	for _, name := range a {
+		if slices.Contains(b, name) {
+			both = append(both, name)
 		}
 	}
-	return true
+	return both
 }

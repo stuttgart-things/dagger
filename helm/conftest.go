@@ -30,7 +30,7 @@ func (m *Helm) Conftest(
 		return "", err
 	}
 
-	ctr := m.container().
+	ctr := m.withConftest(m.container(nil, nil)).
 		WithWorkdir("/manifests").
 		WithNewFile("rendered.yaml", renderedManifests)
 

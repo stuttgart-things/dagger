@@ -19,7 +19,7 @@ echo "=== conftest ==="    && conftest --version | head -1
 echo "=== vals ==="        && vals version
 echo "=== kubectl ==="     && kubectl version --client 2>&1 | head -2
 `
-	return m.container().
+	return m.withPolaris(m.withKubeconform(m.withConftest(m.withVals(m.container(nil, nil))))).
 		WithExec([]string{"sh", "-c", script}).
 		Stdout(ctx)
 }

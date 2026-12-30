@@ -4,13 +4,11 @@ import (
 	"context"
 	"dagger/ansible/internal/dagger"
 	"fmt"
-	"time"
 )
 
-// CREATES A GITHUB RELEASE FOR THE GIVEN TAG, UPLOADING THE PROVIDED FILES AS ASSETS.
-// Uses a prebuilt Wolfi image with `apk add gh git` instead of the daggerverse `gh`
-// module — that module builds its container via apko, which fails with
-// `mkdir /work/cache/...: permission denied` when apko runs as non-root.
+// GithubRelease creates a GitHub release for the given tag and uploads the
+// files as assets.
+// +cache="never"
 func (m *Ansible) GithubRelease(
 	ctx context.Context,
 	tag string,
@@ -21,20 +19,20 @@ func (m *Ansible) GithubRelease(
 	notes string,
 	token *dagger.Secret,
 ) error {
+	name := "gh_" + ghVersion + "_linux_amd64"
+	archive := dag.HTTP("https://github.com/cli/cli/releases/download/v" + ghVersion + "/" + name + ".tar.gz")
 
-	repoFull := group + "/" + repo
-
-	container := dag.Container().
-		From("cgr.dev/chainguard/wolfi-base:latest").
-		WithExec([]string{"apk", "add", "--no-cache", "gh", "git"}).
-		WithEnvVariable("CACHE_BUSTER", time.Now().Format(time.RFC3339Nano)).
+	container := dag.Container(dagger.ContainerOpts{Platform: "linux/amd64"}).
+		From("python:"+pythonVersion).
+		WithMountedFile("/tmp/gh.tar.gz", archive).
+		WithExec([]string{"tar", "-xzf", "/tmp/gh.tar.gz", "-C", "/usr/local/bin", "--strip-components=2", name + "/bin/gh"}).
+		WithoutMount("/tmp/gh.tar.gz").
 		WithEnvVariable("GH_PROMPT_DISABLED", "true").
 		WithEnvVariable("GH_NO_UPDATE_NOTIFIER", "true").
-		WithEnvVariable("GH_REPO", repoFull).
 		WithSecretVariable("GITHUB_TOKEN", token).
 		WithWorkdir("/work")
 
-	args := []string{"gh", "release", "create", tag, "--title", title, "--notes", notes}
+	args := []string{"gh", "release", "create", tag, "--repo", group + "/" + repo, "--title", title, "--notes", notes}
 
 	for i, f := range files {
 		name, err := f.Name(ctx)
@@ -46,7 +44,7 @@ func (m *Ansible) GithubRelease(
 		args = append(args, assetPath)
 	}
 
-	if _, err := container.WithExec(args).Sync(ctx); err != nil {
+	if _, err := uncached(container).WithExec(args).Sync(ctx); err != nil {
 		return fmt.Errorf("failed to create GitHub release: %w", err)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"dagger/sops/internal/dagger"
 	"fmt"
+	"path"
 	"strings"
 )
 
@@ -30,6 +31,12 @@ func (m *Sops) Encrypt(
 	// for a Kubernetes Secret that Flux applies. Overrides the config.
 	// +optional
 	encryptedRegex string,
+	// Path of the file relative to the .sops.yaml, e.g.
+	// clusters/dev/secret.enc.yaml. The creation rules are matched against it,
+	// by default against encrypted.<fileExtension>. Its extension replaces
+	// fileExtension.
+	// +optional
+	filePath string,
 ) (*dagger.File, error) {
 	// Set default file extension to "yaml" if none provided
 	if fileExtension == "" {
@@ -37,21 +44,23 @@ func (m *Sops) Encrypt(
 	}
 	fileExtension = strings.TrimPrefix(fileExtension, ".") // Sanitize extension
 
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("container init failed: %w", err)
+	if filePath != "" {
+		if err := checkFilePath(filePath); err != nil {
+			return nil, err
+		}
+		fileExtension = strings.TrimPrefix(path.Ext(filePath), ".")
 	}
 
-	workDir := "/src"
-	plainFile := "plaintext." + fileExtension
+	plainFile := "/tmp/plaintext." + fileExtension
 	encryptedFile := "encrypted." + fileExtension
+	if filePath == "" {
+		filePath = encryptedFile
+	}
 
 	// Mount the plaintext file
-	ctr = ctr.
-		WithMountedFile(workDir+"/"+plainFile, plaintextFile).
-		WithWorkdir(workDir)
+	ctr := m.container().WithMountedFile(plainFile, plaintextFile)
 
-	cmd := withSopsConfig(&ctr, sopsConfig, "--encrypt", "--in-place")
+	cmd := withSopsConfig(&ctr, sopsConfig, "encrypt", "--output", encryptedFile, "--filename-override", filePath)
 	if encryptedRegex != "" {
 		cmd = append(cmd, "--encrypted-regex", encryptedRegex)
 	}
@@ -64,12 +73,5 @@ func (m *Sops) Encrypt(
 		return nil, fmt.Errorf("ageKey or sopsConfig is required for encryption")
 	}
 
-	// Copy file and encrypt it using sops
-	ctr = ctr.
-		WithEntrypoint([]string{}).
-		WithExec([]string{"cp", plainFile, encryptedFile}).
-		WithExec(append(cmd, encryptedFile))
-
-	// Return the encrypted file
-	return ctr.File(encryptedFile), nil
+	return ctr.WithExec(append(cmd, plainFile)).File(encryptedFile), nil
 }

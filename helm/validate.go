@@ -5,6 +5,7 @@ import (
 	"dagger/helm/internal/dagger"
 )
 
+// ValidateChart renders a chart, audits it with Polaris and returns the report as JSON.
 func (m *Helm) ValidateChart(
 	ctx context.Context,
 	src *dagger.Directory,
@@ -29,7 +30,7 @@ func (m *Helm) ValidateChart(
 	}
 
 	// Create a container to run Polaris
-	polarisContainer := m.container().
+	polarisContainer := m.withPolaris(m.container(nil, nil)).
 		WithWorkdir("/manifests").
 		WithNewFile("rendered.yaml", renderedManifests)
 

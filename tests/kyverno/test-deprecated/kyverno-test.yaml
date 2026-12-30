@@ -1,5 +1,6 @@
-# A correct test of a kyverno.io/v1 ClusterPolicy, a kind 1.19 deprecates.
-# It passes as is and must fail with --warnings-as-errors.
+# A correct test of a kyverno.io/v1 ClusterPolicy, a kind 1.19 deprecates
+# and 1.20 refuses. With 1.19 it passes as is and must fail with
+# --warnings-as-errors; with 1.20 it must fail.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:

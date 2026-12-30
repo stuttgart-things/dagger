@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // govulncheck exit codes. 0 and 3 are the two documented outcomes of a
@@ -56,25 +55,32 @@ var reportExtensions = map[string]string{
 // failOnFinding set, this function returns an error, so a `dagger call
 // govulncheck ... export --path report.txt` never reaches the export. To both
 // keep the report and gate the build, call twice -- once to export, once to
-// gate. The second call hits Dagger's cache and costs nothing.
+// gate. The scan of the second call comes from the layer cache.
+//
+// The function itself is never cached, otherwise noCache would have no effect.
+// +cache="session"
 func (m *Go) Govulncheck(
 	ctx context.Context,
+	// Directory with the go.mod
 	src *dagger.Directory,
+	// Version of govulncheck
+	// renovate: datasource=go depName=golang.org/x/vuln
 	// +optional
-	// +default="v1.7.0"
+	// +default="v1.11.0"
 	govulncheckVersion string,
+	// Format of the report: text, json, sarif or openvex
 	// +optional
 	// +default="text"
-	format string, // text | json | sarif | openvex
+	format string,
 	// Base toolchain for the scan container. A floor, not a pin: GOTOOLCHAIN
 	// is set to auto, so a go.mod requiring something newer wins.
-	// renovate: datasource=golang-version depName=golang
 	// +optional
-	// +default="1.27.3"
 	goVersion string,
+	// Variant of the golang image
 	// +optional
 	// +default="alpine"
 	variant string,
+	// Fail if a reachable vulnerability is found
 	// +optional
 	// +default=false
 	failOnFinding bool,
@@ -120,12 +126,7 @@ func (m *Go) Govulncheck(
 		})
 
 	if noCache {
-		// Changing an env var changes the container definition, which is what
-		// Dagger keys its cache on. A timestamp makes every call a miss.
-		ctr = ctr.WithEnvVariable(
-			"GOVULNCHECK_CACHE_BUSTER",
-			strconv.FormatInt(time.Now().UnixNano(), 10),
-		)
+		ctr = uncached(ctr)
 	}
 
 	// Run the scan without letting a non-zero exit abort the pipeline. stderr

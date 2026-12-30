@@ -5,6 +5,7 @@ import (
 	"dagger/ansible/collections"
 	"dagger/ansible/internal/dagger"
 	"fmt"
+	"path"
 )
 
 type CollectionResult struct {
@@ -13,106 +14,99 @@ type CollectionResult struct {
 	Name      string
 }
 
-// BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)
-func (m *Ansible) Build(
-	ctx context.Context,
-	src *dagger.Directory) *dagger.Directory {
-
-	ansible := m.container(m.BaseImage, "").
-		WithDirectory(collectionWorkDir, src).
-		WithWorkdir(collectionWorkDir).
-		WithExec([]string{"ls", "-lta"}).
-		WithExec([]string{"ansible-galaxy", "collection", "build"}).
-		WithExec([]string{"ls", "-lta"})
-
-	return ansible.Directory(collectionWorkDir)
+// Build builds the collection in src to an archive (.tar.gz). Returns src with
+// the archive in it.
+func (m *Ansible) Build(src *dagger.Directory) *dagger.Directory {
+	return m.build(src, "")
 }
 
-// INIT ANSIBLE COLLECTION STRUCTURE
+func (m *Ansible) build(src *dagger.Directory, ansibleVersion string) *dagger.Directory {
+	return m.container(ansibleVersion).
+		WithDirectory(collectionWorkDir, src).
+		WithWorkdir(collectionWorkDir).
+		WithExec([]string{"ansible-galaxy", "collection", "build"}).
+		Directory(collectionWorkDir)
+}
+
+// InitCollection creates the structure of an Ansible collection from the YAML
+// files in src.
+// +cache="session"
 func (m *Ansible) InitCollection(
 	ctx context.Context,
 	src *dagger.Directory,
-	// Collection version. src is a plain directory with no git history, so a
-	// monotonic version has to be supplied by the caller. Falls back to a
-	// generated calendar version, which is NOT monotonic.
+	// Collection version. src is a plain directory with no git history, so the
+	// caller has to supply it. Falls back to one from the current time,
+	// YY.MMDD.<minute of the day>
 	// +optional
 	version string,
 ) (*CollectionResult, error) {
+	return m.initCollection(ctx, src, version, "")
+}
 
-	// SCOPED PER CALL. THESE WERE PACKAGE-LEVEL, SO BUILDING TWO COLLECTIONS IN
-	// ONE SESSION MERGED THE FIRST ONE'S CONTENT INTO THE SECOND ONE'S ARTIFACT
-	playbooks := make(map[string]string)
-	vars := make(map[string]string)
-	templates := make(map[string]string)
-	modules := make(map[string]string)
-	meta := make(map[string]string)
-	requirements := make(map[string]string)
-
-	allCollectionFiles, err := src.Entries(ctx)
+func (m *Ansible) initCollection(ctx context.Context, src *dagger.Directory, version, ansibleVersion string) (*CollectionResult, error) {
+	entries, err := src.Entries(ctx)
 	if err != nil {
-		fmt.Println("ERROR GETTING ENTRIES: ", err)
+		return nil, fmt.Errorf("failed to list the collection files: %w", err)
 	}
 
-	// GET COLLECTION ENTRIES FROM THE (GIVEN) SOURCE DIRECTORY
-	for _, entry := range allCollectionFiles {
-		content, err := src.File(entry).Contents(ctx)
-		if err != nil {
-			fmt.Println("ERROR GETTING CONTENTS: ", err)
+	content := collections.NewContent()
+	for _, entry := range entries {
+		if ext := path.Ext(entry); ext != ".yaml" && ext != ".yml" {
+			continue
 		}
-		playbooks, vars, modules, templates, meta, requirements = collections.ProcessCollectionFile([]byte(content), playbooks, vars, modules, templates, meta, requirements)
+		file, err := src.File(entry).Contents(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s: %w", entry, err)
+		}
+		if err := content.Add([]byte(file)); err != nil {
+			return nil, fmt.Errorf("failed to parse %s: %w", entry, err)
+		}
+	}
+
+	namespace, name := content.Meta["namespace"], content.Meta["name"]
+	if name == "" {
+		return nil, fmt.Errorf("no YAML file in src sets both name and namespace of the collection")
 	}
 
 	if version == "" {
 		version = collections.GenerateSemanticVersion()
-		fmt.Println("NO VERSION SUPPLIED, GENERATED (NON-MONOTONIC):", version)
+		fmt.Println("NO VERSION SUPPLIED, GENERATED:", version)
 	}
 
-	metaInformation := collections.BuildGalaxyMeta(meta, version)
+	collectionDir := path.Join(collectionWorkDir, namespace, name)
 
-	collectionContentDir := collectionWorkDir + "/" + metaInformation["namespace"].(string) + "/" + metaInformation["name"].(string)
+	files := dag.Directory().
+		WithNewFile("galaxy.yml", collections.RenderTemplate(collections.GalaxyConfig, collections.BuildGalaxyMeta(content.Meta, version)))
+	for _, kind := range []struct {
+		dir, extension string
+		files          map[string]string
+	}{
+		{"playbooks", ".yaml", content.Playbooks},
+		{"playbooks/vars", ".yaml", content.Vars},
+		{"playbooks/templates", ".yaml", content.Templates},
+		{"plugins/module_utils", ".py", content.Modules},
+	} {
+		for key, value := range kind.files {
+			files = files.WithNewFile(path.Join(kind.dir, key+kind.extension), value)
+		}
+	}
 
-	// INIT COLLECTION
-	ansible := m.container(m.BaseImage, "").
+	ansible := m.container(ansibleVersion).
 		WithDirectory(collectionWorkDir, src).
 		WithWorkdir(collectionWorkDir).
-		WithExec([]string{"ansible-galaxy", "collection", "init", metaInformation["namespace"].(string) + "." + metaInformation["name"].(string)})
+		WithExec([]string{"ansible-galaxy", "collection", "init", namespace + "." + name})
 
-	// CHANGE META INFORMATION
-	renderedGalaxyFile := collections.RenderTemplate(collections.GalaxyConfig, metaInformation)
-	fmt.Println("RENDERED GALAXY FILE: ", renderedGalaxyFile)
-	ansible = ansible.WithNewFile(collectionContentDir+"/galaxy.yml", renderedGalaxyFile)
-
-	//ansible = ansible.WithExec([]string{"ansible-galaxy", "install", "-r", collectionContentDir + "meta/collection-requirements.yaml", "-p", collectionContentDir + "/roles"})
-
-	// CREATE PLAYBOOKS ON COLLECTION DIRECTORY
-	for key, value := range playbooks {
-		ansible = ansible.WithNewFile(collectionContentDir+"/playbooks/"+key+".yaml", value)
-	}
-
-	// CREATE VARS ON COLLECTION DIRECTORY
-	for key, value := range vars {
-		ansible = ansible.WithNewFile(collectionContentDir+"/playbooks/vars/"+key+".yaml", value)
-	}
-
-	// CREATE TEMPLATES ON COLLECTION DIRECTORY
-	for key, value := range templates {
-		ansible = ansible.WithNewFile(collectionContentDir+"/playbooks/templates/"+key+".yaml", value)
-	}
-
-	// CREATE MODULES ON COLLECTION DIRECTORY
-	for key, value := range modules {
-		ansible = ansible.WithNewFile(collectionContentDir+"/plugins/module_utils/"+key+".py", value)
-	}
-
-	// CREATE REQUIREMENTS FILE ON CONTAINER + INSTALL ROLES
-	if requirements["requirements"] != "" {
-		ansible = ansible.WithNewFile(collectionContentDir+"/meta/collection-requirements.yaml", requirements["requirements"])
-		ansible = ansible.WithExec([]string{"ansible-galaxy", "install", "-r", collectionContentDir + "/meta/collection-requirements.yaml", "-p", collectionContentDir + "/roles"})
+	// The roles are installed before the files are added, so a changed playbook
+	// does not download them again.
+	if content.Requirements != "" {
+		requirements := collectionDir + "/meta/collection-requirements.yaml"
+		ansible = withGalaxy(ansible.WithNewFile(requirements, content.Requirements),
+			"install", "-r", requirements, "-p", collectionDir+"/roles")
 	}
 
 	return &CollectionResult{
-		Directory: ansible.Directory(collectionWorkDir),
-		Namespace: metaInformation["namespace"].(string),
-		Name:      metaInformation["name"].(string),
+		Directory: ansible.WithDirectory(collectionDir, files).Directory(collectionWorkDir),
+		Namespace: namespace,
+		Name:      name,
 	}, nil
 }

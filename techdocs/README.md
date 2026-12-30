@@ -5,9 +5,12 @@ site in CI and publishes it to S3-compatible storage (MinIO). Backstage then
 runs with `techdocs.builder: external` and an `awsS3` publisher: it only reads
 the finished HTML and never runs mkdocs in its own pod.
 
-Tools (pinned, Renovate-managed in `container.go`): `mkdocs-techdocs-core`,
-`@techdocs/cli`, Node.js from nodejs.org (checked against `SHASUMS256.txt`) on
-`python:3.13-slim`.
+The versions of `mkdocs-techdocs-core`, `@techdocs/cli`, Python and Node.js are
+pinned in `container.go`.
+
+`techdocs-cli` removes every entry of `markdown_extensions` in `mkdocs.yml` that
+it does not know, and only prints a warning. If a page looks wrong, build it with
+`dagger call --progress plain` and look for that warning.
 
 ## Functions
 
@@ -18,7 +21,8 @@ Tools (pinned, Renovate-managed in `container.go`): `mkdocs-techdocs-core`,
 | `publish` | `techdocs-cli publish --publisher-type awsS3 --awsS3ForcePathStyle` of a site to `<bucket>/<namespace>/<kind>/<name>/`; removes stale files of the previous publish |
 | `generate-and-publish` | all of the above; `--entity` is read from the catalog file unless given |
 
-`publish` never comes from cache: an upload is a side effect.
+`publish` and `generate-and-publish` never come from the cache. A directory
+without `techdocs_metadata.json` is not published: it would replace the site.
 
 ## Usage
 
@@ -37,8 +41,8 @@ dagger call -m github.com/stuttgart-things/dagger/techdocs@<version> \
   --src . \
   --bucket techdocs \
   --endpoint https://minio.example.com \
-  --access-key env:TECHDOCS_S3_ACCESS_KEY \
-  --secret-key env:TECHDOCS_S3_SECRET_KEY \
+  --access-key env://TECHDOCS_S3_ACCESS_KEY \
+  --secret-key env://TECHDOCS_S3_SECRET_KEY \
   --ca-cert ./ca.crt   # only for an endpoint signed by a private CA
 ```
 
@@ -64,3 +68,9 @@ techdocs:
 ```
 
 Backstage needs read access only.
+
+## Test
+
+```bash
+./tests/smoke/techdocs.sh   # publishes to a fake of S3, no secrets needed
+```

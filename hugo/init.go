@@ -1,39 +1,30 @@
 package main
 
 import (
-	"context"
 	"dagger/hugo/internal/dagger"
 )
 
+// InitSite creates a site with config, content and the vendored theme
 func (m *Hugo) InitSite(
-	ctx context.Context,
+	// Name of the site and of its Hugo module
 	name string,
+	// Hugo configuration (hugo.toml)
 	config *dagger.File,
+	// Content directory
 	content *dagger.Directory,
-	// The Theme to use
+	// The Theme to use, as a Hugo module path with an optional @version
 	// +optional
 	// +default="github.com/joshed-io/reveal-hugo"
 	theme string,
-
-) (*dagger.Directory, error) {
-	// CREATE BASE CONTAINER WITH HUGO INSTALLED
-	baseCtr := m.container()
-
-	// CREATE NEW SITE AND INITIALIZE MODULES
-	ctr := baseCtr.
+) *dagger.Directory {
+	ctr := m.container().
+		WithWorkdir("/sites").
 		WithExec([]string{"hugo", "new", "site", name}).
-		WithWorkdir(name).
+		WithWorkdir("/sites/"+name).
 		WithFile("hugo.toml", config).
-		WithExec([]string{"hugo", "mod", "init", name}).
-		WithExec([]string{"hugo", "mod", "get", theme}).
-		WithExec([]string{"hugo", "mod", "tidy"}).
-		WithExec([]string{"hugo", "mod", "vendor"}).
-		WithExec([]string{"tree"})
+		WithExec([]string{"hugo", "mod", "init", name})
 
-	// GET THE INITIALIZED SITE DIRECTORY
-	siteDir := ctr.Directory(".").
-		WithFile("hugo.toml", config).
+	return withVendoredTheme(ctr, theme).
+		Directory(".").
 		WithDirectory("content", content)
-
-	return siteDir, nil
 }

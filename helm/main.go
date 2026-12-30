@@ -1,21 +1,23 @@
-// A generated module for Helm functions
+// Lint, render, validate, package, push and deploy Helm charts and helmfiles.
 //
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
+// The container is the official helmfile image, which ships helm, kubectl,
+// sops and the helm plugins helmfile needs in matching versions.
 
 package main
 
+// Helm lints, renders, validates, packages and deploys charts and helmfiles
 type Helm struct {
+	// +private
+	HelmfileVersion string
+}
+
+func New(
+	// Tag of ghcr.io/helmfile/helmfile without the leading v. It also sets
+	// the versions of helm and kubectl, see the version function
 	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
+	// renovate: datasource=github-releases depName=helmfile/helmfile
+	// +default="1.9.0"
+	helmfileVersion string,
+) *Helm {
+	return &Helm{HelmfileVersion: helmfileVersion}
 }

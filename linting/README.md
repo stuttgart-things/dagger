@@ -1,141 +1,68 @@
-# Linting Module
+# linting
 
-Lint YAML, Markdown files, and run pre-commit hooks for best practices and syntax errors using Dagger.
+Checks YAML, Markdown and JSON schema files, scans for secrets and runs
+pre-commit hooks. No function needs a secret.
 
-## 🚀 Quick Start
+| Function | Tool | Returns |
+|---|---|---|
+| `lint-yaml` | yamllint | report |
+| `lint-markdown` | mdl | report |
+| `scan-secrets` | detect-secrets | JSON report |
+| `run-pre-commit` | pre-commit | output of the hooks |
+| `validate-json-schema` | | list of the checked files |
 
-### Prerequisites
-- Dagger CLI ([Installation](https://docs.dagger.io/install))
-- Docker
+Findings do not fail a call, except for `validate-json-schema`. With
+`--fail-on-finding` they do, and the error contains the report. A linter that
+could not run is always an error.
 
-### YAML Lint Example
+## YAML and Markdown
 
-Lint all YAML files in the test folder and export the report:
 ```bash
-dagger call -m linting lint-yaml --src tests/linting/yaml/ export --path=/tmp/yaml-findings.txt
+dagger call -m linting lint-yaml --src tests/linting/yaml export --path /tmp/yaml.txt
+dagger call -m linting lint-markdown --src tests/linting/markdown export --path /tmp/markdown.txt
+
+# as a gate
+dagger call -m linting lint-yaml --src . --fail-on-finding contents
 ```
 
-- `--src tests/linting/yaml/` selects the folder with YAML files
-- `export --path=/tmp/yaml-findings.txt` saves the result as a report
+The configuration is `.yamllint` or `.mdlrc` in the source, if there is one.
+Use `--config-path` for another file, which has to exist. yamllint only fails
+for errors, not for warnings.
 
-### Markdown Lint Example
+## Secrets
 
-Lint all Markdown files in the test folder and export the findings:
 ```bash
-dagger call -m linting lint-markdown --src tests/linting/markdown/ export --path=/tmp/markdown-findings.txt
+dagger call -m linting scan-secrets --src . --exclude-files '\.git/|node_modules' \
+  export --path /tmp/secrets.json
 ```
 
-- `--src tests/linting/markdown/` selects the folder with Markdown files
-- `export --path=/tmp/markdown-findings.txt` saves the findings as a text file
+## pre-commit
 
-### Pre-Commit Hooks Example
+The source has to be a Git repository, including `.git`.
 
-Run pre-commit hooks on your repository and export the findings:
 ```bash
-dagger call -m linting lint-pre-commit --src . export --path=/tmp/precommit-findings.txt
+dagger call -m linting run-pre-commit --src . export --path /tmp/pre-commit.txt
+
+# as a gate, without two of the hooks
+dagger call -m linting run-pre-commit --src . \
+  --skip-hooks hadolint --skip-hooks shellcheck --fail-on-finding contents
 ```
 
-- `--src .` runs pre-commit on the current directory
-- `export --path=/tmp/precommit-findings.txt` saves the findings as a text file
+| Parameter | Default | |
+|---|---|---|
+| `--config-path` | `.pre-commit-config.yaml` | |
+| `--skip-hooks` | | hook ID, can be repeated |
+| `--timeout` | `15m` | for all hooks together, then the call fails |
+| `--hook-details` | `false` | show the ID and duration of every hook |
 
-#### Custom Pre-Commit Config
+The output is visible with `--progress plain` while the hooks run, and it
+contains the diff if a hook changes files. The environments of the hooks are
+cached.
 
-Use a custom pre-commit configuration file:
-```bash
-dagger call -m linting lint-pre-commit --src . --config-path .pre-commit-config.yaml export --path=/tmp/precommit-findings.txt
-```
+### hadolint
 
-#### Skip Specific Hooks
-
-Skip a hook by id (the `SKIP` env var is set for you):
-```bash
-dagger call -m linting lint-pre-commit --src . --skip-hooks hadolint export --path=/tmp/precommit-findings.txt
-```
-
-Skip multiple hooks:
-```bash
-dagger call -m linting lint-pre-commit --src . --skip-hooks hadolint --skip-hooks another-hook export --path=/tmp/precommit-findings.txt
-```
-
-### Secret Scanning Example
-
-Scan for secrets in your repository and export the JSON findings:
-```bash
-dagger call -m linting scan-secrets --src . export --path=/tmp/secret-findings.json
-```
-
-- `--src .` scans the current directory
-- `export --path=/tmp/secret-findings.json` saves the detect-secrets JSON report
-
-#### Exclude Files
-
-Exclude files matching a regex pattern:
-```bash
-dagger call -m linting scan-secrets --src . --exclude-files "\.git|node_modules" export --path=/tmp/secret-findings.json
-```
-
-### JSON Schema Syntax Validation
-
-Run `jq empty` over every matching `*.schema.json` under the source tree — a
-fast syntax gate that fails CI if any schema file won't parse:
-```bash
-dagger call -m linting validate-json-schema --src tests/linting/schemas/
-```
-
-- `--src` — directory to recurse into
-- `--glob` — optional basename pattern (default `**/*.schema.json`; the leading
-  `**/` is stripped since `find` already recurses). Example:
-  `--glob '*.json'` to check every JSON file.
-
-Exits non-zero on the first parse failure; stdout lists every file checked.
-
-The module's `test-linting` task exercises local happy + regression fixtures;
-`test-linting-schemas SCHEMAS_SRC=/path/to/tree` runs the same function against
-an external source tree (defaults to `../argocd`).
-
-### AI-Powered Secret Auto-Fix
-
-Use the AI agent to automatically add `pragma: allowlist secret` comments to flagged lines:
-```bash
-dagger call -m linting auto-fix-secrets --src . export --path=/tmp/fixed/
-```
-
-- Analyzes detect-secrets findings and adds inline pragma comments
-- Uses correct comment syntax per file type (`//` for Go, `#` for YAML/Python/Shell/Terraform)
-- Skips `.json` files and lines that already have the pragma
-
-## 📂 Test Data
-
-Example test data can be found in:
-- `tests/linting/yaml/valid.yaml`
-- `tests/linting/yaml/invalid.yaml`
-- `tests/linting/markdown/` - Markdown test files
-- `tests/linting/dockerfile/` - valid + invalid Dockerfile fixtures (hadolint path)
-- `tests/linting/schemas/` - valid JSON schema fixtures (happy path)
-- `tests/linting/schemas-invalid/` - malformed schema (regression path)
-- `.pre-commit-config.yaml` - Pre-commit configuration
-
-## 🔧 Supported Pre-Commit Hooks
-
-The module supports common pre-commit hooks including:
-- trailing-whitespace
-- end-of-file-fixer
-- check-added-large-files
-- check-merge-conflict
-- check-yaml
-- detect-private-key
-- shellcheck
-- hadolint (see below)
-- check-github-workflows
-- detect-secrets
-
-### Dockerfile linting with hadolint
-
-The module's image **bundles the `hadolint` static binary (v2.12.0)** on `PATH`,
-so Dockerfiles are linted natively — no Docker daemon required. The upstream
-`hadolint/hadolint` hook ids (`hadolint`, `hadolint-docker`) are Docker-based and
-do **not** work inside a Dagger container; wire a `repo: local` / `language: system`
-hook against the bundled binary instead:
+There is no Docker daemon in the container, so the hooks of `hadolint/hadolint`
+do not work. The binary is installed, use it with a local hook:
 
 ```yaml
   - repo: local
@@ -145,9 +72,20 @@ hook against the bundled binary instead:
         entry: hadolint
         language: system
         types: [dockerfile]
-        args: ["--ignore", "DL4006", "--ignore", "DL3015", "--ignore", "DL3007"]
 ```
 
-## 📖 More Modules
+## JSON schemas
 
-See the main README for more Dagger modules and examples.
+Checks that the files can be parsed, not what they contain. The error names all
+broken files.
+
+```bash
+dagger call -m linting validate-json-schema --src tests/linting/schemas
+dagger call -m linting validate-json-schema --src . --glob '*.json'
+```
+
+## Test
+
+```bash
+./tests/smoke/linting.sh
+```

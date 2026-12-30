@@ -10,6 +10,7 @@ import (
 // CreateGithubPullRequest creates a new pull request in a GitHub repository.
 // It uses the GitHub CLI to create a PR from the head branch to the base branch.
 // Returns the URL of the created pull request.
+// +cache="never"
 func (m *Git) CreateGithubPullRequest(
 	ctx context.Context,
 	// Repository in format "owner/repo"
@@ -33,15 +34,6 @@ func (m *Git) CreateGithubPullRequest(
 	// GitHub token for authentication
 	token *dagger.Secret) (string, error) {
 
-	// Get the base container with git and gh
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
-	}
-
-	// Set authentication
-	ctr = ctr.WithSecretVariable("GH_TOKEN", token)
-
 	// Build the gh pr create command with --repo flag (no need to clone)
 	args := []string{"gh", "pr", "create", "--repo", repository, "--head", headBranch, "--base", baseBranch, "--title", title, "--body", body}
 
@@ -56,8 +48,7 @@ func (m *Git) CreateGithubPullRequest(
 	}
 
 	// Execute the command and capture output
-	output, err := ctr.
-		WithEntrypoint([]string{}).
+	output, err := m.container(token).
 		WithExec(args).
 		Stdout(ctx)
 

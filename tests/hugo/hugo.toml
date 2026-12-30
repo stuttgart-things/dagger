@@ -1,5 +1,5 @@
 baseURL = '10.31.103.28'
-languageCode = 'en-us'
+locale = 'en-us'
 title = 'My New Hugo Site'
 theme = ["github.com/joshed-io/reveal-hugo"]
 [module]

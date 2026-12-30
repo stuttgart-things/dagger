@@ -2,7 +2,7 @@
 # Smoke test for the cosign module.
 #
 # WHY THIS EXISTS. The module's CI (this-test-modules.yaml) runs `dagger
-# functions`, `dagger develop` and golangci-lint -- all of which pass whether or
+# functions`, `dagger generate` and golangci-lint -- all of which pass whether or
 # not the cosign in the container is the pinned one, and whether or not the
 # verification functions can tell a signature by the right identity from one by
 # any other. Those are runtime properties:
@@ -16,8 +16,8 @@
 #     anything is signed;
 #   - the identity token must not show up in dagger's output (#318);
 #   - an error that is not transient (here: an invalid token) is not retried.
-#     Retrying a transient Rekor error is covered by retry_test.go, which
-#     needs no network.
+#     Retrying a transient error is covered by retry_test.go and pull_test.go,
+#     which need no network.
 #
 # Signing itself cannot run here: it needs an OIDC token from a job with
 # `id-token: write`. What is checked instead is that a token reaches cosign
@@ -60,24 +60,29 @@ echo "cosign pin (read from ${MODULE}/main.go) is ${want}"
 COSIGN_SMOKE_TOKEN="smoke-token-$(date +%s%N)-not-a-jwt"
 export COSIGN_SMOKE_TOKEN
 
-empty_predicate=$(mktemp)
-predicate=$(mktemp)
-trap 'rm -f "${empty_predicate}" "${predicate}"' EXIT
-echo '{"bomFormat":"CycloneDX"}' > "${predicate}"
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp}"' EXIT
+empty_predicate="${tmp}/empty"
+predicate="${tmp}/predicate"
+: >"${empty_predicate}"
+echo '{"bomFormat":"CycloneDX"}' >"${predicate}"
 
-fail=0
+# The checks run in the background, so failures are kept in a file.
+failed() {
+  echo "FAIL: $1"
+  [ -z "${2:-}" ] || echo "$2"
+  touch "${tmp}/failed"
+}
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
-# --- unit tests (retry loop, predicate parsing), which need the generated
-# client: CI runs `dagger develop` before this script, locally run it once.
-if [ -d "${MODULE}/internal/dagger" ]; then
-  if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
-    echo "OK: unit tests"
-  else
-    echo "FAIL: unit tests"
-    fail=1
-  fi
+# --- unit tests (retry loop, predicate parsing) --------------------------
+if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
+  echo "OK: unit tests"
 else
-  echo "SKIP: unit tests (no generated client; run dagger develop -m ./${MODULE})"
+  failed "unit tests"
 fi
 
 # expect_pass <description> <needle> <function and args...>
@@ -85,13 +90,9 @@ expect_pass() {
   local desc=$1 needle=$2 out
   shift 2
   if ! out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
-    echo "FAIL: ${desc} (call failed)"
-    echo "${out}"
-    fail=1
+    failed "${desc} (call failed)" "${out}"
   elif ! grep -qF -- "${needle}" <<<"${out}"; then
-    echo "FAIL: ${desc} (missing: ${needle})"
-    echo "${out}"
-    fail=1
+    failed "${desc} (missing: ${needle})" "${out}"
   else
     echo "OK: ${desc}"
   fi
@@ -104,110 +105,128 @@ expect_fail() {
   local desc=$1 needle=$2 out
   shift 2
   if out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
-    echo "FAIL: ${desc} (call succeeded)"
-    echo "${out}"
-    fail=1
+    failed "${desc} (call succeeded)" "${out}"
   elif ! grep -qF -- "${needle}" <<<"${out}"; then
-    echo "FAIL: ${desc} (failed, but without: ${needle})"
-    echo "${out}"
-    fail=1
+    failed "${desc} (failed, but without: ${needle})" "${out}"
   else
     echo "OK: ${desc}"
   fi
 }
 
-expect_pass "cosign defaults to the pinned ${want}" \
-  "v${want}" \
-  version
-expect_pass "cosignVersion selects the release" \
-  "v2.6.4" \
-  version --cosign-version 2.6.4
+test_version() {
+  expect_pass "cosign defaults to the pinned ${want}" \
+    "${want}" \
+    version
+  expect_pass "cosignVersion selects the release" \
+    "v2.6.5" \
+    version --cosign-version 2.6.5
+  expect_fail "a release that does not exist is an error" \
+    "not found" \
+    version --cosign-version 0.0.0
+}
 
 # --- verify
-expect_pass "verify: identity regexp" \
-  "ci.yml@refs/heads/main" \
-  verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${IDENTITY_REGEXP}"
-expect_pass "verify: exact identity" \
-  "ci.yml@refs/heads/main" \
-  verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity "${IDENTITY}"
-expect_fail "verify: a wrong identity is refused" \
-  "none of the expected identities matched" \
-  verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${OTHER_REGEXP}"
-expect_fail "verify: no identity is not a default" \
-  "pass certificateIdentity or certificateIdentityRegexp" \
-  verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}"
-expect_fail "verify: identity and regexp together are refused" \
-  "not both" \
-  verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity "${IDENTITY}" --certificate-identity-regexp "${IDENTITY_REGEXP}"
+test_verify() {
+  expect_pass "verify: identity regexp" \
+    "ci.yml@refs/heads/main" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${IDENTITY_REGEXP}"
+  expect_pass "verify: exact identity" \
+    "ci.yml@refs/heads/main" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity "${IDENTITY}"
+  expect_pass "verify: cosign 3 reads the signature, too" \
+    "ci.yml@refs/heads/main" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity "${IDENTITY}" --cosign-version 3.1.7
+  expect_fail "verify: a wrong identity is refused" \
+    "none of the expected identities matched" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${OTHER_REGEXP}"
+  expect_fail "verify: no identity is not a default" \
+    "pass certificateIdentity or certificateIdentityRegexp" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}"
+  expect_fail "verify: identity and regexp together are refused" \
+    "not both" \
+    verify --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity "${IDENTITY}" --certificate-identity-regexp "${IDENTITY_REGEXP}"
+}
 
 # --- verify-refuses
-expect_pass "verify-refuses: another repository is refused" \
-  "refused, as it must" \
-  verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${OTHER_REGEXP}"
-expect_fail "verify-refuses: the real identity is not a refusal" \
-  "is not a gate" \
-  verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${IDENTITY_REGEXP}"
-expect_fail "verify-refuses: no signature at all proves nothing" \
-  "no signatures found" \
-  verify-refuses --ref "${UNSIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${OTHER_REGEXP}"
-expect_pass "verify-refuses: another repository's attestation is refused" \
-  "refused, as it must" \
-  verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
-  --certificate-identity-regexp "${OTHER_REGEXP}" --predicate-type cyclonedx
+test_refuses() {
+  expect_pass "verify-refuses: another repository is refused" \
+    "refused, as it must" \
+    verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${OTHER_REGEXP}"
+  expect_fail "verify-refuses: the real identity is not a refusal" \
+    "is not a gate" \
+    verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${IDENTITY_REGEXP}"
+  expect_fail "verify-refuses: no signature at all proves nothing" \
+    "no signatures found" \
+    verify-refuses --ref "${UNSIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${OTHER_REGEXP}"
+  expect_pass "verify-refuses: another repository's attestation is refused" \
+    "refused, as it must" \
+    verify-refuses --ref "${SIGNED}" --certificate-oidc-issuer "${ISSUER}" \
+    --certificate-identity-regexp "${OTHER_REGEXP}" --predicate-type cyclonedx
+}
 
 # --- verify-attestation
-expect_pass "verify-attestation: returns the CycloneDX predicate" \
-  '"bomFormat":"CycloneDX"' \
-  verify-attestation --ref "${SIGNED}" --predicate-type cyclonedx \
-  --certificate-oidc-issuer "${ISSUER}" --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-  contents
-expect_fail "verify-attestation: a type that is not attested fails" \
-  "none of the attestations matched the predicate type" \
-  verify-attestation --ref "${SIGNED}" --predicate-type spdxjson \
-  --certificate-oidc-issuer "${ISSUER}" --certificate-identity-regexp "${IDENTITY_REGEXP}" \
-  contents
+test_attestation() {
+  expect_pass "verify-attestation: returns the CycloneDX predicate" \
+    '"bomFormat":"CycloneDX"' \
+    verify-attestation --ref "${SIGNED}" --predicate-type cyclonedx \
+    --certificate-oidc-issuer "${ISSUER}" --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+    contents
+  expect_fail "verify-attestation: a type that is not attested fails" \
+    "none of the attestations matched the predicate type" \
+    verify-attestation --ref "${SIGNED}" --predicate-type spdxjson \
+    --certificate-oidc-issuer "${ISSUER}" --certificate-identity-regexp "${IDENTITY_REGEXP}" \
+    contents
+}
 
 # --- sign / attest refusals, before anything is signed
-expect_fail "sign: a tag is refused" \
-  "not pinned to a digest" \
-  sign --ref alpine:3.20 --identity-token env:COSIGN_SMOKE_TOKEN
-expect_fail "attest: a tag is refused" \
-  "not pinned to a digest" \
-  attest --ref alpine:3.20 --predicate "${predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
-expect_fail "attest: an empty predicate is refused" \
-  "is empty" \
-  attest --ref "${UNSIGNED}" --predicate "${empty_predicate}" --predicate-type cyclonedx \
-  --identity-token env:COSIGN_SMOKE_TOKEN
+test_sign() {
+  expect_fail "sign: a tag is refused" \
+    "not pinned to a digest" \
+    sign --ref alpine:3.20 --identity-token env://COSIGN_SMOKE_TOKEN
+  expect_fail "attest: a tag is refused" \
+    "not pinned to a digest" \
+    attest --ref alpine:3.20 --predicate "${predicate}" --predicate-type cyclonedx \
+    --identity-token env://COSIGN_SMOKE_TOKEN
+  expect_fail "attest: an empty predicate is refused" \
+    "is empty" \
+    attest --ref "${UNSIGNED}" --predicate "${empty_predicate}" --predicate-type cyclonedx \
+    --identity-token env://COSIGN_SMOKE_TOKEN
+}
 
 # --- the token reaches cosign, and nothing dagger prints carries it
-if out=$(dagger --progress plain call -m "./${MODULE}" \
-  sign --ref "${UNSIGNED}" --identity-token env:COSIGN_SMOKE_TOKEN 2>&1); then
-  echo "FAIL: sign: a token that is not a JWT signed something"
-  echo "${out}"
-  fail=1
-elif ! grep -qF "compact JWS format" <<<"${out}"; then
-  echo "FAIL: sign: the token did not reach cosign as SIGSTORE_ID_TOKEN"
-  echo "${out}"
-  fail=1
-elif grep -qF -- "${COSIGN_SMOKE_TOKEN}" <<<"${out}"; then
-  echo "FAIL: sign: the identity token appears in --progress plain output"
-  fail=1
-# A digit after "attempt": --progress plain also shows the script, whose
-# message reads "attempt ${attempt}".
-elif grep -qE "transient error on attempt [0-9]" <<<"${out}"; then
-  echo "FAIL: sign: an invalid token was retried as if it were a transient error"
-  echo "${out}"
-  fail=1
-else
-  echo "OK: sign: the token reaches cosign, stays out of the output, and is not retried"
-fi
+test_token() {
+  local out
+  if out=$(dagger --progress plain call -m "./${MODULE}" \
+    sign --ref "${UNSIGNED}" --identity-token env://COSIGN_SMOKE_TOKEN 2>&1); then
+    failed "sign: a token that is not a JWT signed something" "${out}"
+  elif ! grep -qF "compact JWS format" <<<"${out}"; then
+    failed "sign: the token did not reach cosign as SIGSTORE_ID_TOKEN" "${out}"
+  elif grep -qF -- "${COSIGN_SMOKE_TOKEN}" <<<"${out}"; then
+    failed "sign: the identity token appears in --progress plain output"
+  # A digit after "attempt": --progress plain also shows the script, whose
+  # message reads "attempt ${attempt}".
+  elif grep -qE "transient error on attempt [0-9]" <<<"${out}"; then
+    failed "sign: an invalid token was retried as if it were a transient error" "${out}"
+  else
+    echo "OK: sign: the token reaches cosign, stays out of the output, and is not retried"
+  fi
+}
 
-exit "${fail}"
+test_version &
+test_verify &
+test_refuses &
+test_attestation &
+test_sign &
+test_token &
+wait
+
+trap - ERR
+[ ! -e "${tmp}/failed" ]

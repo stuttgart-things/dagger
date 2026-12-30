@@ -1,128 +1,123 @@
-// A generated module for Argocd functions
-//
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
-
+// Argocd registers clusters in Argo CD and verifies catalogs of Argo CD
+// applications.
 package main
 
 import (
 	"context"
 	"dagger/argocd/internal/dagger"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 type Argocd struct{}
 
-// AddCluster registers a Kubernetes cluster in ArgoCD via `argocd cluster add`.
+// addClusterScript gets the TLS flag of the login as $1, the flags of the
+// registration as $2 and the flags for the labels after that.
 //
-// Builds a Wolfi-based container, installs kubectl and the argocd CLI (downloaded
-// directly from the upstream GitHub release), logs in to the ArgoCD server, renames
-// the kubeconfig context to clusterName when needed (handy for k3s/k3d kubeconfigs
-// whose context is just "default"), and runs `argocd cluster add <clusterName> --yes`.
-// When labels are provided, `argocd cluster set` is invoked afterwards to apply them.
+// It must not answer questions of argocd login: they are about servers with an
+// invalid certificate or without TLS, which would get the password.
+const addClusterScript = `set -eu
+tls=$1 upsert=$2
+shift 2
+cp /run/secrets/kubeconfig "$KUBECONFIG"
+chmod 600 "$KUBECONFIG"
+
+if [ -n "$SOURCE_CONTEXT" ] && [ "$SOURCE_CONTEXT" != "$CLUSTER_NAME" ] &&
+  kubectl config get-contexts -o name | grep -qxF -- "$SOURCE_CONTEXT"; then
+  kubectl config rename-context "$SOURCE_CONTEXT" "$CLUSTER_NAME"
+fi
+
+argocd login "$ARGOCD_SERVER" --username "$ARGOCD_USERNAME" --password "$ARGOCD_PASSWORD" --grpc-web $tls </dev/null
+argocd cluster add "$CLUSTER_NAME" --yes $upsert
+if [ $# -gt 0 ]; then
+  argocd cluster set "$CLUSTER_NAME" "$@"
+fi
+`
+
+// AddCluster registers a cluster in Argo CD and sets its labels. It creates a
+// service account for Argo CD in the cluster.
+// +cache="never"
 func (m *Argocd) AddCluster(
 	ctx context.Context,
-	// Kubeconfig of the target cluster to register
+	// Kubeconfig of the cluster
 	kubeConfig *dagger.Secret,
-	// ArgoCD server address (host[:port], no scheme)
+	// Address of the Argo CD server without scheme, e.g. argocd.example.com:443
 	argocdServer string,
-	// ArgoCD username
+	// User of Argo CD
 	username string,
-	// ArgoCD password
+	// Password of the user
 	password *dagger.Secret,
-	// Display name for the cluster in ArgoCD (also the renamed kubeconfig context)
+	// Name of the cluster in Argo CD, and of the context in the kubeconfig
 	clusterName string,
-	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	baseImage string,
-	// Use plain HTTP to talk to the ArgoCD server.
+	// Connect without TLS
 	// +optional
 	// +default=true
 	plaintext bool,
-	// Skip TLS verification when talking to the ArgoCD server (ignored if plaintext).
+	// Do not verify the certificate of the server. Has no effect with plaintext
 	// +optional
 	// +default=true
 	insecure bool,
-	// Existing context in the kubeconfig to rename to clusterName. Defaults to "default"
-	// to match k3s/k3d kubeconfigs. Set empty to skip the rename.
+	// Context to rename to the name of the cluster, if it exists. Empty: keep the names
 	// +optional
 	// +default="default"
 	sourceContext string,
-	// Labels to apply to the registered cluster via `argocd cluster set --label`.
-	// Each entry is key=value, e.g. ["auto-project=true", "env=prod"].
+	// Labels as key=value, e.g. env=dev
 	// +optional
 	labels []string,
-	// Download URL for the argocd CLI binary.
+	// Update a cluster that is already registered with different settings
 	// +optional
-	// +default="https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+	// +default=false
+	upsert bool,
+	// Version of the argocd CLI
+	// +optional
+	// renovate: datasource=github-releases depName=argoproj/argo-cd
+	// +default="v3.6.7"
+	argocdVersion string,
+	// URL of the argocd CLI, e.g. of a mirror. Replaces the version
+	// +optional
 	argocdDownloadURL string,
 ) (string, error) {
 	if clusterName == "" {
-		return "", fmt.Errorf("clusterName must not be empty")
+		return "", errors.New("the name of the cluster must not be empty")
 	}
 	if argocdServer == "" {
-		return "", fmt.Errorf("argocdServer must not be empty")
+		return "", errors.New("the address of the Argo CD server must not be empty")
 	}
 
-	const kubeconfigPath = "/tmp/kubeconfig"
-
-	ctr := m.BaseContainer(baseImage, argocdDownloadURL).
-		WithMountedSecret(kubeconfigPath, kubeConfig, dagger.ContainerWithMountedSecretOpts{
-			Mode: 0444,
-		}).
-		WithSecretVariable("ARGOCD_PASSWORD", password).
-		WithEnvVariable("ARGOCD_USERNAME", username).
-		WithEnvVariable("ARGOCD_SERVER", argocdServer).
-		WithEnvVariable("CLUSTER_NAME", clusterName).
-		WithEnvVariable("SOURCE_CONTEXT", sourceContext)
-
-	tlsFlag := ""
+	var tlsFlag, upsertFlag string
 	switch {
 	case plaintext:
 		tlsFlag = "--plaintext"
 	case insecure:
 		tlsFlag = "--insecure"
 	}
+	if upsert {
+		upsertFlag = "--upsert"
+	}
 
-	var labelArgs strings.Builder
-	for _, l := range labels {
-		if l == "" {
-			continue
+	args := []string{"sh", "-c", addClusterScript, "add-cluster", tlsFlag, upsertFlag}
+	for _, label := range labels {
+		if key, _, ok := strings.Cut(label, "="); !ok || key == "" {
+			return "", fmt.Errorf("invalid label %q: use key=value", label)
 		}
-		fmt.Fprintf(&labelArgs, " --label %q", l)
-	}
-	setCmd := ""
-	if labelArgs.Len() > 0 {
-		setCmd = fmt.Sprintf(`argocd cluster set "$CLUSTER_NAME"%s`, labelArgs.String())
+		args = append(args, "--label", label)
 	}
 
-	// Never answer the questions of argocd login: they are about servers without
-	// TLS or with an invalid certificate, which would get the password.
-	script := fmt.Sprintf(`set -eu
-cp %q /tmp/kubeconfig.rw
-chmod 600 /tmp/kubeconfig.rw
-export KUBECONFIG=/tmp/kubeconfig.rw
-
-if [ -n "$SOURCE_CONTEXT" ] && [ "$SOURCE_CONTEXT" != "$CLUSTER_NAME" ]; then
-  if kubectl config get-contexts -o name | grep -qx "$SOURCE_CONTEXT"; then
-    kubectl config rename-context "$SOURCE_CONTEXT" "$CLUSTER_NAME"
-  fi
-fi
-
-argocd login "$ARGOCD_SERVER" --username "$ARGOCD_USERNAME" --password "$ARGOCD_PASSWORD" %s --grpc-web </dev/null
-argocd cluster add "$CLUSTER_NAME" --yes
-%s
-`, kubeconfigPath, tlsFlag, setCmd)
-
-	return ctr.WithExec([]string{"sh", "-c", script}).Stdout(ctx)
+	// The copy of the kubeconfig and the session of argocd stay on the
+	// temporary mount, so they do not end up in the cache.
+	return m.BaseContainer(argocdVersion, argocdDownloadURL).
+		WithMountedSecret("/run/secrets/kubeconfig", kubeConfig).
+		WithMountedTemp("/run/argocd").
+		WithEnvVariable("KUBECONFIG", "/run/argocd/kubeconfig").
+		WithEnvVariable("ARGOCD_CONFIG_DIR", "/run/argocd").
+		WithSecretVariable("ARGOCD_PASSWORD", password).
+		WithEnvVariable("ARGOCD_USERNAME", username).
+		WithEnvVariable("ARGOCD_SERVER", argocdServer).
+		WithEnvVariable("CLUSTER_NAME", clusterName).
+		WithEnvVariable("SOURCE_CONTEXT", sourceContext).
+		WithEnvVariable("CACHE_BUSTER", time.Now().Format(time.RFC3339Nano)).
+		WithExec(args).
+		Stdout(ctx)
 }

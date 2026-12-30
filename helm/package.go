@@ -6,42 +6,26 @@ import (
 	"fmt"
 )
 
-// Package updates the dependencies of a chart and packages the Helm chart.
+// Package updates the dependencies of a chart and packages it as .tgz.
 func (m *Helm) Package(
 	ctx context.Context,
-	src *dagger.Directory) (*dagger.File, error) {
+	src *dagger.Directory,
+	// Docker config.json for dependencies in private registries
+	// +optional
+	registrySecret *dagger.Secret,
+) (*dagger.File, error) {
+	// An own directory: src can contain .tgz files of earlier runs.
+	out := m.container(m.DependencyUpdate(ctx, src, registrySecret), nil).
+		WithExec([]string{"helm", "package", ".", "--destination", "/out"}).
+		Directory("/out")
 
-	helmContainer := m.container()
-
-	updatedChart := m.DependencyUpdate(ctx, src)
-
-	projectDir := "/helm"
-
-	chartDir := helmContainer.
-		WithDirectory(projectDir, updatedChart).
-		WithWorkdir(projectDir).
-		WithExec([]string{
-			"helm",
-			"package",
-			"."})
-
-	// List files to find the packaged .tgz
-	files, err := chartDir.Directory(projectDir).Entries(ctx)
+	charts, err := out.Entries(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to package chart: %w", err)
+	}
+	if len(charts) != 1 {
+		return nil, fmt.Errorf("expected one packaged chart, got %v", charts)
 	}
 
-	var chartFile string
-	for _, f := range files {
-		if len(f) > 4 && f[len(f)-4:] == ".tgz" {
-			chartFile = f
-			break
-		}
-	}
-
-	if chartFile == "" {
-		return nil, fmt.Errorf("packaged chart (.tgz) not found in %s", projectDir)
-	}
-
-	return chartDir.File(fmt.Sprintf("%s/%s", projectDir, chartFile)), nil
+	return out.File(charts[0]), nil
 }

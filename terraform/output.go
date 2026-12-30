@@ -6,6 +6,9 @@ import (
 	"fmt"
 )
 
+// Output returns the outputs of the state as JSON, sensitive ones included. The
+// state is read on every call.
+// +cache="never"
 func (m *Terraform) Output(
 	ctx context.Context,
 	terraformDir *dagger.Directory,
@@ -32,10 +35,7 @@ func (m *Terraform) Output(
 	// +optional
 	extraFiles []*dagger.File,
 ) (string, error) {
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return "", fmt.Errorf("container init failed: %w", err)
-	}
+	ctr := m.container()
 
 	// Inject AWS creds for S3-compatible backend
 	if awsAccessKeyID != nil { // pragma: allowlist secret
@@ -60,21 +60,18 @@ func (m *Terraform) Output(
 	workDir := "/src"
 
 	ctr = ctr.
-		WithDirectory(workDir, terraformDir, dagger.ContainerWithDirectoryOpts{
-			Exclude: []string{}, // Don't exclude anything - we need .terraform if it exists
-		}).
+		WithDirectory(workDir, terraformDir).
 		WithWorkdir(workDir)
 
-	ctr, _, err = withExtraFiles(ctx, ctr, workDir, terraformDir, extraFiles)
+	ctr, _, err := withExtraFiles(ctx, ctr, workDir, terraformDir, extraFiles)
 	if err != nil {
 		return "", err
 	}
 
-	ctr = ctr.
-		WithExec([]string{"terraform", "init", "-reconfigure"}). // Reinitialize backend to restore state connection
-		WithExec([]string{"terraform", "output", "--json"})
+	// -reconfigure connects to the backend again, whatever .terraform says.
+	ctr = ctr.WithExec([]string{"terraform", "init", "-reconfigure", "-input=false", "-no-color"})
 
-	out, err := ctr.Stdout(ctx)
+	out, err := uncached(ctr).WithExec([]string{"terraform", "output", "-json"}).Stdout(ctx)
 	if err != nil {
 		return "", fmt.Errorf("terraform output failed: %w", err)
 	}

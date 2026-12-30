@@ -1,37 +1,47 @@
 package main
 
 import (
-	"context"
-	"fmt"
+	"time"
 
 	"dagger/terraform/internal/dagger"
 )
 
-// Keep in step with the +default of New's terraformVersion (main.go); Renovate
-// bumps both.
+// defaultTerraformVersion is kept in step with the +default of New's
+// terraformVersion (main.go); Renovate bumps both.
+//
 // renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.*)$
-const defaultTerraformVersion = "1.16.5"
+const defaultTerraformVersion = "1.17.3"
 
-func (m *Terraform) container(ctx context.Context) (*dagger.Container, error) {
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
+// renovate: datasource=docker depName=alpine
+const alpineVersion = "3.25.1"
+
+// container returns a container with Terraform, and with the tools that the
+// module and local-exec provisioners use.
+func (m *Terraform) container() *dagger.Container {
+	baseImage := m.BaseImage
+	if baseImage == "" {
+		baseImage = "alpine:" + alpineVersion
 	}
-	// Default again for callers that build the struct directly rather than
-	// through New (tests, other Go code in this module).
 	terraformVersion := m.TerraformVersion
 	if terraformVersion == "" {
 		terraformVersion = defaultTerraformVersion
 	}
 
-	terraformURL := fmt.Sprintf("https://releases.hashicorp.com/terraform/%s/terraform_%s_linux_amd64.zip", terraformVersion, terraformVersion)
+	platform := dagger.Platform("linux/amd64")
+	terraform := dag.Container(dagger.ContainerOpts{Platform: platform}).
+		From("hashicorp/terraform:" + terraformVersion).
+		File("/bin/terraform")
 
-	ctr := dag.Container().
-		From(m.BaseImage).
-		WithExec([]string{"apk", "add", "--no-cache", "curl", "unzip", "git", "jq"}).
-		WithExec([]string{"sh", "-c", fmt.Sprintf("curl -sSL %s -o /tmp/terraform.zip", terraformURL)}).
-		WithExec([]string{"unzip", "-d", "/usr/bin", "/tmp/terraform.zip"}).
-		WithExec([]string{"chmod", "+x", "/usr/bin/terraform"}).
+	return dag.Container(dagger.ContainerOpts{Platform: platform}).
+		From(baseImage).
+		WithExec([]string{"apk", "add", "--no-cache", "ca-certificates-bundle", "curl", "git", "jq", "unzip"}).
+		WithFile("/usr/bin/terraform", terraform).
 		WithEntrypoint([]string{"terraform"})
+}
 
-	return ctr, nil
+// uncached makes every following exec run again. A cache setting of the
+// function is not enough: an identical exec would still come from the layer
+// cache.
+func uncached(ctr *dagger.Container) *dagger.Container {
+	return ctr.WithEnvVariable("CACHE_BUSTER", time.Now().UTC().Format(time.RFC3339Nano))
 }

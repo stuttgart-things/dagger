@@ -63,7 +63,7 @@ dagger call -m packer bake \
   --build-path=tests/packer/vars/template.pkr.hcl \
   --vars-file=vars.yaml \
   --sops-file=secrets.enc.yaml \
-  --sops-age-key=env:SOPS_AGE_KEY \
+  --sops-age-key=env://SOPS_AGE_KEY \
   --vars="environment=prod"
 ```
 

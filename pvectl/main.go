@@ -25,13 +25,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"dagger/pvectl/internal/dagger"
 )
 
-// defaultImage is the pvectl image used when image is empty. Keep it in
-// step with the +default of New, which has to be a literal.
-const defaultImage = "ghcr.io/stuttgart-things/pvectl:v0.6.1"
+// pvectlVersion is the tag of the image that is used when image is empty.
+// renovate: datasource=docker depName=ghcr.io/stuttgart-things/pvectl
+const pvectlVersion = "v0.6.4"
 
 // knownHostsPath is where a given fingerprint is pinned in the container.
 const knownHostsPath = "/tmp/pvectl/known_hosts"
@@ -78,9 +79,8 @@ func New(
 	// SHA-256 of the API certificate (AB:CD:...), pinned for this run
 	// +optional
 	fingerprint string,
-	// pvectl image
+	// pvectl image, by default ghcr.io/stuttgart-things/pvectl in a tested version
 	// +optional
-	// +default="ghcr.io/stuttgart-things/pvectl:v0.6.1"
 	image string,
 ) *Pvectl {
 	return &Pvectl{
@@ -92,6 +92,8 @@ func New(
 }
 
 // Vms lists VMs or templates by name substring or VMID (JSON array)
+//
+// +cache="never"
 func (m *Pvectl) Vms(
 	ctx context.Context,
 	// name substring or VMID
@@ -119,6 +121,8 @@ func (m *Pvectl) Vms(
 
 // Config shows a VM or template config (without description) and its
 // checks; fails with the JSON when a check fails
+//
+// +cache="never"
 func (m *Pvectl) Config(
 	ctx context.Context,
 	// VMID
@@ -128,6 +132,8 @@ func (m *Pvectl) Config(
 }
 
 // Tasks lists recent Proxmox tasks (JSON array)
+//
+// +cache="never"
 func (m *Pvectl) Tasks(
 	ctx context.Context,
 	// only tasks of this node
@@ -160,6 +166,8 @@ func (m *Pvectl) Tasks(
 }
 
 // Tls shows the API certificate and how this run trusts it (no login)
+//
+// +cache="never"
 func (m *Pvectl) Tls(ctx context.Context) (string, error) {
 	return m.run(ctx, []string{"tls"}, false)
 }
@@ -167,6 +175,8 @@ func (m *Pvectl) Tls(ctx context.Context) (string, error) {
 // TemplatePromote promotes a fresh Packer template: checks, migrate to
 // the target node, FS9100 copy, repins. Without apply it only returns the
 // plan (--dry-run) and changes nothing.
+//
+// +cache="never"
 func (m *Pvectl) TemplatePromote(
 	ctx context.Context,
 	// template VMID
@@ -222,7 +232,7 @@ func (m *Pvectl) container(login bool) (*dagger.Container, error) {
 	}
 	image := m.Image
 	if image == "" {
-		image = defaultImage
+		image = "ghcr.io/stuttgart-things/pvectl:" + pvectlVersion
 	}
 	ctr := dag.Container().From(image).
 		WithEnvVariable("PVE_API_URL", m.URL).
@@ -265,7 +275,9 @@ func (m *Pvectl) run(ctx context.Context, args []string, login bool) (string, er
 // result of a failed check/task).
 func exec(ctx context.Context, ctr *dagger.Container, args []string) (string, error) {
 	args = append(args, "-o", "json", "--non-interactive")
-	ctr = ctr.WithExec(args, dagger.ContainerWithExecOpts{
+	// Proxmox changes without Dagger noticing, so a result of an earlier run is
+	// wrong, and a promotion has to be carried out again.
+	ctr = ctr.WithEnvVariable("CACHE_BUSTER", time.Now().Format(time.RFC3339Nano)).WithExec(args, dagger.ContainerWithExecOpts{
 		UseEntrypoint: true,
 		Expect:        dagger.ReturnTypeAny,
 	})

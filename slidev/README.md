@@ -11,6 +11,17 @@ This module provides Dagger functions for [Slidev](https://sli.dev) presentation
 - ✅ Custom theme and addon installation via npm package names
 - ✅ Optional `style.css` overlay for branding tweaks
 
+## Versions
+
+| What | Version | Change it with |
+|------|---------|----------------|
+| `@slidev/cli`, `@slidev/addon-comark` | `53.5.2` | `--slidev-version` (before the function name), 53.5.0 or later |
+| `@slidev/theme-default` | `0.25.0` | `--theme @slidev/theme-default@<version>` |
+| Node.js, pnpm, Vue, Playwright | see `main.go` | |
+
+`@slidev/addon-comark` is always installed: Slidev 53 needs it for decks with
+`mdc: true`.
+
 ## Prerequisites
 
 - Dagger CLI installed
@@ -66,7 +77,7 @@ dagger call -m slidev serve \
   --slides ./slides.md \
   --style ./style.css \
   --theme @slidev/theme-seriph \
-  --addons '["@slidev/addon-anything"]' \
+  --addons @slidev/addon-anime,@slidev/addon-typst \
   --port 3030 \
   up --progress plain
 ```
@@ -75,8 +86,8 @@ dagger call -m slidev serve \
 |------------|-----------|--------------------------|--------------------------------------|
 | `--slides` | `File`    | required                 | Slidev Markdown source.              |
 | `--style`  | `File`    | optional                 | Drops `style.css` next to `slides.md`. |
-| `--theme`  | `string`  | `@slidev/theme-default`  | Any npm theme package name.          |
-| `--addons` | `[]string`| optional                 | Extra npm packages to install.       |
+| `--theme`  | `string`  | `@slidev/theme-default`  | Any npm theme package, with an optional `@version`. Overrides `theme:` in the slides unless it is the default. |
+| `--addons` | `[]string`| optional                 | Extra npm packages to install, comma-separated. |
 | `--extras` | `Directory`| optional                | Overlay onto `/deck/` for partials, components, public assets, etc. `--slides`/`--style` always win. |
 | `--port`   | `string`  | `3030`                   | Bound to `0.0.0.0` via `--remote`.   |
 
@@ -114,7 +125,7 @@ dagger call -m slidev export \
 
 Returns a directory. For `pdf` / `pptx` it contains a single `slides-export.<format>`; for `png` it contains one `<n>.png` per slide.
 
-Unlike `build` / `serve` / `init-deck`, which run on the lightweight `node:22-alpine` base, `export` runs on `node:22-bookworm-slim`: Playwright doesn't officially support Alpine, and its bundled `chromium-headless-shell` binary is built against glibc. Export installs Chromium's system dependencies via `apt-get` and then runs `playwright install chromium` inside the container — Dagger caches both layers, so subsequent exports skip the apt and browser download steps entirely.
+`export` runs in the official Playwright image, which brings Chromium with its system libraries and fonts. The other functions run on the smaller Alpine-based Node.js image, which Playwright does not support.
 
 ### InitDeck
 
@@ -178,6 +189,12 @@ docker run --rm -p 8080:80 \
 ## Why This Module
 
 Slidev decks normally drag a full Vite/Vue project into git. This module flips it around: only the content you authored (`slides.md`, optional `style.css`) lives in git — everything else (`package.json`, lockfile, `node_modules/`, `dist/`) is regenerated on demand inside the container.
+
+## Testing
+
+```bash
+task test-slidev   # runs tests/smoke/slidev.sh
+```
 
 ## Resources
 

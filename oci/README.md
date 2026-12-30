@@ -6,6 +6,7 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 
 - Build and push OCI artifacts from directories
 - Batch-push multiple subdirectories as individual OCI artifacts
+- Returns the pushed references with tag and digest
 - Registry authentication via Docker config.json
 - Optional source and revision metadata for Flux provenance tracking
 - Local TLS registry (zot) for self-contained integration testing
@@ -20,7 +21,7 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `base-image` | string | `cgr.dev/chainguard/wolfi-base:latest` | Base image for the Flux container |
+| `flux-version` | string | `2.10.2` | Flux CLI version, a tag of `ghcr.io/fluxcd/flux-cli` without the leading `v` |
 
 ## Functions
 
@@ -29,8 +30,6 @@ A Dagger module for building and pushing OCI artifacts to container registries u
 | `PushArtifact` | Push a single OCI artifact |
 | `PushArtifacts` | Push multiple OCI artifacts from subdirectories |
 | `RegistryService` | Start a local zot registry with TLS |
-| `TestPushArtifact` | Integration test: push a single artifact to a local TLS registry |
-| `TestPushArtifacts` | Integration test: push multiple artifacts to a local TLS registry |
 
 ### PushArtifact
 
@@ -45,12 +44,16 @@ Builds and pushes a single OCI artifact from a directory.
 | `registry` | string | Yes | - | Registry URL for authentication (e.g., `ghcr.io`) |
 | `username` | string | Yes | - | Registry username |
 | `password` | Secret | Yes | - | Registry password |
-| `source` | string | No | - | Source URL metadata (e.g., git remote URL) |
-| `revision` | string | No | - | Revision metadata (e.g., `main@sha1:abc123`) |
+| `source` | string | No | `local` | Source URL metadata (e.g., git remote URL) |
+| `revision` | string | No | `latest` | Revision metadata (e.g., `main@sha1:abc123`) |
+
+Returns the pushed reference, e.g. `ghcr.io/myorg/manifests:v1.0.0@sha256:…`.
 
 ### PushArtifacts
 
-Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory name is appended to the base artifact address (e.g., `oci://ghcr.io/org/repo/subdir-name:tag`).
+Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory name is appended to the base artifact address (e.g., `oci://ghcr.io/org/repo/subdir-name:tag`). Files next to the subdirectories are ignored; without any subdirectory the call fails.
+
+Returns one pushed reference per line.
 
 #### Parameters
 
@@ -62,8 +65,8 @@ Builds and pushes OCI artifacts from multiple subdirectories. Each subdirectory 
 | `registry` | string | Yes | - | Registry URL for authentication (e.g., `ghcr.io`) |
 | `username` | string | Yes | - | Registry username |
 | `password` | Secret | Yes | - | Registry password |
-| `source` | string | No | - | Source URL metadata (e.g., git remote URL) |
-| `revision` | string | No | - | Revision metadata (e.g., `main@sha1:abc123`) |
+| `source` | string | No | `local` | Source URL metadata (e.g., git remote URL) |
+| `revision` | string | No | `latest` | Revision metadata (e.g., `main@sha1:abc123`) |
 
 ## Usage Examples
 
@@ -75,7 +78,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ### Push with Source and Revision Metadata
@@ -86,7 +89,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN \
+  --password=env://GITHUB_TOKEN \
   --source="https://github.com/myorg/my-repo" \
   --revision="main@sha1:abc123def456"
 ```
@@ -116,25 +119,13 @@ dagger call -m oci push-artifacts \
   --tag="v1.0.0" \
   --registry="ghcr.io" \
   --username="myusername" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 This pushes three artifacts:
 - `oci://ghcr.io/myorg/cluster-config/app-config:v1.0.0`
 - `oci://ghcr.io/myorg/cluster-config/monitoring:v1.0.0`
 - `oci://ghcr.io/myorg/cluster-config/ingress:v1.0.0`
-
-### Custom Base Image
-
-```bash
-dagger call -m oci --base-image="cgr.dev/chainguard/wolfi-base:latest" \
-  push-artifact \
-  --src=./manifests \
-  --artifact="oci://ghcr.io/myorg/manifests:v1.0.0" \
-  --registry="ghcr.io" \
-  --username="myusername" \
-  --password=env:GITHUB_TOKEN
-```
 
 ## Registry-Specific Examples
 
@@ -147,7 +138,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/myorg/manifests:latest" \
   --registry="ghcr.io" \
   --username="USERNAME" \
-  --password=env:GITHUB_TOKEN
+  --password=env://GITHUB_TOKEN
 ```
 
 ```bash
@@ -157,7 +148,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://ghcr.io/stuttgart-things/flux-apps:latest" \
   --registry="ghcr.io" \
   --username="USERNAME" \
-  --password=env:GITHUB_TOKEN \
+  --password=env://GITHUB_TOKEN \
   --source="https://github.com/stuttgart-things/flux" \
   --progress plain -vv
 ```
@@ -170,7 +161,7 @@ dagger call -m oci push-artifact \
   --artifact="oci://harbor.example.com/project/manifests:v1.0.0" \
   --registry="harbor.example.com" \
   --username="admin" \
-  --password=env:HARBOR_PASSWORD
+  --password=env://HARBOR_PASSWORD
 ```
 
 ### Docker Hub
@@ -181,45 +172,42 @@ dagger call -m oci push-artifact \
   --artifact="oci://docker.io/myorg/manifests:v1.0.0" \
   --registry="docker.io" \
   --username="USERNAME" \
-  --password=env:DOCKER_PASSWORD
+  --password=env://DOCKER_PASSWORD
 ```
 
 ### RegistryService
 
-Starts a local OCI registry ([zot](https://zotregistry.dev/)) with TLS as a Dagger service container. A self-signed certificate is generated for the `registry` hostname.
+Starts a local OCI registry ([zot](https://zotregistry.dev/)) with TLS as a Dagger service container. A self-signed certificate is generated for `registry` and `localhost`.
 
 #### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `image` | string | No | `ghcr.io/project-zot/zot-linux-amd64:latest` | Zot registry image to use |
+| `image` | string | No | `ghcr.io/project-zot/zot-linux-amd64:v2.1.24` | Zot registry image to use |
 | `port` | int | No | `5000` | Port to expose the registry on |
 
-### TestPushArtifact
-
-Starts a local zot registry with TLS and pushes a test artifact using Flux to verify the push workflow. No external registry credentials are required.
-
 ```bash
-dagger call test-push-artifact
-```
-
-### TestPushArtifacts
-
-Starts a local zot registry with TLS and pushes multiple test artifacts using Flux to verify the batch push workflow. No external registry credentials are required.
-
-```bash
-dagger call test-push-artifacts
+dagger call -m oci registry-service up --ports 5000:5000
+curl -k https://localhost:5000/v2/_catalog
 ```
 
 ## How It Works
 
-1. Creates a Wolfi-based container with Flux CLI v2.8.5 installed
+1. Starts the official Flux CLI image (`ghcr.io/fluxcd/flux-cli`)
 2. Generates a Docker `config.json` with registry credentials
 3. Mounts the source directory into the container
 4. Executes `flux push artifact` with the specified OCI address and options
-5. Returns the command output
+5. Returns the reference with tag and digest
+
+Every call pushes again; results are never taken from the Dagger cache.
 
 For `PushArtifacts`, the module iterates over each subdirectory in the source and pushes each as a separate OCI artifact, appending the subdirectory name to the base artifact address.
+
+## Testing
+
+```bash
+task test-oci   # runs tests/smoke/oci.sh against a throwaway registry
+```
 
 ## Resources
 

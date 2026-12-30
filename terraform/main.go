@@ -2,7 +2,7 @@
 //
 // This module provides functionality to run Terraform operations inside a
 // containerized Dagger pipeline. It supports applying, destroying, and
-// initializing Terraform configurations with optional variable injection.
+// planning Terraform configurations with optional variable injection.
 //
 // The module executes Terraform in a controlled container environment,
 // optionally injecting HCL-style variables and secret JSON variables. It
@@ -10,7 +10,7 @@
 // secure secret handling are required.
 //
 // Supported features include:
-//   - Running `terraform init`, `apply`, or `destroy` inside a Dagger container
+//   - Running `terraform init`, `plan`, `apply`, or `destroy` inside a Dagger container
 //   - Supplying key-value `-var` arguments via a comma-separated string
 //   - Injecting a `terraform.tfvars.json` file via a mounted Dagger secret
 //   - Fetching outputs from the Terraform state in JSON format
@@ -26,14 +26,14 @@ type Terraform struct {
 }
 
 func New(
-	// Base image the Terraform binary is installed into
+	// Base image the Terraform binary is copied into, defaults to Alpine. It
+	// needs apk
 	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
 	baseImage string,
-	// Terraform version to install (from releases.hashicorp.com)
+	// Terraform version, a tag of the hashicorp/terraform image
 	// renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.*)$
 	// +optional
-	// +default="1.16.5"
+	// +default="1.17.3"
 	terraformVersion string,
 ) *Terraform {
 	return &Terraform{

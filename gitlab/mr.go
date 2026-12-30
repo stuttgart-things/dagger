@@ -1,22 +1,20 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"dagger/gitlab/internal/dagger"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 )
 
-type MergeRequestChanges struct {
-	Changes []Change `json:"changes"`
-}
-
 type Change struct {
-	NewPath string `json:"new_path"`
-	OldPath string `json:"old_path"`
+	NewPath     string `json:"new_path"`
+	OldPath     string `json:"old_path"`
+	DeletedFile bool   `json:"deleted_file"`
 }
 
 type MergeRequest struct {
@@ -28,217 +26,200 @@ type MergeRequest struct {
 	TargetBranch string `json:"target_branch"`
 }
 
-// GetMergeRequestID finds the MR ID (IID) by title
+// GetMergeRequestID finds the MR ID (IID) by its exact title. If several
+// merge requests share the title, the newest one wins.
+// +cache="never"
 func (g *Gitlab) GetMergeRequestID(
 	ctx context.Context,
-	token dagger.Secret,
+	// GitLab token (scope read_api)
+	token *dagger.Secret,
+	// GitLab host, e.g. gitlab.com
 	server string,
+	// Project ID or path
 	projectID string,
+	// Title of the merge request
 	mergeRequestTitle string,
 ) (string, error) {
-	mrsJSON, err := g.ListMergeRequests(ctx, server, token, projectID)
+	c, err := newClient(ctx, server, token)
+	if err != nil {
+		return "", err
+	}
+
+	items, err := c.list(ctx, "projects/"+escapePath(projectID)+"/merge_requests",
+		url.Values{"search": {mergeRequestTitle}, "in": {"title"}})
 	if err != nil {
 		return "", fmt.Errorf("failed to list merge requests: %w", err)
 	}
 
-	var mrs []MergeRequest
-	if err := json.Unmarshal([]byte(mrsJSON), &mrs); err != nil {
-		return "", fmt.Errorf("failed to parse merge requests JSON: %w", err)
-	}
-
-	for _, mr := range mrs {
+	for _, item := range items {
+		var mr MergeRequest
+		if err := json.Unmarshal(item, &mr); err != nil {
+			return "", fmt.Errorf("failed to parse merge requests JSON: %w", err)
+		}
 		if mr.Title == mergeRequestTitle {
-			return fmt.Sprintf("%d", mr.IID), nil
+			return strconv.Itoa(mr.IID), nil
 		}
 	}
 
 	return "", fmt.Errorf("merge request %q not found", mergeRequestTitle)
 }
 
-// ListMergeRequestChanges lists changed files between MR source and target branch
+// ListMergeRequestChanges lists changed files between MR source and target
+// branch. Deleted files are listed with their old path.
+// +cache="never"
 func (g *Gitlab) ListMergeRequestChanges(
 	ctx context.Context,
+	// GitLab host, e.g. gitlab.com
 	server string,
-	token dagger.Secret,
+	// GitLab token (scope read_api)
+	token *dagger.Secret,
+	// Project ID or path
 	projectID string,
+	// Number of the merge request in the project (IID)
 	mergeRequestID string,
 ) ([]string, error) {
-	tok, err := token.Plaintext(ctx)
+	c, err := newClient(ctx, server, token)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read secret: %w", err)
+		return nil, err
 	}
 
-	url := fmt.Sprintf("https://"+server+"/api/v4/projects/%s/merge_requests/%s/changes", projectID, mergeRequestID)
-
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	changes, err := c.mergeRequestChanges(ctx, projectID, mergeRequestID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
-	req.Header.Set("PRIVATE-TOKEN", tok)
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("unexpected status: %d - %s", resp.StatusCode, body)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	var mrChanges MergeRequestChanges
-	if err := json.Unmarshal(body, &mrChanges); err != nil {
-		return nil, fmt.Errorf("failed to parse changes JSON: %w", err)
-	}
-
-	var files []string
-	for _, change := range mrChanges.Changes {
+	files := make([]string, 0, len(changes))
+	for _, change := range changes {
 		files = append(files, change.NewPath)
 	}
 
 	return files, nil
 }
 
-// ListMergeRequests fetches all MRs for a given project
-func (g *Gitlab) ListMergeRequests(
-	ctx context.Context,
-	server string,
-	token dagger.Secret,
-	projectID string,
-) (string, error) {
-	tok, err := token.Plaintext(ctx)
+func (c *client) mergeRequestChanges(ctx context.Context, projectID, mergeRequestID string) ([]Change, error) {
+	items, err := c.list(ctx, "projects/"+escapePath(projectID)+"/merge_requests/"+url.PathEscape(mergeRequestID)+"/diffs", nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to read secret: %w", err)
+		return nil, fmt.Errorf("failed to list changed files: %w", err)
 	}
 
-	url := fmt.Sprintf("https://"+server+"/api/v4/projects/%s/merge_requests", projectID)
-
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
+	changes := make([]Change, len(items))
+	for i, item := range items {
+		if err := json.Unmarshal(item, &changes[i]); err != nil {
+			return nil, fmt.Errorf("failed to parse changes JSON: %w", err)
+		}
 	}
 
-	req.Header.Set("PRIVATE-TOKEN", tok)
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("unexpected status: %d - %s", resp.StatusCode, body)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to read response: %w", err)
-	}
-
-	return string(body), nil
+	return changes, nil
 }
 
+// ListMergeRequests lists all MRs of a project as a JSON array, newest first
+// +cache="never"
+func (g *Gitlab) ListMergeRequests(
+	ctx context.Context,
+	// GitLab host, e.g. gitlab.com
+	server string,
+	// GitLab token (scope read_api)
+	token *dagger.Secret,
+	// Project ID or path
+	projectID string,
+	// Only merge requests in this state: opened, closed, locked, merged or all
+	// +optional
+	// +default="all"
+	state string,
+) (string, error) {
+	c, err := newClient(ctx, server, token)
+	if err != nil {
+		return "", err
+	}
+
+	return c.listJSON(ctx, "projects/"+escapePath(projectID)+"/merge_requests", url.Values{"state": {state}})
+}
+
+// PrintMergeRequestFileChanges returns the content of all files an MR changes,
+// as they are on the given branch
+// +cache="never"
 func (g *Gitlab) PrintMergeRequestFileChanges(
 	ctx context.Context,
+	// HTTPS URL of the repository
 	repoURL string,
+	// GitLab host, e.g. gitlab.com
 	server string,
-	token dagger.Secret,
+	// GitLab token (scopes read_api and read_repository)
+	token *dagger.Secret,
+	// Project ID or path
 	projectID string,
+	// Number of the merge request in the project (IID)
 	mergeRequestID string,
+	// Branch to read the files from, usually the source branch
 	branch string,
-) error {
-
-	// 1. Clone the repo
-	repoDir, err := g.CloneWithToken(ctx, repoURL, token, branch)
+) (string, error) {
+	c, err := newClient(ctx, server, token)
 	if err != nil {
-		return fmt.Errorf("failed to clone repo: %w", err)
+		return "", err
 	}
 
-	// 2. Get list of changed files from MR
-	changedFiles, err := g.ListMergeRequestChanges(ctx, server, token, projectID, mergeRequestID)
+	changes, err := c.mergeRequestChanges(ctx, projectID, mergeRequestID)
 	if err != nil {
-		return fmt.Errorf("failed to list changed files: %w", err)
+		return "", err
 	}
 
-	// 3. For each changed file, read and print its content
-	for _, filePath := range changedFiles {
-		file := repoDir.File(filePath)
+	repoDir := g.CloneWithToken(repoURL, token, branch)
 
-		content, err := file.Contents(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to read file %s: %w", filePath, err)
+	var out strings.Builder
+	for _, change := range changes {
+		if change.DeletedFile {
+			fmt.Fprintf(&out, "=== File: %s (deleted) ===\n\n", change.OldPath)
+			continue
 		}
 
-		fmt.Printf("=== File: %s ===\n%s\n\n", filePath, content)
+		content, err := repoDir.File(change.NewPath).Contents(ctx)
+		if err != nil {
+			return "", fmt.Errorf("failed to read file %s on branch %s: %w", change.NewPath, branch, err)
+		}
+		fmt.Fprintf(&out, "=== File: %s ===\n%s\n\n", change.NewPath, content)
 	}
 
-	return nil
+	return out.String(), nil
 }
 
 // UpdateMergeRequestState updates the state of a Merge Request (e.g., merge, close)
+// +cache="never"
 func (g *Gitlab) UpdateMergeRequestState(
 	ctx context.Context,
+	// GitLab host, e.g. gitlab.com
 	server string,
-	token dagger.Secret,
+	// GitLab token (scope api)
+	token *dagger.Secret,
+	// Project ID or path
 	projectID string,
+	// Number of the merge request in the project (IID)
 	mergeRequestID string,
-	action string, // "merge" or "close"
+	// "merge" or "close"
+	action string,
 ) error {
-	tok, err := token.Plaintext(ctx)
+	c, err := newClient(ctx, server, token)
 	if err != nil {
-		return fmt.Errorf("failed to read secret: %w", err)
+		return err
 	}
 
-	var method, url string
+	return c.updateMergeRequestState(ctx, projectID, mergeRequestID, action)
+}
+
+func (c *client) updateMergeRequestState(ctx context.Context, projectID, mergeRequestID, action string) error {
+	path := "projects/" + escapePath(projectID) + "/merge_requests/" + url.PathEscape(mergeRequestID)
+
+	var payload any
 	switch action {
 	case "merge":
-		url = fmt.Sprintf("https://%s/api/v4/projects/%s/merge_requests/%s/merge", server, projectID, mergeRequestID)
-		method = http.MethodPut
+		path += "/merge"
 	case "close":
-		url = fmt.Sprintf("https://%s/api/v4/projects/%s/merge_requests/%s", server, projectID, mergeRequestID)
-		method = http.MethodPut
+		payload = map[string]string{"state_event": "close"}
 	default:
-		return fmt.Errorf("unsupported action: %s", action)
+		return fmt.Errorf("unsupported action %q: use merge or close", action)
 	}
 
-	payload := map[string]string{}
-	if action == "close" {
-		payload["state_event"] = "close"
-	}
-
-	var body io.Reader
-	if len(payload) > 0 {
-		jsonPayload, err := json.Marshal(payload)
-		if err != nil {
-			return fmt.Errorf("failed to marshal payload: %w", err)
-		}
-		body = io.NopCloser(bytes.NewReader(jsonPayload))
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
-	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
-	}
-	req.Header.Set("PRIVATE-TOKEN", tok)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("failed to send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("failed to %s merge request: %d - %s", action, resp.StatusCode, string(respBody))
+	if _, _, err := c.do(ctx, http.MethodPut, path, payload); err != nil {
+		return fmt.Errorf("failed to %s merge request: %w", action, err)
 	}
 
 	return nil

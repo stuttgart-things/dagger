@@ -3,44 +3,53 @@ package main
 import (
 	"context"
 	"dagger/linting/internal/dagger"
+	"encoding/json"
+	"fmt"
 	"strings"
 )
 
-// ValidateJsonSchema runs `jq empty` over every file under src whose basename
-// matches glob. Acts as a fast JSON-syntax gate for *.schema.json files.
-// Exits non-zero if any matched file fails to parse.
+// ValidateJsonSchema checks that JSON files can be parsed. It names all broken
+// files. It does not check them against a schema.
+//
 // Exported as ValidateJsonSchema (not ValidateJSONSchema) so Dagger's name
-// normalizer produces the kebab form `validate-json-schema` rather than
-// `validate-jsonschema` — keeps the CLI call matching the issue's spec.
+// normalizer produces validate-json-schema rather than validate-jsonschema.
 func (m *Linting) ValidateJsonSchema(
 	ctx context.Context,
+	// Directory to search
 	src *dagger.Directory,
-	// Basename glob passed to `find -name`. A leading `**/` is stripped since
-	// find already recurses by default.
+	// Pattern for the file name. All subdirectories are searched
 	// +optional
 	// +default="**/*.schema.json"
 	glob string,
 ) (string, error) {
-	if glob == "" {
-		glob = "**/*.schema.json"
+	glob = "**/" + strings.TrimPrefix(glob, "**/")
+	paths, err := src.Glob(ctx, glob)
+	if err != nil {
+		return "", err
 	}
-	pattern := strings.TrimPrefix(glob, "**/")
 
-	script := `set -e
-MATCHED=$(find . -type f -name "$GLOB" | wc -l)
-echo "ValidateJsonSchema: glob=$GLOB matched=$MATCHED"
-if [ "$MATCHED" -eq 0 ]; then
-  echo "no files matched — nothing to validate"
-  exit 0
-fi
-find . -type f -name "$GLOB" -print0 | xargs -0 -I{} sh -c 'echo "  check {}"; jq empty "{}"'
-echo "all $MATCHED schema(s) parsed OK"
-`
+	var checked, broken []string
+	for _, path := range paths {
+		if strings.HasSuffix(path, "/") {
+			continue
+		}
+		content, err := src.File(path).Contents(ctx)
+		if err != nil {
+			return "", err
+		}
+		checked = append(checked, "  "+path)
+		var value any
+		if err := json.Unmarshal([]byte(content), &value); err != nil {
+			broken = append(broken, fmt.Sprintf("  %s: %s", path, err))
+		}
+	}
 
-	return m.container().
-		WithMountedDirectory("/mnt", src).
-		WithWorkdir("/mnt").
-		WithEnvVariable("GLOB", pattern).
-		WithExec([]string{"sh", "-c", script}).
-		Stdout(ctx)
+	if len(broken) > 0 {
+		return "", fmt.Errorf("%d of %d files are not valid JSON:\n%s",
+			len(broken), len(checked), strings.Join(broken, "\n"))
+	}
+	if len(checked) == 0 {
+		return fmt.Sprintf("no files match %s\n", glob), nil
+	}
+	return fmt.Sprintf("%s\nall %d files are valid JSON\n", strings.Join(checked, "\n"), len(checked)), nil
 }
