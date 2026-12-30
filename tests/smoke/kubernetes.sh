@@ -40,6 +40,10 @@ failed() {
   touch "${tmp}/failed"
   printf 'FAIL: %s\n%s\n' "$1" "$2"
 }
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
 # expect_pass <description> <needle> <function and args...>
 # Compared with [[ ]], not grep -F: grep takes a multi-line needle as a list of
@@ -150,4 +154,5 @@ expect_fail "check-resource-status: an unreachable cluster is an error" "kubectl
 expect_fail "a missing kubeconfig is an error" "kubeconfig for the cluster is required" command &
 wait
 
+trap - ERR
 [ ! -e "${tmp}/failed" ]

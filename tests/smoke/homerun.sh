@@ -30,6 +30,10 @@ failed() {
   [ -z "${2:-}" ] || echo "$2"
   touch "${tmp}/failed"
 }
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
 # expect_pass <description> <needle> <function and args...>
 # Compared with [[ ]], not grep -F: grep takes a multi-line needle as a list of
@@ -123,4 +127,5 @@ test_go &
 test_up &
 wait
 
+trap - ERR
 [ ! -e "${tmp}/failed" ]

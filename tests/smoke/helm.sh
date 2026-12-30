@@ -34,6 +34,10 @@ failed() {
   touch "${tmp}/failed"
   printf 'FAIL: %s\n%s\n' "$1" "$2"
 }
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
 # expect_pass <description> <needle> <function and args...>
 # Compared with [[ ]], not grep -F: grep takes a multi-line needle as a list of
@@ -66,7 +70,7 @@ expect_fail() {
 }
 
 # A chart with a leftover package and a policy that every chart violates.
-cp -r "${CHART}" "${tmp}/chart"
+cp -R "${CHART}" "${tmp}/chart"
 echo leftover >"${tmp}/chart/aaa-old-0.0.1.tgz"
 mkdir "${tmp}/policy"
 cat >"${tmp}/policy/deny.rego" <<'EOF'
@@ -128,4 +132,5 @@ check_push &
 expect_fail "push: a wrong password is an error" "401" "${PUSH[@]}" --password env://WRONG_PASSWORD &
 wait
 
+trap - ERR
 [ ! -e "${tmp}/failed" ]
