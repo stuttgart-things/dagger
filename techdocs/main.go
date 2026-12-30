@@ -20,33 +20,26 @@ package main
 import (
 	"context"
 	"dagger/techdocs/internal/dagger"
+	"errors"
 	"fmt"
 	"time"
 )
 
-type Techdocs struct {
-	BaseImage string
-}
+type Techdocs struct{}
 
 // Generate builds the TechDocs site of src (the directory holding mkdocs.yml)
 // and returns it.
 func (m *Techdocs) Generate(
-	ctx context.Context,
 	// Repository (or docs) directory containing mkdocs.yml
 	src *dagger.Directory,
 	// Directory of mkdocs.yml inside src
 	// +optional
 	// +default="."
 	sourceDir string,
-) (*dagger.Directory, error) {
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+) *dagger.Directory {
 	// techdocs-cli rewrites mkdocs.yml (it adds the techdocs-core plugin if it
 	// is missing), so src is copied in rather than mounted read-only.
-	return ctr.
+	return m.container().
 		WithDirectory("/src", src).
 		WithWorkdir("/src").
 		WithExec([]string{
@@ -56,12 +49,16 @@ func (m *Techdocs) Generate(
 			"--output-dir", "/site",
 			"--verbose",
 		}).
-		Directory("/site"), nil
+		Directory("/site")
 }
 
 // Publish uploads a site built by Generate to an S3-compatible bucket, under
 // the path Backstage reads for entity. Stale files of a previous publish of
 // the same entity are removed.
+//
+// Never cached: a cached run would skip the upload after the bucket was emptied
+// or another commit published in between.
+// +cache="never"
 func (m *Techdocs) Publish(
 	ctx context.Context,
 	// Site directory returned by Generate
@@ -84,11 +81,17 @@ func (m *Techdocs) Publish(
 	// +optional
 	caCert *dagger.File,
 ) (string, error) {
-	ctr, err := m.container(ctx)
+	// techdocs_metadata.json is what Backstage reads first. Without it, the
+	// wrong directory would replace the published site.
+	exists, err := site.Exists(ctx, "techdocs_metadata.json")
 	if err != nil {
 		return "", err
 	}
+	if !exists {
+		return "", errors.New("the directory is not a site built by Generate: it has no techdocs_metadata.json")
+	}
 
+	ctr := m.container()
 	if caCert != nil {
 		ctr = ctr.
 			WithMountedFile("/etc/ssl/custom/ca.crt", caCert).
@@ -100,8 +103,7 @@ func (m *Techdocs) Publish(
 		WithSecretVariable("AWS_ACCESS_KEY_ID", accessKey).
 		WithSecretVariable("AWS_SECRET_ACCESS_KEY", secretKey).
 		WithEnvVariable("AWS_REGION", region).
-		// An upload is a side effect: a cached run would skip it after the
-		// bucket was emptied or another commit published in between.
+		// The exec has a cache of its own.
 		WithEnvVariable("TECHDOCS_PUBLISH_AT", time.Now().UTC().Format(time.RFC3339Nano)).
 		WithExec([]string{
 			"techdocs-cli", "publish",
@@ -119,6 +121,7 @@ func (m *Techdocs) Publish(
 
 // GenerateAndPublish builds the site of src and publishes it. The entity is
 // read from catalog-info.yaml unless given.
+// +cache="never"
 func (m *Techdocs) GenerateAndPublish(
 	ctx context.Context,
 	// Repository directory containing mkdocs.yml and catalog-info.yaml
@@ -158,7 +161,7 @@ func (m *Techdocs) GenerateAndPublish(
 		}
 	}
 
-	site, err := m.Generate(ctx, src, sourceDir)
+	site, err := m.Generate(src, sourceDir).Sync(ctx)
 	if err != nil {
 		return "", fmt.Errorf("generate: %w", err)
 	}

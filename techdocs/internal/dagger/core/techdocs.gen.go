@@ -20,7 +20,6 @@ func (r *Query) Techdocs() *Techdocs { // techdocs (../../../../:0:0)
 type Techdocs struct { // techdocs (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage          *string
 	entity             *string
 	generateAndPublish *string
 	id                 *ID
@@ -31,18 +30,6 @@ func (r *Techdocs) WithGraphQLQuery(q *querybuilder.Selection) *Techdocs {
 	return &Techdocs{
 		query: q,
 	}
-}
-
-func (r *Techdocs) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
 }
 
 // TechdocsEntityOpts contains options for Techdocs.Entity
@@ -228,6 +215,9 @@ type TechdocsPublishOpts struct {
 // Publish uploads a site built by Generate to an S3-compatible bucket, under
 // the path Backstage reads for entity. Stale files of a previous publish of
 // the same entity are removed.
+//
+// Never cached: a cached run would skip the upload after the bucket was emptied
+// or another commit published in between.
 func (r *Techdocs) Publish(ctx context.Context, site *Directory, entity string, bucket string, endpoint string, accessKey *Secret, secretKey *Secret, opts ...TechdocsPublishOpts) (string, error) {
 	assertNotNil("site", site)
 	assertNotNil("accessKey", accessKey)

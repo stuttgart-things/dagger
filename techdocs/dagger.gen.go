@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Techdocs) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Techdocs) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -214,7 +208,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg sourceDir", err))
 				}
 			}
-			return (*Techdocs).Generate(&parent, ctx, src, sourceDir)
+			return (*Techdocs).Generate(&parent, src, sourceDir), nil
 		case "GenerateAndPublish":
 			var parent Techdocs
 			err = json.Unmarshal(parentJSON, &parent)
@@ -362,7 +356,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		return dag.Module().
 			WithDescription("A Dagger module for Backstage TechDocs\n\nBuilds a repository's TechDocs site in CI and publishes it to S3-compatible\nstorage (MinIO), so Backstage runs with `techdocs.builder: external` and\nonly reads the finished HTML instead of running mkdocs in its own pod.\n\nThe site is built with `techdocs-cli generate --no-docker` (mkdocs +\nmkdocs-techdocs-core) and uploaded with `techdocs-cli publish\n--publisher-type awsS3` to <bucket>/<namespace>/<kind>/<name>/, the path\nBackstage's awsS3 publisher reads.\n\nFunctions:\n  - Generate: builds the site of a source directory\n  - Entity: reads <namespace>/<kind>/<name> from catalog-info.yaml\n  - Publish: uploads a generated site for an entity\n  - GenerateAndPublish: all of the above in one call\n").
 			WithObject(
-				dag.TypeDef().WithObject("Techdocs", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 27, 6)}).
+				dag.TypeDef().WithObject("Techdocs", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 28, 6)}).
 					WithFunction(
 						dag.Function("Entity",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -374,38 +368,39 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Generate",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("Generate builds the TechDocs site of src (the directory holding mkdocs.yml)\nand returns it.").
-							WithSourceMap(dag.SourceMap("main.go", 33, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository (or docs) directory containing mkdocs.yml", SourceMap: dag.SourceMap("main.go", 36, 2)}).
-							WithArg("sourceDir", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of mkdocs.yml inside src", SourceMap: dag.SourceMap("main.go", 40, 2), DefaultValue: dagger.JSON("\".\"")})).
+							WithSourceMap(dag.SourceMap("main.go", 32, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository (or docs) directory containing mkdocs.yml", SourceMap: dag.SourceMap("main.go", 34, 2)}).
+							WithArg("sourceDir", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of mkdocs.yml inside src", SourceMap: dag.SourceMap("main.go", 38, 2), DefaultValue: dagger.JSON("\".\"")})).
 					WithFunction(
 						dag.Function("GenerateAndPublish",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("GenerateAndPublish builds the site of src and publishes it. The entity is\nread from catalog-info.yaml unless given.").
-							WithSourceMap(dag.SourceMap("main.go", 122, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository directory containing mkdocs.yml and catalog-info.yaml", SourceMap: dag.SourceMap("main.go", 125, 2)}).
-							WithArg("bucket", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket Backstage reads (techdocs.publisher.awsS3.bucketName)", SourceMap: dag.SourceMap("main.go", 127, 2)}).
-							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint, e.g. https://minio.example.com", SourceMap: dag.SourceMap("main.go", 129, 2)}).
-							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key of a user that may write to bucket", SourceMap: dag.SourceMap("main.go", 131, 2)}).
-							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("main.go", 133, 2)}).
-							WithArg("entity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entity as <namespace>/<kind>/<name>; read from catalogFile if empty", SourceMap: dag.SourceMap("main.go", 136, 2)}).
-							WithArg("catalogFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Catalog file inside src to read the entity from", SourceMap: dag.SourceMap("main.go", 140, 2), DefaultValue: dagger.JSON("\"catalog-info.yaml\"")}).
-							WithArg("sourceDir", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of mkdocs.yml inside src", SourceMap: dag.SourceMap("main.go", 144, 2), DefaultValue: dagger.JSON("\".\"")}).
-							WithArg("region", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Region; MinIO accepts any value", SourceMap: dag.SourceMap("main.go", 148, 2), DefaultValue: dagger.JSON("\"us-east-1\"")}).
-							WithArg("caCert", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "PEM CA certificate for an endpoint signed by a private CA", SourceMap: dag.SourceMap("main.go", 151, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 125, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository directory containing mkdocs.yml and catalog-info.yaml", SourceMap: dag.SourceMap("main.go", 128, 2)}).
+							WithArg("bucket", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket Backstage reads (techdocs.publisher.awsS3.bucketName)", SourceMap: dag.SourceMap("main.go", 130, 2)}).
+							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint, e.g. https://minio.example.com", SourceMap: dag.SourceMap("main.go", 132, 2)}).
+							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key of a user that may write to bucket", SourceMap: dag.SourceMap("main.go", 134, 2)}).
+							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("main.go", 136, 2)}).
+							WithArg("entity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Entity as <namespace>/<kind>/<name>; read from catalogFile if empty", SourceMap: dag.SourceMap("main.go", 139, 2)}).
+							WithArg("catalogFile", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Catalog file inside src to read the entity from", SourceMap: dag.SourceMap("main.go", 143, 2), DefaultValue: dagger.JSON("\"catalog-info.yaml\"")}).
+							WithArg("sourceDir", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of mkdocs.yml inside src", SourceMap: dag.SourceMap("main.go", 147, 2), DefaultValue: dagger.JSON("\".\"")}).
+							WithArg("region", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Region; MinIO accepts any value", SourceMap: dag.SourceMap("main.go", 151, 2), DefaultValue: dagger.JSON("\"us-east-1\"")}).
+							WithArg("caCert", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "PEM CA certificate for an endpoint signed by a private CA", SourceMap: dag.SourceMap("main.go", 154, 2)})).
 					WithFunction(
 						dag.Function("Publish",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Publish uploads a site built by Generate to an S3-compatible bucket, under\nthe path Backstage reads for entity. Stale files of a previous publish of\nthe same entity are removed.").
-							WithSourceMap(dag.SourceMap("main.go", 65, 1)).
-							WithArg("site", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Site directory returned by Generate", SourceMap: dag.SourceMap("main.go", 68, 2)}).
-							WithArg("entity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Entity as <namespace>/<kind>/<name>, e.g. default/component/flux", SourceMap: dag.SourceMap("main.go", 70, 2)}).
-							WithArg("bucket", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket Backstage reads (techdocs.publisher.awsS3.bucketName)", SourceMap: dag.SourceMap("main.go", 72, 2)}).
-							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint, e.g. https://minio.example.com", SourceMap: dag.SourceMap("main.go", 74, 2)}).
-							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key of a user that may write to bucket", SourceMap: dag.SourceMap("main.go", 76, 2)}).
-							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("main.go", 78, 2)}).
-							WithArg("region", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Region; MinIO accepts any value", SourceMap: dag.SourceMap("main.go", 82, 2), DefaultValue: dagger.JSON("\"us-east-1\"")}).
-							WithArg("caCert", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "PEM CA certificate for an endpoint signed by a private CA", SourceMap: dag.SourceMap("main.go", 85, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 28, 2)})), nil
+							WithDescription("Publish uploads a site built by Generate to an S3-compatible bucket, under\nthe path Backstage reads for entity. Stale files of a previous publish of\nthe same entity are removed.\n\nNever cached: a cached run would skip the upload after the bucket was emptied\nor another commit published in between.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 62, 1)).
+							WithArg("site", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Site directory returned by Generate", SourceMap: dag.SourceMap("main.go", 65, 2)}).
+							WithArg("entity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Entity as <namespace>/<kind>/<name>, e.g. default/component/flux", SourceMap: dag.SourceMap("main.go", 67, 2)}).
+							WithArg("bucket", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Bucket Backstage reads (techdocs.publisher.awsS3.bucketName)", SourceMap: dag.SourceMap("main.go", 69, 2)}).
+							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint, e.g. https://minio.example.com", SourceMap: dag.SourceMap("main.go", 71, 2)}).
+							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key of a user that may write to bucket", SourceMap: dag.SourceMap("main.go", 73, 2)}).
+							WithArg("secretKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 secret key", SourceMap: dag.SourceMap("main.go", 75, 2)}).
+							WithArg("region", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Region; MinIO accepts any value", SourceMap: dag.SourceMap("main.go", 79, 2), DefaultValue: dagger.JSON("\"us-east-1\"")}).
+							WithArg("caCert", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "PEM CA certificate for an endpoint signed by a private CA", SourceMap: dag.SourceMap("main.go", 82, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
