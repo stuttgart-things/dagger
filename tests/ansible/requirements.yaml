@@ -9,7 +9,7 @@ collections:
   - name: kubernetes.core
     version: 6.6.0
   - name: community.docker
-    version: 5.4.0
+    version: 5.4.2
   - name: community.vmware
     version: 7.0.0
   - name: awx.awx
