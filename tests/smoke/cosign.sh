@@ -73,6 +73,10 @@ failed() {
   [ -z "${2:-}" ] || echo "$2"
   touch "${tmp}/failed"
 }
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
 # --- unit tests (retry loop, predicate parsing) --------------------------
 if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
@@ -224,4 +228,5 @@ test_sign &
 test_token &
 wait
 
+trap - ERR
 [ ! -e "${tmp}/failed" ]

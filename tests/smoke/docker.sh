@@ -36,6 +36,10 @@ failed() {
   [ -z "${2:-}" ] || echo "$2"
   touch "${tmp}/failed"
 }
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
 # expect_pass <description> <needle> <function and args...>
 # Compared with [[ ]], not grep -F: grep takes a multi-line needle as a list of
@@ -151,7 +155,10 @@ test_mirror_errors() {
 
 # The first call starts the engine and loads the module for all others.
 dagger call -m "./${MODULE}" --help >/dev/null 2>&1
-engine=$(docker ps -q --filter "name=^dagger-engine-$(dagger version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)")
+engine=${DAGGER_ENGINE:-}
+engine=${engine#container://}
+[ -n "${engine}" ] ||
+  engine=$(docker ps -q --filter "name=^dagger-engine-$(dagger version | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)")
 port=$((20000 + RANDOM % 10000))
 address="localhost:${port}"
 mkdir "${tmp}/auth"
@@ -169,4 +176,5 @@ mirror community git-lfs --apk-packages git-lfs &
 test_mirror_errors &
 wait
 
+trap - ERR
 [ ! -e "${tmp}/failed" ]
