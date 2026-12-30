@@ -1,3 +1,10 @@
+## [0.143.1](https://github.com/stuttgart-things/dagger/compare/v0.143.0...v0.143.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **argocd:** repair the container and do not log in to untrusted servers ([#478](https://github.com/stuttgart-things/dagger/issues/478)) ([f8e2180](https://github.com/stuttgart-things/dagger/commit/f8e21809dc3680d5e653bb7b9ff10537034824c1))
+
 # [0.143.0](https://github.com/stuttgart-things/dagger/compare/v0.142.1...v0.143.0) (2026-12-11)
 
 
