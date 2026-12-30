@@ -257,32 +257,33 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 	case "":
 		return dag.Module().
 			WithObject(
-				dag.TypeDef().WithObject("Kyverno", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 13, 6)}).
+				dag.TypeDef().WithObject("Kyverno", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 14, 6)}).
 					WithFunction(
 						dag.Function("Test",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Test runs `kyverno test` over a directory holding kyverno-test.yaml files and\nthe policies and resources they name, and returns the result table.\n\nValidate answers \"do these resources pass these policies?\". Test answers the\nquestion every policy change raises: does the policy still refuse what it\nmust refuse, and still admit what it must admit? A policy that admits\neverything passes Validate against good resources forever; it fails a test\nthat expects a refusal.\n\nAny result that does not match its expectation is an error, and so is a path\nwithout a single kyverno-test.yaml (--require-tests): a run over the wrong\ndirectory must not pass by testing nothing. The error carries the table.\n\nPolicies that verify image signatures reach the registry and Rekor during\nthe test, so their results depend on what is published at the time: a\nsigned fixture image has to stay in its registry. For the same reason the\ntest is never answered from cache.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("main.go", 71, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding kyverno-test.yaml files and the files they name", SourceMap: dag.SourceMap("main.go", 74, 2)}).
-							WithArg("path", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path inside src to search for kyverno-test.yaml files", SourceMap: dag.SourceMap("main.go", 78, 2), DefaultValue: dagger.JSON("\".\"")}).
-							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release; match it to the Kyverno running on the cluster", SourceMap: dag.SourceMap("main.go", 82, 2), DefaultValue: dagger.JSON("\"1.20.0\"")}).
-							WithArg("warningsAsErrors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail on deprecation warnings, such as the one every kyverno.io/v1\nClusterPolicy draws from CLI 1.19. Needs a CLI of 1.19 or later; 1.20\nrefuses those policies outright.", SourceMap: dag.SourceMap("main.go", 88, 2), DefaultValue: dagger.JSON("false")})).
+							WithSourceMap(dag.SourceMap("main.go", 139, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding kyverno-test.yaml files and the files they name", SourceMap: dag.SourceMap("main.go", 142, 2)}).
+							WithArg("path", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path inside src to search for kyverno-test.yaml files", SourceMap: dag.SourceMap("main.go", 146, 2), DefaultValue: dagger.JSON("\".\"")}).
+							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release; match it to the Kyverno running on the cluster\nrenovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli", SourceMap: dag.SourceMap("main.go", 151, 2), DefaultValue: dagger.JSON("\"v1.20.0\"")}).
+							WithArg("warningsAsErrors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Fail on deprecation warnings, such as the one every kyverno.io/v1\nClusterPolicy draws from CLI 1.19. Needs a CLI of 1.19 or later; 1.20\nrefuses those policies outright.", SourceMap: dag.SourceMap("main.go", 157, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("Validate",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
-							WithDescription("Validate runs `kyverno apply` over a directory of policies and a directory of\nresources and returns the result table.\n\nA resource that violates a policy is an error, and the error carries the\ntable, so the caller sees which policy refused what.").
-							WithSourceMap(dag.SourceMap("main.go", 25, 1)).
-							WithArg("policy", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding the policies", SourceMap: dag.SourceMap("main.go", 28, 2)}).
-							WithArg("resource", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding the resources to check", SourceMap: dag.SourceMap("main.go", 30, 2)}).
-							WithArg("exceptions", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "File holding PolicyExceptions to take into account; several can share it\nas separate YAML documents", SourceMap: dag.SourceMap("main.go", 34, 2)}).
-							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release; match it to the Kyverno running on the cluster", SourceMap: dag.SourceMap("main.go", 38, 2), DefaultValue: dagger.JSON("\"1.20.0\"")})).
+							WithDescription("Validate runs `kyverno apply` over a directory of policies and a directory of\nresources and returns the result table.\n\nA resource that violates a policy is an error, and the error carries the\ntable, so the caller sees which policy refused what. It is also an error when\nthere is no policy or no resource: a check of nothing must not pass.\n\nKyverno itself reads only the top level of a directory of resources and\nsilently skips the rest, so every file is passed to it by name.\n\nThe result never comes from the cache, because a policy can ask a registry.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 34, 1)).
+							WithArg("policy", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding the policies", SourceMap: dag.SourceMap("main.go", 37, 2)}).
+							WithArg("resource", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory holding the resources to check, in .yaml, .yml and .json files\nat any depth. Skipped are kustomization files and hidden directories", SourceMap: dag.SourceMap("main.go", 40, 2)}).
+							WithArg("exceptions", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "File holding PolicyExceptions to take into account; several can share it\nas separate YAML documents", SourceMap: dag.SourceMap("main.go", 44, 2)}).
+							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release; match it to the Kyverno running on the cluster\nrenovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli", SourceMap: dag.SourceMap("main.go", 49, 2), DefaultValue: dagger.JSON("\"v1.20.0\"")})).
 					WithFunction(
 						dag.Function("Version",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Version returns the output of `kyverno version`.").
-							WithSourceMap(dag.SourceMap("main.go", 106, 1)).
-							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release", SourceMap: dag.SourceMap("main.go", 111, 2), DefaultValue: dagger.JSON("\"1.20.0\"")}))), nil
+							WithSourceMap(dag.SourceMap("main.go", 176, 1)).
+							WithArg("kyvernoVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Kyverno CLI release\nrenovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli", SourceMap: dag.SourceMap("main.go", 182, 2), DefaultValue: dagger.JSON("\"v1.20.0\"")}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

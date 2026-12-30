@@ -80,8 +80,9 @@ type KyvernoTestOpts struct {
 	// Default: "."
 	Path string
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
+	// renovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli
 	//
-	// Default: "1.20.0"
+	// Default: "v1.20.0"
 	KyvernoVersion string
 	// Fail on deprecation warnings, such as the one every kyverno.io/v1
 	// ClusterPolicy draws from CLI 1.19. Needs a CLI of 1.19 or later; 1.20
@@ -140,8 +141,9 @@ type KyvernoValidateOpts struct {
 	// as separate YAML documents
 	Exceptions *File
 	// Kyverno CLI release; match it to the Kyverno running on the cluster
+	// renovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli
 	//
-	// Default: "1.20.0"
+	// Default: "v1.20.0"
 	KyvernoVersion string
 }
 
@@ -149,7 +151,13 @@ type KyvernoValidateOpts struct {
 // resources and returns the result table.
 //
 // A resource that violates a policy is an error, and the error carries the
-// table, so the caller sees which policy refused what.
+// table, so the caller sees which policy refused what. It is also an error when
+// there is no policy or no resource: a check of nothing must not pass.
+//
+// Kyverno itself reads only the top level of a directory of resources and
+// silently skips the rest, so every file is passed to it by name.
+//
+// The result never comes from the cache, because a policy can ask a registry.
 func (r *Kyverno) Validate(ctx context.Context, policy *Directory, resource *Directory, opts ...KyvernoValidateOpts) (string, error) {
 	assertNotNil("policy", policy)
 	assertNotNil("resource", resource)
@@ -179,8 +187,9 @@ func (r *Kyverno) Validate(ctx context.Context, policy *Directory, resource *Dir
 // KyvernoVersionOpts contains options for Kyverno.Version
 type KyvernoVersionOpts struct {
 	// Kyverno CLI release
+	// renovate: datasource=docker depName=ghcr.io/kyverno/kyverno-cli
 	//
-	// Default: "1.20.0"
+	// Default: "v1.20.0"
 	KyvernoVersion string
 }
 
