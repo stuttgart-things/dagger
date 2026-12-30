@@ -16,7 +16,7 @@ type Templating struct{}
 //
 // Never cached, because templates from a URL can change.
 //
-// +cache="never"
+// +cache="session"
 func (m *Templating) Render(
 	ctx context.Context,
 	// Directory with the local files
@@ -57,7 +57,7 @@ func (m *Templating) Render(
 //
 // Never cached, because templates and data from a URL can change.
 //
-// +cache="never"
+// +cache="session"
 func (m *Templating) RenderFromFile(
 	ctx context.Context,
 	// Directory with the local files. Not needed if all files are URLs

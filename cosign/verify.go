@@ -92,7 +92,7 @@ func (m *Cosign) Verify(
 // When several attestations of that type verify and carry different
 // predicates -- a digest attested twice without replace -- this is an error
 // rather than a pick of one of them.
-// +cache="never"
+// +cache="session"
 func (m *Cosign) VerifyAttestation(
 	ctx context.Context,
 	// Artefact to verify, ideally pinned to a digest

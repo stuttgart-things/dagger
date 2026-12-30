@@ -13,7 +13,7 @@ import (
 //
 // Secrets in the image are in the report, but not in the summary, and they do
 // not fail the call.
-// +cache="never"
+// +cache="session"
 func (m *Trivy) ScanImage(
 	ctx context.Context,
 	// Image, e.g. ghcr.io/stuttgart-things/app:1.0.0
@@ -58,7 +58,7 @@ func (m *Trivy) ScanImage(
 
 // ScanFilesystem scans a directory and returns the JSON report of trivy. Its
 // ParsedSummary has one line per vulnerability of a dependency and per secret.
-// +cache="never"
+// +cache="session"
 func (m *Trivy) ScanFilesystem(
 	ctx context.Context,
 	// Directory to scan

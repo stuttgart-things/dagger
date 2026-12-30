@@ -583,7 +583,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Govulncheck",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("Govulncheck scans Go source for known vulnerabilities that are reachable\nfrom the call graph.\n\nThis is not the same question as SecurityScan (gosec: did we write something\nunsafe) or the trivy module (does this artefact contain a package with a\nknown CVE). govulncheck reads the Go vulnerability database and then does\ncall-graph analysis, so it reports only vulnerabilities on a path the binary\ncan actually reach, and stays quiet about a CVE in a dependency whose\naffected function is never called. That is what makes it usable as a build\ngate rather than as noise.\n\nTwo behaviours of the tool shape this function.\n\nFirst, the report is always written, including when vulnerabilities are\nfound. govulncheck exits 3 in that case, and a WithExec that propagated the\nexit code would leave no file to export -- the report would go missing\nprecisely when it is wanted. The exit code is captured separately instead.\n\nSecond, that exit code is only meaningful for -format text. With json,\nsarif and openvex govulncheck exits 0 even when it finds reachable\nvulnerabilities, on the assumption that the caller parses the output. So\nwhen a gate is asked for in one of those formats, a second text-mode pass\nsupplies the verdict; the requested format still produces the report. Both\npasses run in the same container and share the module cache and the\ndownloaded vulnerability database.\n\nA consequence worth knowing before wiring this into a workflow: with\nfailOnFinding set, this function returns an error, so a `dagger call\ngovulncheck ... export --path report.txt` never reaches the export. To both\nkeep the report and gate the build, call twice -- once to export, once to\ngate. The scan of the second call comes from the layer cache.\n\nThe function itself is never cached, otherwise noCache would have no effect.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("vuln.go", 62, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the go.mod", SourceMap: dag.SourceMap("vuln.go", 65, 2)}).
 							WithArg("govulncheckVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of govulncheck\nrenovate: datasource=go depName=golang.org/x/vuln", SourceMap: dag.SourceMap("vuln.go", 70, 2), DefaultValue: dagger.JSON("\"v1.11.0\"")}).
@@ -618,7 +618,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Release",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("Release releases with goreleaser and returns its log. If it fails, the error\ncontains the log.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("release.go", 13, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository to release, including .git with all tags", SourceMap: dag.SourceMap("release.go", 16, 2)}).
 							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token that can create releases", SourceMap: dag.SourceMap("release.go", 18, 2)}).

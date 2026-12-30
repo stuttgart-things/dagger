@@ -588,7 +588,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("VerifyAttestation",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("VerifyAttestation checks the attestations of predicateType on ref against an\nOIDC issuer and an identity, as Verify does for signatures, and returns the\npredicate they carry, e.g. the CycloneDX document of a \"cyclonedx\"\nattestation.\n\nWhen several attestations of that type verify and carry different\npredicates -- a digest attested twice without replace -- this is an error\nrather than a pick of one of them.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("verify.go", 96, 1)).
 							WithArg("ref", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Artefact to verify, ideally pinned to a digest", SourceMap: dag.SourceMap("verify.go", 99, 2)}).
 							WithArg("predicateType", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "cosign predicate type name (cyclonedx, spdxjson, slsaprovenance, ...) or URI", SourceMap: dag.SourceMap("verify.go", 101, 2)}).

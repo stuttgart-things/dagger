@@ -16,7 +16,8 @@ import (
 // Returns the key file containing both the public key (in a comment) and the private key.
 //
 // Never cached: with Dagger's function and exec cache, every call on the same
-// engine used to return the same private key.
+// engine used to return the same private key. In Go, call Sync on the result
+// before reading it more than once, or every read returns another key.
 // +cache="never"
 func (m *Sops) GenerateAgeKey(
 	// Generate a post-quantum key, as age-keygen does since age 1.4. Whatever

@@ -284,7 +284,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Render",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("Render renders templates with variables from a file and from the command\nline. It returns a directory with the results.\n\nNever cached, because templates from a URL can change.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("main.go", 20, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory with the local files", SourceMap: dag.SourceMap("main.go", 23, 2)}).
 							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Templates, separated by commas. Each is a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 25, 2)}).
@@ -295,7 +295,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("RenderFromFile",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("RenderFromFile renders templates with the data of a file. It returns a\ndirectory with the results.\n\nNever cached, because templates and data from a URL can change.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("main.go", 61, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the local files. Not needed if all files are URLs", SourceMap: dag.SourceMap("main.go", 65, 2)}).
 							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Templates, separated by commas. Each is a path in src or a URL with https://", SourceMap: dag.SourceMap("main.go", 67, 2)}).

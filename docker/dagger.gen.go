@@ -494,7 +494,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("MirrorApkPackages",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("MirrorApkPackages downloads Alpine packages with all dependencies and\nreturns them as a zip archive that apk can install from without a network.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("mirror.go", 81, 1)).
 							WithArg("image", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Alpine-based image, its Alpine version decides about the packages", SourceMap: dag.SourceMap("mirror.go", 86, 2), DefaultValue: dagger.JSON("\"python:3.13.7-alpine\"")}).
 							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with a packages.yaml, used if packages-file is not set", SourceMap: dag.SourceMap("mirror.go", 89, 2)}).

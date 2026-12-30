@@ -8,7 +8,7 @@ import (
 
 // RunCollectionBuildPipeline creates a collection from the YAML files in src
 // and builds it. Returns the collection with the archive (.tar.gz) in it.
-// +cache="never"
+// +cache="session"
 func (m *Ansible) RunCollectionBuildPipeline(
 	ctx context.Context,
 	src *dagger.Directory,
