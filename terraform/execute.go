@@ -8,29 +8,40 @@ import (
 	"dagger/terraform/internal/dagger"
 )
 
+// Execute runs terraform init and then the operation. It runs on every call, also
+// with the same input: the state and the real world may have changed. Returns
+// the directory with everything Terraform wrote, e.g. a local state.
+//
+// A local state is lost when an apply fails halfway, as a failed call returns
+// nothing. Use a remote backend for anything that matters.
+// +cache="session"
 func (m *Terraform) Execute(
 	ctx context.Context,
+	// Directory with the Terraform code
 	terraformDir *dagger.Directory,
+	// init, plan, apply or destroy
 	// +optional
 	// +default="apply"
 	operation string,
 	// +optional
-	// e.g., "name=patrick,food=schnitzel"
+	// Comma-separated, e.g. "name=patrick,food=schnitzel". They show up in logs
+	// and a value cannot contain a comma, secretJsonVariables has neither limit
 	variables string,
 	// AWS S3/MinIO credentials
 	// +optional
 	awsAccessKeyID *dagger.Secret,
 	// +optional
 	awsSecretAccessKey *dagger.Secret,
+	// Variables as a JSON file, mounted as terraform.tfvars.json
 	// +optional
 	secretJsonVariables *dagger.Secret,
-	// vaultRoleID
+	// Role ID of a Vault AppRole, as VAULT_ROLE_ID
 	// +optional
 	vaultRoleID *dagger.Secret,
-	// vaultSecretID
+	// Secret ID of a Vault AppRole, as VAULT_SECRET_ID
 	// +optional
 	vaultSecretID *dagger.Secret,
-	// vaultToken
+	// Vault token, as VAULT_TOKEN
 	// +optional
 	vaultToken *dagger.Secret,
 	// Vault address (e.g. "https://vault.example.com")
@@ -101,12 +112,8 @@ func (m *Terraform) Execute(
 	}
 
 	// GET THE BASE CONTAINER WITH TERRAFORM
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("container init failed: %w", err)
-	}
+	ctr := m.container()
 
-	// INJECT VAULT SECRETS AS ENVIRONMENT VARIABLES
 	// INJECT AWS SECRETS AS ENVIRONMENT VARIABLES FOR S3 BACKEND
 	if awsAccessKeyID != nil { // pragma: allowlist secret
 		ctr = ctr.WithSecretVariable("AWS_ACCESS_KEY_ID", awsAccessKeyID)
@@ -161,6 +168,10 @@ func (m *Terraform) Execute(
 	if err != nil {
 		return nil, err
 	}
+
+	// Everything after this line runs on every call, init too: -upgrade is
+	// meant to fetch the newest modules and providers. See #463.
+	ctr = uncached(ctr)
 
 	// ALWAYS RUN INIT FIRST WITH --UPGRADE
 	ctr = ctr.WithExec([]string{"terraform", "init", "-upgrade", "-input=false", "-no-color"})
@@ -255,6 +266,13 @@ fi`})
 
 	if exportTfOutput {
 		ctr = ctr.WithExec([]string{"sh", "-c", "terraform output --json > output.json"})
+	}
+
+	// Run here, not when the caller reads the directory, so an error is the
+	// error of this call.
+	ctr, err = ctr.Sync(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("terraform %s failed: %w", operation, err)
 	}
 
 	return ctr.Directory(workDir).WithoutFiles(extraNames), nil
