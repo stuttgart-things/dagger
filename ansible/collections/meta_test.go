@@ -5,8 +5,10 @@ Copyright © 2026 Patrick Hermann patrick.hermann@sva.de
 package collections
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -30,12 +32,12 @@ type galaxyFile struct {
 func renderGalaxy(t *testing.T, collectionFile string) galaxyFile {
 	t.Helper()
 
-	meta := map[string]string{}
-	empty := map[string]string{}
+	content := NewContent()
+	if err := content.Add([]byte(collectionFile)); err != nil {
+		t.Fatal(err)
+	}
 
-	_, _, _, _, meta, _ = ProcessCollectionFile([]byte(collectionFile), empty, empty, empty, empty, meta, empty)
-
-	rendered := RenderTemplate(GalaxyConfig, BuildGalaxyMeta(meta, "26.4.379"))
+	rendered := RenderTemplate(GalaxyConfig, BuildGalaxyMeta(content.Meta, "26.4.379"))
 
 	var parsed galaxyFile
 	if err := yaml.Unmarshal([]byte(rendered), &parsed); err != nil {
@@ -168,19 +170,20 @@ func TestBuildGalaxyMetaQuotesScalars(t *testing.T) {
 
 // REGRESSION: OPTIONAL FIELDS ARE ONLY WRITTEN WHEN DECLARED, SO A COLLECTION
 // THAT OMITS THEM USED TO INHERIT THE PREVIOUSLY PROCESSED COLLECTION'S VALUES
-// INSTEAD OF THE DEFAULTS — meta IS REUSED ACROSS FILES AND CALLS
-func TestProcessCollectionFileDoesNotLeakBetweenCollections(t *testing.T) {
-	empty := func() map[string]string { return map[string]string{} }
-	meta := map[string]string{}
-
-	declared := []byte("---\nname: container\nnamespace: sthings\ndescription: container collection\nlicense:\n  - MIT\ntags:\n  - k8s\n")
-	_, _, _, _, meta, _ = ProcessCollectionFile(declared, empty(), empty(), empty(), empty(), meta, empty())
-
-	bare := []byte("---\nname: baseos\nnamespace: sthings\n")
-	_, _, _, _, meta, _ = ProcessCollectionFile(bare, empty(), empty(), empty(), empty(), meta, empty())
+// INSTEAD OF THE DEFAULTS
+func TestAddDoesNotLeakBetweenCollections(t *testing.T) {
+	content := NewContent()
+	for _, file := range []string{
+		"---\nname: container\nnamespace: sthings\ndescription: container collection\nlicense:\n  - MIT\ntags:\n  - k8s\n",
+		"---\nname: baseos\nnamespace: sthings\n",
+	} {
+		if err := content.Add([]byte(file)); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	var parsed galaxyFile
-	rendered := RenderTemplate(GalaxyConfig, BuildGalaxyMeta(meta, "26.4.379"))
+	rendered := RenderTemplate(GalaxyConfig, BuildGalaxyMeta(content.Meta, "26.4.379"))
 	if err := yaml.Unmarshal([]byte(rendered), &parsed); err != nil {
 		t.Fatalf("rendered galaxy.yml is not valid YAML: %v\n---\n%s", err, rendered)
 	}
@@ -199,5 +202,52 @@ func TestProcessCollectionFileDoesNotLeakBetweenCollections(t *testing.T) {
 
 	if len(parsed.Tags) != 0 {
 		t.Errorf("tags leaked from previous collection: %v", parsed.Tags)
+	}
+}
+
+// EVERY KIND OF CONTENT ENDS UP IN ITS OWN MAP, ACROSS SEVERAL FILES
+func TestAddCollectsContent(t *testing.T) {
+	content := NewContent()
+	for _, file := range []string{
+		"playbooks:\n  - name: a\n    play: play-a\nvars:\n  - name: v\n    file: vars-v\n",
+		"playbooks:\n  - name: b\n    play: play-b\ntemplates:\n  - name: t\n    file: template-t\nmodules:\n  - name: m\n    file: module-m\nrequirements: req\n",
+	} {
+		if err := content.Add([]byte(file)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := &Content{
+		Playbooks:    map[string]string{"a": "play-a", "b": "play-b"},
+		Vars:         map[string]string{"v": "vars-v"},
+		Templates:    map[string]string{"t": "template-t"},
+		Modules:      map[string]string{"m": "module-m"},
+		Meta:         map[string]string{},
+		Requirements: "req",
+	}
+	if !reflect.DeepEqual(content, want) {
+		t.Errorf("content = %+v, want %+v", content, want)
+	}
+}
+
+func TestAddReportsInvalidYAML(t *testing.T) {
+	if err := NewContent().Add([]byte("playbooks:\n  - name: a\n play: broken\n")); err == nil {
+		t.Error("invalid YAML was accepted")
+	}
+}
+
+// THE GENERATED VERSION HAS TO GROW, ACROSS DAYS, MONTHS AND YEARS
+func TestGeneratedVersion(t *testing.T) {
+	for date, want := range map[string]string{
+		"2026-01-02T00:05:00Z": "26.102.5",
+		"2026-12-30T23:59:00Z": "26.1230.1439",
+	} {
+		now, err := time.Parse(time.RFC3339, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := generatedVersion(now); got != want {
+			t.Errorf("%s = %s, want %s", date, got, want)
+		}
 	}
 }

@@ -71,18 +71,14 @@ func BuildGalaxyMeta(meta map[string]string, version string) map[string]interfac
 	return galaxyMeta
 }
 
+// GenerateSemanticVersion returns a version from the current time, for callers
+// that do not supply one.
 func GenerateSemanticVersion() string {
-	// GET THE CURRENT DATE AND TIME
-	currentDate := time.Now()
+	return generatedVersion(time.Now().UTC())
+}
 
-	// MAJOR: YEAR IN TWO DIGITS (2025 -> 25)
-	major := currentDate.Year() % 100
-
-	// MINOR: DAY OF THE WEEK (0 FOR SUNDAY TO 6 FOR SATURDAY)
-	minor := int(currentDate.Weekday())
-
-	// PATCH: A NUMBER DERIVED FROM THE HOUR AND MINUTE (TO ENSURE UNIQUENESS WITHIN A DAY)
-	patch := currentDate.Hour()*60 + currentDate.Minute() // Total minutes since midnight
-
-	return fmt.Sprintf("%d.%d.%d", major, minor, patch)
+// generatedVersion returns YY.MMDD.<minute of the day>. The first two parts are
+// those of the release workflow, which uses the number of commits as the third.
+func generatedVersion(now time.Time) string {
+	return fmt.Sprintf("%d.%d%02d.%d", now.Year()%100, int(now.Month()), now.Day(), now.Hour()*60+now.Minute())
 }

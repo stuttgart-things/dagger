@@ -4,7 +4,6 @@ import (
 	"context"
 	"dagger/ansible/internal/dagger"
 	"fmt"
-	"path/filepath"
 	"strings"
 )
 
@@ -28,13 +27,20 @@ func (m *Ansible) executePlaybooks(
 
 	workDir := "/src"
 
-	ansible := m.container(m.BaseImage, ansibleVersion)
+	playbookList := splitList(playbooks)
+	if len(playbookList) == 0 {
+		return nil, fmt.Errorf("no playbook given")
+	}
+
+	// The working directory is set without src too, the inventory is in there.
+	// An ansible.cfg in src replaces the one of the container, the variable wins
+	// over both.
+	ansible := m.container(ansibleVersion).
+		WithWorkdir(workDir).
+		WithEnvVariable("ANSIBLE_HOST_KEY_CHECKING", "False")
 
 	if src != nil {
-		ansible = ansible.
-			WithDirectory(workDir, src).
-			WithWorkdir(workDir).
-			WithEnvVariable("ANSIBLE_HOST_KEY_CHECKING", "False")
+		ansible = ansible.WithDirectory(workDir, src)
 	}
 
 	// Vault AppRole env for playbooks that log in themselves (hashi_vault
@@ -74,28 +80,21 @@ func (m *Ansible) executePlaybooks(
 			return nil, fmt.Errorf("failed to read env secrets: %w", err)
 		}
 
-		for i, line := range strings.Split(dotenv, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
+		variables, err := parseDotenv(dotenv)
+		if err != nil {
+			return nil, err
+		}
 
-			name, value, found := strings.Cut(line, "=")
-			name = strings.TrimSpace(name)
-			if !found || name == "" {
-				return nil, fmt.Errorf("env secrets line %d is not NAME=value", i+1)
-			}
-
+		for _, variable := range variables {
 			// Re-wrap as its own secret so the value stays masked downstream.
-			ansible = ansible.WithSecretVariable(name, dag.SetSecret(name, value))
+			ansible = ansible.WithSecretVariable(variable.name, dag.SetSecret(variable.name, variable.value))
 		}
 	}
 
 	// MOUNT AND INSTALL REQUIREMENTS
 	if requirements != nil {
 		reqPath := workDir + "/requirements.yml"
-		ansible = ansible.WithMountedFile(reqPath, requirements).
-			WithExec([]string{"ansible-galaxy", "install", "-r", reqPath})
+		ansible = withGalaxy(ansible.WithMountedFile(reqPath, requirements), "install", "-r", reqPath)
 	}
 
 	// MOUNT INVENTORY
@@ -103,16 +102,12 @@ func (m *Ansible) executePlaybooks(
 		ansible = ansible.WithMountedFile(workDir+"/inventory", inventory)
 	}
 
-	// SPLIT PLAYBOOKS
-	playbookList := strings.Split(playbooks, ",")
+	// A playbook changes hosts outside of the container, so it has to run on
+	// every call, also with the same input. See #463.
+	ansible = uncached(ansible)
 
 	// RUN EACH PLAYBOOK
 	for _, playbook := range playbookList {
-		playbook = strings.TrimSpace(playbook)
-		if playbook == "" {
-			continue
-		}
-
 		cmd := []string{"ansible-playbook", playbook, "-vv"}
 		if inventory != nil {
 			cmd = append(cmd, "-i", "inventory")
@@ -142,11 +137,16 @@ func (m *Ansible) executePlaybooks(
 	return ansible, nil
 }
 
-// EXECUTE ANSIBLE
+// Execute runs Ansible playbooks. They run on every call, also with the same
+// input. Collections and roles from requirements are installed once for the
+// same file.
+// +cache="never"
 func (m *Ansible) Execute(
 	ctx context.Context,
 	// +optional
 	src *dagger.Directory,
+	// Comma-separated list of playbooks: paths in src, or names of playbooks in
+	// a collection
 	playbooks string,
 	// +optional
 	requirements *dagger.File,
@@ -188,9 +188,13 @@ func (m *Ansible) Execute(
 }
 
 // ExecuteAndExport runs Ansible playbooks and exports specified files from the container.
-// Returns a flat directory containing the exported files (using basenames).
+// Returns a flat directory containing the exported files (using basenames). The
+// playbooks run on every call.
+// +cache="never"
 func (m *Ansible) ExecuteAndExport(
 	ctx context.Context,
+	// Comma-separated list of playbooks: paths in src, or names of playbooks in
+	// a collection
 	playbooks string,
 	// Comma-separated list of file paths to export from the container
 	exportPaths string,
@@ -227,6 +231,11 @@ func (m *Ansible) ExecuteAndExport(
 	ansibleVersion string,
 ) (*dagger.Directory, error) {
 
+	exports, err := exportNames(exportPaths)
+	if err != nil {
+		return nil, err
+	}
+
 	ctr, err := m.executePlaybooks(ctx, src, playbooks, requirements, inventory, parameters, vaultAppRoleID, vaultSecretID, vaultUrl, sshUser, sshPassword, envSecrets, ansibleVersion)
 	if err != nil {
 		return nil, err
@@ -235,16 +244,8 @@ func (m *Ansible) ExecuteAndExport(
 	// Extract files from the container into a flat directory
 	exportDir := dag.Directory()
 
-	paths := strings.Split(exportPaths, ",")
-	for _, p := range paths {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-
-		basename := filepath.Base(p)
-		exportedFile := ctr.File(p)
-		exportDir = exportDir.WithFile(basename, exportedFile)
+	for _, export := range exports {
+		exportDir = exportDir.WithFile(export.name, ctr.File(export.value))
 	}
 
 	return exportDir, nil

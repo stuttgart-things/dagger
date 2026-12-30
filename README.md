@@ -467,7 +467,7 @@ this module can work with a file structure like this:
 
 ```bash
 dagger call --progress plain -m ansible run-collection-build-pipeline \
---src ansible/collections/baseos \
+--src tests/ansible/collection \
 --progress plain \
 export --path=/tmp/ansible/output/
 ```

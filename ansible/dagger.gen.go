@@ -60,26 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Ansible) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		AnsibleContainer *dagger.Container
-		BaseImage        string
-	}
-	concrete.AnsibleContainer = r.AnsibleContainer
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Ansible) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		AnsibleContainer *dagger.Container
-		BaseImage        string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.AnsibleContainer = concrete.AnsibleContainer
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -218,7 +208,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg src", err))
 				}
 			}
-			return (*Ansible).Build(&parent, ctx, src), nil
+			return (*Ansible).Build(&parent, src), nil
 		case "Execute":
 			var parent Ansible
 			err = json.Unmarshal(parentJSON, &parent)
@@ -505,7 +495,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ansibleVersion", err))
 				}
 			}
-			return (*Ansible).ModifyRoleIncludes(&parent, ctx, src, ansibleVersion), nil
+			return (*Ansible).ModifyRoleIncludes(&parent, ctx, src, ansibleVersion)
 		case "RunCollectionBuildPipeline":
 			var parent Ansible
 			err = json.Unmarshal(parentJSON, &parent)
@@ -541,48 +531,28 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
 			return (*Ansible).Version(&parent, ctx)
-		case "":
-			var parent Ansible
-			err = json.Unmarshal(parentJSON, &parent)
-			if err != nil {
-				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
-			}
-			var ansibleContainer *dagger.Container
-			if inputArgs["ansibleContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["ansibleContainer"]), &ansibleContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ansibleContainer", err))
-				}
-			}
-			var githubContainer *dagger.Container
-			if inputArgs["githubContainer"] != nil {
-				err = json.Unmarshal([]byte(inputArgs["githubContainer"]), &githubContainer)
-				if err != nil {
-					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg githubContainer", err))
-				}
-			}
-			return New(ansibleContainer, githubContainer), nil
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
 	case "":
 		return dag.Module().
-			WithDescription("Package main provides a Dagger-based automation interface for building, modifying, and executing\nAnsible collections and playbooks within containerized environments.\n\nThis module includes functionality to:\n  - Initialize Ansible collections from source files with metadata extraction and templating.\n  - Modify role names to conform to Ansible Galaxy standards (dashes to underscores).\n  - Build Ansible collections into distributable `.tar.gz` archives.\n  - Execute Ansible playbooks with optional support for Vault secrets and inventories.\n  - Automate GitHub releases for built collections using GitHub tokens.\n\nThe Ansible pipeline leverages a customizable Ansible container and supports:\n  - Injecting playbooks, roles, templates, and modules.\n  - Enforcing semantic versioning for collections.\n  - Supporting Vault authentication via AppRole for secrets at runtime.\n  - Executing multiple playbooks with optional parameters and environment secrets.\n\nUsage is built around the Dagger API and is meant for CI/CD pipelines, release automation,\nor repeatable infrastructure-as-code workflows.\n").
+			WithDescription("Package main provides a Dagger-based automation interface for building, modifying, and executing\nAnsible collections and playbooks within containerized environments.\n\nThis module includes functionality to:\n  - Initialize Ansible collections from source files with metadata extraction and templating.\n  - Modify role names to conform to Ansible Galaxy standards (dashes to underscores).\n  - Build Ansible collections into distributable `.tar.gz` archives.\n  - Execute Ansible playbooks with optional support for Vault secrets and inventories.\n  - Automate GitHub releases for built collections using GitHub tokens.\n\nThe Ansible pipeline supports:\n  - Injecting playbooks, roles, templates, and modules.\n  - Enforcing semantic versioning for collections.\n  - Supporting Vault authentication via AppRole for secrets at runtime.\n  - Executing multiple playbooks with optional parameters and environment secrets.\n\nUsage is built around the Dagger API and is meant for CI/CD pipelines, release automation,\nor repeatable infrastructure-as-code workflows.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Ansible", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 32, 6)}).
+				dag.TypeDef().WithObject("Ansible", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 26, 6)}).
 					WithFunction(
 						dag.Function("Build",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)").
-							WithSourceMap(dag.SourceMap("collection.go", 17, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("collection.go", 19, 2)})).
+							WithDescription("Build builds the collection in src to an archive (.tar.gz). Returns src with\nthe archive in it.").
+							WithSourceMap(dag.SourceMap("collection.go", 19, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("collection.go", 19, 25)})).
 					WithFunction(
 						dag.Function("Execute",
 							dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind)).
-							WithDescription("EXECUTE ANSIBLE").
-							WithSourceMap(dag.SourceMap("execute.go", 146, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 149, 2)}).
-							WithArg("playbooks", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 150, 2)}).
+							WithDescription("Execute runs Ansible playbooks. They run on every call, also with the same\ninput. Collections and roles from requirements are installed once for the\nsame file.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("execute.go", 144, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 147, 2)}).
+							WithArg("playbooks", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of playbooks: paths in src, or names of playbooks in\na collection", SourceMap: dag.SourceMap("execute.go", 150, 2)}).
 							WithArg("requirements", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 152, 2)}).
 							WithArg("inventory", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 154, 2)}).
 							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Passed as one --extra-vars: space-separated key=value pairs, a JSON\nobject (typed, e.g. nested dicts/lists) or @file", SourceMap: dag.SourceMap("execute.go", 158, 2)}).
@@ -596,73 +566,69 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("ExecuteAndExport",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("ExecuteAndExport runs Ansible playbooks and exports specified files from the container.\nReturns a flat directory containing the exported files (using basenames).").
-							WithSourceMap(dag.SourceMap("execute.go", 192, 1)).
-							WithArg("playbooks", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 194, 2)}).
-							WithArg("exportPaths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of file paths to export from the container", SourceMap: dag.SourceMap("execute.go", 196, 2)}).
-							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 198, 2)}).
-							WithArg("requirements", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 200, 2)}).
-							WithArg("inventory", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 202, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Passed as one --extra-vars: space-separated key=value pairs, a JSON\nobject (typed, e.g. nested dicts/lists) or @file", SourceMap: dag.SourceMap("execute.go", 206, 2)}).
-							WithArg("vaultAppRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 208, 2)}).
-							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 210, 2)}).
-							WithArg("vaultUrl", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 212, 2)}).
-							WithArg("sshUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 214, 2)}).
-							WithArg("sshPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 216, 2)}).
-							WithArg("envSecrets", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Extra environment variables for the Ansible container, as a secret in\ndotenv format (NAME=value per line, # comments and blanks ignored). For\nplaybooks that resolve values with lookup('env', ...), which is evaluated\non the controller, not on the target. Each entry is re-wrapped as its own\nsecret, so values stay masked in logs.\nExample: --env-secrets env://ANSIBLE_ENV", SourceMap: dag.SourceMap("execute.go", 224, 2)}).
-							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("execute.go", 227, 2)})).
+							WithDescription("ExecuteAndExport runs Ansible playbooks and exports specified files from the container.\nReturns a flat directory containing the exported files (using basenames). The\nplaybooks run on every call.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("execute.go", 194, 1)).
+							WithArg("playbooks", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of playbooks: paths in src, or names of playbooks in\na collection", SourceMap: dag.SourceMap("execute.go", 198, 2)}).
+							WithArg("exportPaths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of file paths to export from the container", SourceMap: dag.SourceMap("execute.go", 200, 2)}).
+							WithArg("src", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 202, 2)}).
+							WithArg("requirements", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 204, 2)}).
+							WithArg("inventory", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 206, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Passed as one --extra-vars: space-separated key=value pairs, a JSON\nobject (typed, e.g. nested dicts/lists) or @file", SourceMap: dag.SourceMap("execute.go", 210, 2)}).
+							WithArg("vaultAppRoleID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 212, 2)}).
+							WithArg("vaultSecretID", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 214, 2)}).
+							WithArg("vaultUrl", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 216, 2)}).
+							WithArg("sshUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 218, 2)}).
+							WithArg("sshPassword", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("execute.go", 220, 2)}).
+							WithArg("envSecrets", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Extra environment variables for the Ansible container, as a secret in\ndotenv format (NAME=value per line, # comments and blanks ignored). For\nplaybooks that resolve values with lookup('env', ...), which is evaluated\non the controller, not on the target. Each entry is re-wrapped as its own\nsecret, so values stay masked in logs.\nExample: --env-secrets env://ANSIBLE_ENV", SourceMap: dag.SourceMap("execute.go", 228, 2)}).
+							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("execute.go", 231, 2)})).
 					WithFunction(
 						dag.Function("GithubRelease",
 							dag.TypeDef().WithKind(dagger.TypeDefKindVoidKind).WithOptional(true)).
-							WithDescription("CREATES A GITHUB RELEASE FOR THE GIVEN TAG, UPLOADING THE PROVIDED FILES AS ASSETS.\nUses a prebuilt Wolfi image with `apk add gh git` instead of the daggerverse `gh`\nmodule — that module builds its container via apko, which fails with\n`mkdir /work/cache/...: permission denied` when apko runs as non-root.").
-							WithSourceMap(dag.SourceMap("release.go", 14, 1)).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 16, 2)}).
-							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 17, 2)}).
-							WithArg("group", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 18, 2)}).
-							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 19, 2)}).
-							WithArg("files", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("File")), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 20, 2)}).
-							WithArg("notes", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 21, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 22, 2)})).
+							WithDescription("GithubRelease creates a GitHub release for the given tag and uploads the\nfiles as assets.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("release.go", 12, 1)).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 14, 2)}).
+							WithArg("title", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 15, 2)}).
+							WithArg("group", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 16, 2)}).
+							WithArg("repo", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 17, 2)}).
+							WithArg("files", dag.TypeDef().WithListOf(dag.TypeDef().WithObject("File")), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 18, 2)}).
+							WithArg("notes", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 19, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("release.go", 20, 2)})).
 					WithFunction(
 						dag.Function("InitCollection",
 							dag.TypeDef().WithObject("CollectionResult")).
-							WithDescription("INIT ANSIBLE COLLECTION STRUCTURE").
-							WithSourceMap(dag.SourceMap("collection.go", 32, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("collection.go", 34, 2)}).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Collection version. src is a plain directory with no git history, so a\nmonotonic version has to be supplied by the caller. Falls back to a\ngenerated calendar version, which is NOT monotonic.", SourceMap: dag.SourceMap("collection.go", 39, 2)})).
+							WithDescription("InitCollection creates the structure of an Ansible collection from the YAML\nfiles in src.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("collection.go", 34, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("collection.go", 36, 2)}).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Collection version. src is a plain directory with no git history, so the\ncaller has to supply it. Falls back to one from the current time,\nYY.MMDD.<minute of the day>", SourceMap: dag.SourceMap("collection.go", 41, 2)})).
 					WithFunction(
 						dag.Function("ModifyRoleIncludes",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)").
-							WithSourceMap(dag.SourceMap("roles.go", 11, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("roles.go", 13, 2)}).
-							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("roles.go", 16, 2)})).
+							WithDescription("ModifyRoleIncludes renames roles with dashes to underscores, as names in a\ncollection must not contain dashes, and adapts the YAML files (.yaml) of the\nroles.").
+							WithSourceMap(dag.SourceMap("roles.go", 13, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "The directory of the collection", SourceMap: dag.SourceMap("roles.go", 16, 2)}).
+							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("roles.go", 19, 2)})).
 					WithFunction(
 						dag.Function("RunCollectionBuildPipeline",
 							dag.TypeDef().WithObject("Directory")).
-							WithDescription("RunCollectionBuildPipeline orchestrates init, modify and build of an ansible collection").
-							WithSourceMap(dag.SourceMap("pipeline.go", 11, 1)).
-							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("pipeline.go", 13, 2)}).
-							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("pipeline.go", 16, 2)}).
-							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Collection version, passed through to InitCollection. Falls back to a\ngenerated calendar version, which is NOT monotonic.", SourceMap: dag.SourceMap("pipeline.go", 20, 2)})).
+							WithDescription("RunCollectionBuildPipeline creates a collection from the YAML files in src\nand builds it. Returns the collection with the archive (.tar.gz) in it.").
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("pipeline.go", 12, 1)).
+							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("pipeline.go", 14, 2)}).
+							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("pipeline.go", 17, 2)}).
+							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Collection version. Falls back to one from the current time,\nYY.MMDD.<minute of the day>", SourceMap: dag.SourceMap("pipeline.go", 21, 2)})).
 					WithFunction(
 						dag.Function("Version",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Version reports the Ansible release installed in the module container: the\npinned package version (defaultAnsibleVersion) followed by `ansible --version`.").
-							WithSourceMap(dag.SourceMap("version.go", 10, 1))).
-					WithField("AnsibleContainer", dag.TypeDef().WithObject("Container"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 33, 2)}).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{Description: "Base Wolfi image to use", SourceMap: dag.SourceMap("main.go", 37, 2)}).
-					WithConstructor(
-						dag.Function("New",
-							dag.TypeDef().WithObject("Ansible")).
-							WithSourceMap(dag.SourceMap("main.go", 40, 1)).
-							WithArg("ansibleContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{Description: "ansible container\nIt need contain ansible", SourceMap: dag.SourceMap("main.go", 44, 2)}).
-							WithArg("githubContainer", dag.TypeDef().WithObject("Container").WithOptional(true), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("main.go", 46, 2)}))).
+							WithSourceMap(dag.SourceMap("version.go", 10, 1)))).
 			WithObject(
-				dag.TypeDef().WithObject("CollectionResult", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("collection.go", 10, 6)}).
-					WithField("Directory", dag.TypeDef().WithObject("Directory"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 11, 2)}).
-					WithField("Namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 12, 2)}).
-					WithField("Name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 13, 2)})), nil
+				dag.TypeDef().WithObject("CollectionResult", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("collection.go", 11, 6)}).
+					WithField("Directory", dag.TypeDef().WithObject("Directory"), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 12, 2)}).
+					WithField("Namespace", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 13, 2)}).
+					WithField("Name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("collection.go", 14, 2)})), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

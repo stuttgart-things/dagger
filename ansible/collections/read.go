@@ -46,65 +46,84 @@ type Config struct {
 	Requirements string `yaml:"requirements"` // Field to capture requirements
 }
 
-// ProcessFile reads and processes the YAML file
-func ProcessCollectionFile(data []byte, playbooks, vars, modules, templates, meta, requirements map[string]string) (map[string]string, map[string]string, map[string]string, map[string]string, map[string]string, map[string]string) {
+// Content is what the files of one collection add up to. The maps hold the
+// content of the generated files by name.
+type Content struct {
+	Playbooks    map[string]string
+	Vars         map[string]string
+	Templates    map[string]string
+	Modules      map[string]string
+	Meta         map[string]string
+	Requirements string
+}
 
-	// PARSE YAML CONTENT
+// NewContent returns the empty content of a collection.
+func NewContent() *Content {
+	return &Content{
+		Playbooks: map[string]string{},
+		Vars:      map[string]string{},
+		Templates: map[string]string{},
+		Modules:   map[string]string{},
+		Meta:      map[string]string{},
+	}
+}
+
+// Add parses one YAML file of the collection and adds what it declares.
+func (c *Content) Add(data []byte) error {
 	var config Config
-	err := yaml.Unmarshal(data, &config)
-	if err != nil {
-		log.Printf("Error parsing YAML file %s: %v", data, err)
+	if err := yaml.Unmarshal(data, &config); err != nil {
+		return err
 	}
 
 	// ADD PLAYBOOKS TO THE PLAYBOOKS MAP
 	for _, playbook := range config.Playbooks {
-		playbooks[playbook.Name] = playbook.Play
+		c.Playbooks[playbook.Name] = playbook.Play
 	}
 
 	// ADD VARS TO THE VARS MAP
 	for _, variable := range config.Vars {
-		vars[variable.Name] = variable.File
+		c.Vars[variable.Name] = variable.File
 	}
 
 	// ADD TEMPLATES TO THE TEMPLATES MAP
 	for _, template := range config.Templates {
-		templates[template.Name] = template.File
+		c.Templates[template.Name] = template.File
 	}
 
 	// ADD MODULES TO THE MODULES MAP
 	for _, module := range config.Modules {
-		modules[module.Name] = module.File
+		c.Modules[module.Name] = module.File
 	}
 
 	// ADD META INFORMATION IF BOTH KEYS ARE PRESENT
 	if config.Meta.Name != "" && config.Meta.Namespace != "" {
-		meta["name"] = config.Meta.Name
-		meta["namespace"] = config.Meta.Namespace
+		c.Meta["name"] = config.Meta.Name
+		c.Meta["namespace"] = config.Meta.Namespace
 
-		// meta ACCUMULATES ACROSS THE FILES OF ONE COLLECTION, SO DROP ANY
+		// Meta ACCUMULATES ACROSS THE FILES OF ONE COLLECTION, SO DROP ANY
 		// OPTIONAL FIELDS A PREVIOUS FILE SET BEFORE APPLYING THIS ONE'S
 		for field := range GalaxyDefaults {
-			delete(meta, field)
+			delete(c.Meta, field)
 		}
 
 		// ONLY DECLARED FIELDS ARE SET SO GalaxyDefaults CAN FILL THE REST
-		setMetaString(meta, "description", config.Meta.Description)
-		setMetaString(meta, "license_file", config.Meta.LicenseFile)
-		setMetaString(meta, "repository", config.Meta.Repository)
-		setMetaString(meta, "documentation", config.Meta.Documentation)
-		setMetaString(meta, "homepage", config.Meta.Homepage)
-		setMetaString(meta, "issues", config.Meta.Issues)
-		setMetaList(meta, "authors", config.Meta.Authors)
-		setMetaList(meta, "license", config.Meta.License)
-		setMetaList(meta, "tags", config.Meta.Tags)
+		setMetaString(c.Meta, "description", config.Meta.Description)
+		setMetaString(c.Meta, "license_file", config.Meta.LicenseFile)
+		setMetaString(c.Meta, "repository", config.Meta.Repository)
+		setMetaString(c.Meta, "documentation", config.Meta.Documentation)
+		setMetaString(c.Meta, "homepage", config.Meta.Homepage)
+		setMetaString(c.Meta, "issues", config.Meta.Issues)
+		setMetaList(c.Meta, "authors", config.Meta.Authors)
+		setMetaList(c.Meta, "license", config.Meta.License)
+		setMetaList(c.Meta, "tags", config.Meta.Tags)
 	}
 
-	// ADD REQUIREMENTS TO THE REQUIREMENTS MAP
+	// THE LAST FILE WITH REQUIREMENTS WINS
 	if config.Requirements != "" {
-		requirements["requirements"] = config.Requirements
+		c.Requirements = config.Requirements
 	}
 
-	return playbooks, vars, modules, templates, meta, requirements
+	return nil
 }
 
 // ENCODES A GALAXY VALUE AS A YAML FLOW SCALAR OR SEQUENCE.

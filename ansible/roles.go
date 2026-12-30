@@ -7,49 +7,45 @@ import (
 	"strings"
 )
 
-// BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)
+// ModifyRoleIncludes renames roles with dashes to underscores, as names in a
+// collection must not contain dashes, and adapts the YAML files (.yaml) of the
+// roles.
 func (m *Ansible) ModifyRoleIncludes(
 	ctx context.Context,
+	// The directory of the collection
 	src *dagger.Directory,
 	// The Ansible version, defaults to defaultAnsibleVersion
 	// +optional
 	ansibleVersion string,
-) *dagger.Directory {
-
-	ansible := m.container(m.BaseImage, ansibleVersion).
-		WithDirectory(collectionWorkDir, src).
-		WithWorkdir(collectionWorkDir)
-
-	roleDirs, err := ansible.Directory(collectionWorkDir + "/roles").Entries(ctx)
+) (*dagger.Directory, error) {
+	exists, err := src.Exists(ctx, "roles")
 	if err != nil {
-		fmt.Println("ERROR GETTING ENTRIES: ", err)
+		return nil, fmt.Errorf("failed to look for roles: %w", err)
+	}
+	if !exists {
+		return src, nil
 	}
 
-	// RENAME ALL ROLENAMES WITH DASHES TO UNDERSCORES
-	for _, roleDir := range roleDirs {
+	roles, err := src.Directory("roles").Entries(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the roles: %w", err)
+	}
 
-		roleDir = strings.TrimSuffix(roleDir, "/")
+	ansible := m.container(ansibleVersion).
+		WithDirectory(collectionWorkDir, src).
+		WithWorkdir(collectionWorkDir + "/roles")
 
-		if strings.Contains(roleDir, "-") {
-
-			// SET NEW COLLECTION ROLE NAME
-			collectionRoleName := strings.ReplaceAll(roleDir, "-", "_")
-
-			// RENAME ROLE DIR
-			ansible = ansible.WithExec([]string{"mv", collectionWorkDir + "/roles/" + roleDir, collectionWorkDir + "/roles/" + collectionRoleName})
-
-			// REPLACE ALL ROLE REFERENCES IN YAML FILES INSIDE THE ROLES DIRECTORY
-			ansible = ansible.WithExec([]string{
-				"sh", "-c",
-				fmt.Sprintf(
-					`find %s -name "*.yaml" -type f -exec sed -i "s/%s/%s/g" {} +`,
-					collectionWorkDir+"/roles/",
-					roleDir,
-					collectionRoleName,
-				),
-			})
+	for _, role := range roles {
+		role = strings.TrimSuffix(role, "/")
+		if !strings.Contains(role, "-") {
+			continue
 		}
+
+		ansible = ansible.WithExec([]string{"sh", "-c",
+			`mv "$1" "$2" && find . -name "*.yaml" -type f -exec sed -i "s/$1/$2/g" {} +`,
+			"sh", role, strings.ReplaceAll(role, "-", "_"),
+		})
 	}
 
-	return ansible.Directory(collectionWorkDir)
+	return ansible.Directory(collectionWorkDir), nil
 }
