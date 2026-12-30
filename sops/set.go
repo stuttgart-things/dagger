@@ -37,23 +37,16 @@ func (m *Sops) Set(
 		return nil, err
 	}
 
-	ctr, err := m.container(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("container init failed: %w", err)
-	}
-
 	fileName, err := encryptedFile.Name(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get file name: %w", err)
 	}
 
 	valuePath := "/run/sops/value.json"
-	ctr = ctr.
+	ctr := m.container().
 		WithFile("/src/"+fileName, encryptedFile).
-		WithWorkdir("/src").
 		WithMountedSecret(valuePath, encoded).
 		WithSecretVariable("SOPS_AGE_KEY", ageKey).
-		WithEntrypoint([]string{}).
 		WithExec([]string{"sops", "set", "--value-file", fileName, path, valuePath})
 
 	return ctr.File("/src/" + fileName), nil

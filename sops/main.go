@@ -12,7 +12,12 @@
 
 package main
 
-import "dagger/sops/internal/dagger"
+import (
+	"dagger/sops/internal/dagger"
+	"fmt"
+	"path"
+	"path/filepath"
+)
 
 // sopsConfigPath is where a caller's .sops.yaml is mounted. sops looks for
 // .sops.yaml from the working directory upwards, so the old mount at
@@ -31,6 +36,13 @@ func withSopsConfig(ctr **dagger.Container, sopsConfig *dagger.File, args ...str
 	return append(cmd, args...)
 }
 
-type Sops struct {
-	BaseImage string
+type Sops struct{}
+
+// checkFilePath refuses a path that is not one inside a repository, or that
+// does not tell the format.
+func checkFilePath(name string) error {
+	if !filepath.IsLocal(name) || path.Ext(name) == "" {
+		return fmt.Errorf("filePath has to be relative to the .sops.yaml and to have an extension, got %q", name)
+	}
+	return nil
 }

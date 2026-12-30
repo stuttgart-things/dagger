@@ -60,22 +60,16 @@ func convertSlice[I any, O any](in []I, f func(I) O) []O {
 }
 
 func (r Sops) MarshalJSON() ([]byte, error) {
-	var concrete struct {
-		BaseImage string
-	}
-	concrete.BaseImage = r.BaseImage
+	var concrete struct{}
 	return json.Marshal(&concrete)
 }
 
 func (r *Sops) UnmarshalJSON(bs []byte) error {
-	var concrete struct {
-		BaseImage string
-	}
+	var concrete struct{}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
 		return err
 	}
-	r.BaseImage = concrete.BaseImage
 	return nil
 }
 
@@ -263,14 +257,28 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg encryptedRegex", err))
 				}
 			}
-			return (*Sops).Encrypt(&parent, ctx, ageKey, plaintextFile, fileExtension, sopsConfig, encryptedRegex)
+			var filePath string
+			if inputArgs["filePath"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["filePath"]), &filePath)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg filePath", err))
+				}
+			}
+			return (*Sops).Encrypt(&parent, ctx, ageKey, plaintextFile, fileExtension, sopsConfig, encryptedRegex, filePath)
 		case "GenerateAgeKey":
 			var parent Sops
 			err = json.Unmarshal(parentJSON, &parent)
 			if err != nil {
 				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
 			}
-			return (*Sops).GenerateAgeKey(&parent, ctx)
+			var postQuantum bool
+			if inputArgs["postQuantum"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["postQuantum"]), &postQuantum)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg postQuantum", err))
+				}
+			}
+			return (*Sops).GenerateAgeKey(&parent, postQuantum)
 		case "GenerateSopsConfig":
 			var parent Sops
 			err = json.Unmarshal(parentJSON, &parent)
@@ -375,7 +383,14 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg ageKey", err))
 				}
 			}
-			return (*Sops).UpdateKeys(&parent, ctx, encryptedFile, sopsConfig, ageKey)
+			var filePath string
+			if inputArgs["filePath"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["filePath"]), &filePath)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg filePath", err))
+				}
+			}
+			return (*Sops).UpdateKeys(&parent, ctx, encryptedFile, sopsConfig, ageKey, filePath)
 		default:
 			return nil, fmt.Errorf("unknown function %s", fnName)
 		}
@@ -383,13 +398,13 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		return dag.Module().
 			WithDescription("A Dagger module for SOPS encryption and decryption\n\nThis module provides functionality for working with [Mozilla SOPS](https://github.com/getsops/sops)\nin a Dagger pipeline. It supports generating AGE keys, encrypting and decrypting files.\nFiles are mounted into a container and processed using the `sops` CLI tool.\n\nFunctions:\n  - GenerateAgeKey: Generates a new AGE key pair\n  - GenerateSopsConfig: Generates a .sops.yaml configuration file\n  - Encrypt: Encrypts a plaintext file using SOPS with an AGE key\n  - Decrypt: Decrypts a SOPS-encrypted file and returns the decrypted file\n").
 			WithObject(
-				dag.TypeDef().WithObject("Sops", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 34, 6)}).
+				dag.TypeDef().WithObject("Sops", dagger.TypeDefWithObjectOpts{SourceMap: dag.SourceMap("main.go", 39, 6)}).
 					WithFunction(
 						dag.Function("AgePublicKey",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AgePublicKey derives the public key (age1...) from an AGE private key\n(`age-keygen -y`).").
-							WithSourceMap(dag.SourceMap("keygen.go", 45, 1)).
-							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key (AGE-SECRET-KEY-1...) or a key file with comments", SourceMap: dag.SourceMap("keygen.go", 48, 2)})).
+							WithSourceMap(dag.SourceMap("keygen.go", 62, 1)).
+							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key (AGE-SECRET-KEY-1...) or a key file with comments", SourceMap: dag.SourceMap("keygen.go", 65, 2)})).
 					WithFunction(
 						dag.Function("Decrypt",
 							dag.TypeDef().WithObject("File")).
@@ -403,18 +418,20 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Encrypt",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("Encrypt encrypts a file with SOPS for the given AGE recipient(s), or for the\nrecipients a --sops-config names. With --sops-config or --encrypted-regex\nonly matching values are encrypted, so a Kubernetes Secret keeps\napiVersion, kind and metadata readable.").
-							WithSourceMap(dag.SourceMap("encrypt.go", 14, 1)).
-							WithArg("ageKey", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "AGE public key(s), comma-separated. Optional with --sops-config: then\nthe recipients of the matching creation rule are used. When both are\ngiven, these keys replace the config's recipients (sops treats keys\nfrom the environment like --age).", SourceMap: dag.SourceMap("encrypt.go", 21, 2)}).
-							WithArg("plaintextFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("encrypt.go", 22, 2)}).
-							WithArg("fileExtension", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "e.g., \"yaml\", \"json\", \"env\"", SourceMap: dag.SourceMap("encrypt.go", 25, 2), DefaultValue: dagger.JSON("\"yaml\"")}).
-							WithArg("sopsConfig", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: ".sops.yaml whose creation_rules apply (recipients, encrypted_regex, ...)", SourceMap: dag.SourceMap("encrypt.go", 28, 2)}).
-							WithArg("encryptedRegex", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Encrypt only the values whose keys match, e.g. '^(data|stringData)$'\nfor a Kubernetes Secret that Flux applies. Overrides the config.", SourceMap: dag.SourceMap("encrypt.go", 32, 2)})).
+							WithSourceMap(dag.SourceMap("encrypt.go", 15, 1)).
+							WithArg("ageKey", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "AGE public key(s), comma-separated. Optional with --sops-config: then\nthe recipients of the matching creation rule are used. When both are\ngiven, these keys replace the config's recipients (sops treats keys\nfrom the environment like --age).", SourceMap: dag.SourceMap("encrypt.go", 22, 2)}).
+							WithArg("plaintextFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("encrypt.go", 23, 2)}).
+							WithArg("fileExtension", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "e.g., \"yaml\", \"json\", \"env\"", SourceMap: dag.SourceMap("encrypt.go", 26, 2), DefaultValue: dagger.JSON("\"yaml\"")}).
+							WithArg("sopsConfig", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: ".sops.yaml whose creation_rules apply (recipients, encrypted_regex, ...)", SourceMap: dag.SourceMap("encrypt.go", 29, 2)}).
+							WithArg("encryptedRegex", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Encrypt only the values whose keys match, e.g. '^(data|stringData)$'\nfor a Kubernetes Secret that Flux applies. Overrides the config.", SourceMap: dag.SourceMap("encrypt.go", 33, 2)}).
+							WithArg("filePath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the file relative to the .sops.yaml, e.g.\nclusters/dev/secret.enc.yaml. The creation rules are matched against it,\nby default against encrypted.<fileExtension>. Its extension replaces\nfileExtension.", SourceMap: dag.SourceMap("encrypt.go", 39, 2)})).
 					WithFunction(
 						dag.Function("GenerateAgeKey",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("GenerateAgeKey generates a new AGE key pair using age-keygen.\nReturns the key file containing both the public key (in a comment) and the private key.\n\nNever cached: with Dagger's function and exec cache, every call on the same\nengine used to return the same private key.").
+							WithDescription("GenerateAgeKey generates a new AGE key pair.\nReturns the key file containing both the public key (in a comment) and the private key.\n\nNever cached: with Dagger's function and exec cache, every call on the same\nengine used to return the same private key.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("keygen.go", 18, 1))).
+							WithSourceMap(dag.SourceMap("keygen.go", 21, 1)).
+							WithArg("postQuantum", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Generate a post-quantum key, as age-keygen does since age 1.4. Whatever\nencrypts or decrypts with it, e.g. Flux, has to know age 1.3 or later", SourceMap: dag.SourceMap("keygen.go", 25, 2)})).
 					WithFunction(
 						dag.Function("GenerateSopsConfig",
 							dag.TypeDef().WithObject("File")).
@@ -440,9 +457,9 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							WithDescription("UpdateKeys re-encrypts a SOPS file's data key for the recipients the\n.sops.yaml now lists (`sops updatekeys -y`), e.g. after adding a recipient.\nReturns the updated encrypted file.").
 							WithSourceMap(dag.SourceMap("updatekeys.go", 12, 1)).
 							WithArg("encryptedFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "SOPS-encrypted file to update", SourceMap: dag.SourceMap("updatekeys.go", 15, 2)}).
-							WithArg("sopsConfig", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: ".sops.yaml with the new recipients. Its creation rule must match the\nfile's name.", SourceMap: dag.SourceMap("updatekeys.go", 18, 2)}).
-							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key that can decrypt the file", SourceMap: dag.SourceMap("updatekeys.go", 20, 2)})).
-					WithField("BaseImage", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.TypeDefWithFieldOpts{SourceMap: dag.SourceMap("main.go", 35, 2)})), nil
+							WithArg("sopsConfig", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: ".sops.yaml with the new recipients. Its creation rule must match the\nfile's name, or filePath.", SourceMap: dag.SourceMap("updatekeys.go", 18, 2)}).
+							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key that can decrypt the file", SourceMap: dag.SourceMap("updatekeys.go", 20, 2)}).
+							WithArg("filePath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Path of the file relative to the .sops.yaml, e.g.\nclusters/dev/secret.enc.yaml, if a creation rule depends on it", SourceMap: dag.SourceMap("updatekeys.go", 24, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}
