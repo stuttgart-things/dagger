@@ -12,6 +12,10 @@ import (
 // Helm lints, renders, validates, packages and deploys charts and helmfiles
 type Helm struct { // helm (../../../../helm/main.go:9:6)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	conftest          *string
 	diff              *string
@@ -30,7 +34,16 @@ type Helm struct { // helm (../../../../helm/main.go:9:6)
 func (r *Helm) WithGraphQLQuery(q *querybuilder.Selection) *Helm {
 	return &Helm{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Helm that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Helm) withLoadedID(q *querybuilder.Selection, id ID) *Helm {
+	return &Helm{query: q, id: &id}
 }
 
 // HelmConftestOpts contains options for Helm.Conftest
@@ -95,7 +108,8 @@ func (r *Helm) DependencyUpdate(src *Directory, opts ...HelmDependencyUpdateOpts
 	q = q.Arg("src", src)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -371,7 +385,13 @@ func (r *Helm) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -498,7 +518,8 @@ func (r *Helm) Package(src *Directory, opts ...HelmPackageOpts) *File { // helm 
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -697,7 +718,8 @@ func (r *Helm) ValidateChart(src *Directory, opts ...HelmValidateChartOpts) *Fil
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -721,7 +743,8 @@ func (r *Helm) Version(ctx context.Context) (string, error) { // helm (../../../
 // This is a local type conversion — no GraphQL call.
 func (r *Helm) AsNode() Node {
 	return &NodeClient{
-		query: r.query,
+		query:     r.query,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -748,6 +771,7 @@ func (r *Query) Helm(opts ...HelmOpts) *Helm { // helm (../../../../helm/main.go
 	}
 
 	return &Helm{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

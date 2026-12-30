@@ -1,5 +1,5 @@
 name = "sops"
-engineVersion = "v0.21.9"
+engineVersion = "v1.0.0"
 
 [runtime]
 source = "go"

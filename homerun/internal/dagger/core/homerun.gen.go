@@ -11,6 +11,10 @@ import (
 
 type Homerun struct { // homerun (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	generatePassword    *string
 	id                  *ID
@@ -21,7 +25,16 @@ type Homerun struct { // homerun (../../../../:0:0)
 func (r *Homerun) WithGraphQLQuery(q *querybuilder.Selection) *Homerun {
 	return &Homerun{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Homerun that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Homerun) withLoadedID(q *querybuilder.Selection, id ID) *Homerun {
+	return &Homerun{query: q, id: &id}
 }
 
 // HomerunGeneratePasswordOpts contains options for Homerun.GeneratePassword
@@ -61,7 +74,13 @@ func (r *Homerun) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -100,8 +119,8 @@ func (r *Homerun) UnmarshalJSON(bs []byte) error {
 	return nil
 }
 
-// HomerunRedisCliOpts contains options for Homerun.RedisCli
-type HomerunRedisCliOpts struct {
+// HomerunRedisCLIOpts contains options for Homerun.RedisCLI
+type HomerunRedisCLIOpts struct {
 	// Tag of the image redis/redis-stack-server
 	// renovate: datasource=docker depName=redis/redis-stack-server
 	//
@@ -113,7 +132,7 @@ type HomerunRedisCliOpts struct {
 
 // RedisCli returns a container with redis-cli, connected to a new Redis. Use it
 // with terminal.
-func (r *Homerun) RedisCli(opts ...HomerunRedisCliOpts) *Container {
+func (r *Homerun) RedisCLI(opts ...HomerunRedisCLIOpts) *Container {
 	q := r.query.Select("redisCli")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `version` optional argument
@@ -127,7 +146,8 @@ func (r *Homerun) RedisCli(opts ...HomerunRedisCliOpts) *Container {
 	}
 
 	return &Container{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -157,7 +177,8 @@ func (r *Homerun) RedisService(opts ...HomerunRedisServiceOpts) *Service {
 	}
 
 	return &Service{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -195,7 +216,8 @@ func (r *Homerun) RunRedis(opts ...HomerunRunRedisOpts) *Service {
 	}
 
 	return &Service{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -279,6 +301,7 @@ func (r *Query) Homerun() *Homerun { // homerun (../../../../:0:0)
 	q := r.query.Select("homerun")
 
 	return &Homerun{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

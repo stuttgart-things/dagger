@@ -11,6 +11,10 @@ import (
 
 type Clusterbook struct { // clusterbook (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	addIps                *string
 	assignIp              *string
@@ -33,11 +37,20 @@ type Clusterbook struct { // clusterbook (../../../../:0:0)
 func (r *Clusterbook) WithGraphQLQuery(q *querybuilder.Selection) *Clusterbook {
 	return &Clusterbook{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
 }
 
+// withLoadedID is the Clusterbook that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Clusterbook) withLoadedID(q *querybuilder.Selection, id ID) *Clusterbook {
+	return &Clusterbook{query: q, id: &id}
+}
+
 // AddIPs adds IPs to an existing network
-func (r *Clusterbook) AddIps(ctx context.Context, server string, networkKey string, ips []string) (string, error) {
+func (r *Clusterbook) AddIPs(ctx context.Context, server string, networkKey string, ips []string) (string, error) {
 	if r.addIps != nil {
 		return *r.addIps, nil
 	}
@@ -179,7 +192,7 @@ func (r *Clusterbook) GetCluster(ctx context.Context, server string, clusterName
 }
 
 // GetNetworkIPs returns all IPs in a network with their status and cluster info
-func (r *Clusterbook) GetNetworkIps(ctx context.Context, server string, networkKey string) (string, error) {
+func (r *Clusterbook) GetNetworkIPs(ctx context.Context, server string, networkKey string) (string, error) {
 	if r.getNetworkIps != nil {
 		return *r.getNetworkIps, nil
 	}
@@ -217,7 +230,13 @@ func (r *Clusterbook) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -400,6 +419,7 @@ func (r *Query) Clusterbook(opts ...ClusterbookOpts) *Clusterbook { // clusterbo
 	}
 
 	return &Clusterbook{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

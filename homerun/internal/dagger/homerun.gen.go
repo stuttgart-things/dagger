@@ -11,8 +11,8 @@ type Homerun = core.Homerun
 // HomerunGeneratePasswordOpts contains options for Homerun.GeneratePassword
 type HomerunGeneratePasswordOpts = core.HomerunGeneratePasswordOpts
 
-// HomerunRedisCliOpts contains options for Homerun.RedisCli
-type HomerunRedisCliOpts = core.HomerunRedisCliOpts
+// HomerunRedisCLIOpts contains options for Homerun.RedisCLI
+type HomerunRedisCLIOpts = core.HomerunRedisCLIOpts
 
 // HomerunRedisServiceOpts contains options for Homerun.RedisService
 type HomerunRedisServiceOpts = core.HomerunRedisServiceOpts

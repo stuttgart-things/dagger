@@ -12,6 +12,10 @@ import (
 // Pvectl runs pvectl against one Proxmox VE cluster
 type Pvectl struct { // pvectl (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	config          *string
 	id              *ID
@@ -24,7 +28,16 @@ type Pvectl struct { // pvectl (../../../../:0:0)
 func (r *Pvectl) WithGraphQLQuery(q *querybuilder.Selection) *Pvectl {
 	return &Pvectl{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Pvectl that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Pvectl) withLoadedID(q *querybuilder.Selection, id ID) *Pvectl {
+	return &Pvectl{query: q, id: &id}
 }
 
 // Config shows a VM or template config (without description) and its
@@ -52,7 +65,13 @@ func (r *Pvectl) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -203,8 +222,8 @@ func (r *Pvectl) TLS(ctx context.Context) (string, error) {
 	return response, q.Execute(ctx)
 }
 
-// PvectlVmsOpts contains options for Pvectl.Vms
-type PvectlVmsOpts struct {
+// PvectlVMsOpts contains options for Pvectl.VMs
+type PvectlVMsOpts struct {
 	// name substring or VMID
 	Filter string
 	// list templates instead of VMs
@@ -214,7 +233,7 @@ type PvectlVmsOpts struct {
 }
 
 // Vms lists VMs or templates by name substring or VMID (JSON array)
-func (r *Pvectl) Vms(ctx context.Context, opts ...PvectlVmsOpts) (string, error) {
+func (r *Pvectl) VMs(ctx context.Context, opts ...PvectlVMsOpts) (string, error) {
 	if r.vms != nil {
 		return *r.vms, nil
 	}
@@ -293,6 +312,7 @@ func (r *Query) Pvectl(url string, opts ...PvectlOpts) *Pvectl { // pvectl (../.
 	q = q.Arg("url", url)
 
 	return &Pvectl{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

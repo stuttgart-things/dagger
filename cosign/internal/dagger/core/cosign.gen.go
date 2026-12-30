@@ -12,6 +12,10 @@ import (
 // Cosign signs, attests and verifies OCI artefacts with a pinned cosign release
 type Cosign struct { // cosign (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	attest        *string
 	id            *ID
@@ -24,7 +28,16 @@ type Cosign struct { // cosign (../../../../:0:0)
 func (r *Cosign) WithGraphQLQuery(q *querybuilder.Selection) *Cosign {
 	return &Cosign{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Cosign that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Cosign) withLoadedID(q *querybuilder.Selection, id ID) *Cosign {
+	return &Cosign{query: q, id: &id}
 }
 
 // CosignAttestOpts contains options for Cosign.Attest
@@ -134,7 +147,13 @@ func (r *Cosign) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -405,7 +424,8 @@ func (r *Cosign) VerifyAttestation(ref string, predicateType string, certificate
 	q = q.Arg("certificateOidcIssuer", certificateOidcIssuer)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -518,6 +538,7 @@ func (r *Query) Cosign() *Cosign { // cosign (../../../../:0:0)
 	q := r.query.Select("cosign")
 
 	return &Cosign{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

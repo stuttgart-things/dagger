@@ -35,12 +35,17 @@ func (r *Query) Terraform(opts ...TerraformOpts) *Terraform { // terraform (../.
 	}
 
 	return &Terraform{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Terraform struct { // terraform (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	baseImage        *string
 	id               *ID
@@ -52,7 +57,16 @@ type Terraform struct { // terraform (../../../../:0:0)
 func (r *Terraform) WithGraphQLQuery(q *querybuilder.Selection) *Terraform {
 	return &Terraform{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Terraform that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Terraform) withLoadedID(q *querybuilder.Selection, id ID) *Terraform {
+	return &Terraform{query: q, id: &id}
 }
 
 func (r *Terraform) BaseImage(ctx context.Context) (string, error) {
@@ -223,7 +237,8 @@ func (r *Terraform) Execute(terraformDir *Directory, opts ...TerraformExecuteOpt
 	q = q.Arg("terraformDir", terraformDir)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -237,7 +252,13 @@ func (r *Terraform) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name

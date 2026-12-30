@@ -11,6 +11,10 @@ import (
 
 type Docker struct { // docker (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	buildAndPush *string
 	id           *ID
@@ -20,7 +24,16 @@ type Docker struct { // docker (../../../../:0:0)
 func (r *Docker) WithGraphQLQuery(q *querybuilder.Selection) *Docker {
 	return &Docker{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Docker that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Docker) withLoadedID(q *querybuilder.Selection, id ID) *Docker {
+	return &Docker{query: q, id: &id}
 }
 
 // DockerBuildOpts contains options for Docker.Build
@@ -56,7 +69,8 @@ func (r *Docker) Build(src *Directory, opts ...DockerBuildOpts) *DockerImageBuil
 	q = q.Arg("src", src)
 
 	return &DockerImageBuild{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -127,7 +141,13 @@ func (r *Docker) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -258,13 +278,18 @@ func (r *Docker) MirrorApkPackages(opts ...DockerMirrorApkPackagesOpts) *File {
 	}
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 // ImageBuild is a built image that can be inspected or pushed.
 type DockerImageBuild struct { // docker (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id   *ID
 	push *string
@@ -273,7 +298,16 @@ type DockerImageBuild struct { // docker (../../../../:0:0)
 func (r *DockerImageBuild) WithGraphQLQuery(q *querybuilder.Selection) *DockerImageBuild {
 	return &DockerImageBuild{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the DockerImageBuild that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *DockerImageBuild) withLoadedID(q *querybuilder.Selection, id ID) *DockerImageBuild {
+	return &DockerImageBuild{query: q, id: &id}
 }
 
 // GetContainer returns the image as a container.
@@ -281,7 +315,8 @@ func (r *DockerImageBuild) GetContainer() *Container {
 	q := r.query.Select("getContainer")
 
 	return &Container{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -295,7 +330,13 @@ func (r *DockerImageBuild) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -393,6 +434,7 @@ func (r *Query) Docker(opts ...DockerOpts) *Docker { // docker (../../../../:0:0
 	}
 
 	return &Docker{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

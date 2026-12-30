@@ -6,13 +6,13 @@ import (
 	"dagger/gitlab/internal/dagger/core"
 )
 
-type Gitlab = core.Gitlab
+type GitLab = core.GitLab
 
-// GitlabListGitlabPipelinesOpts contains options for Gitlab.ListGitlabPipelines
-type GitlabListGitlabPipelinesOpts = core.GitlabListGitlabPipelinesOpts
+// GitLabListGitLabPipelinesOpts contains options for GitLab.ListGitLabPipelines
+type GitLabListGitLabPipelinesOpts = core.GitLabListGitLabPipelinesOpts
 
-// GitlabListMergeRequestsOpts contains options for Gitlab.ListMergeRequests
-type GitlabListMergeRequestsOpts = core.GitlabListMergeRequestsOpts
+// GitLabListMergeRequestsOpts contains options for GitLab.ListMergeRequests
+type GitLabListMergeRequestsOpts = core.GitLabListMergeRequestsOpts
 
-// GitlabWaitForGitlabPipelineOpts contains options for Gitlab.WaitForGitlabPipeline
-type GitlabWaitForGitlabPipelineOpts = core.GitlabWaitForGitlabPipelineOpts
+// GitLabWaitForGitLabPipelineOpts contains options for GitLab.WaitForGitLabPipeline
+type GitLabWaitForGitLabPipelineOpts = core.GitLabWaitForGitLabPipelineOpts

@@ -13,12 +13,17 @@ func (r *Query) Sops() *Sops { // sops (../../../../:0:0)
 	q := r.query.Select("sops")
 
 	return &Sops{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Sops struct { // sops (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	agePublicKey *string
 	id           *ID
@@ -27,7 +32,16 @@ type Sops struct { // sops (../../../../:0:0)
 func (r *Sops) WithGraphQLQuery(q *querybuilder.Selection) *Sops {
 	return &Sops{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Sops that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Sops) withLoadedID(q *querybuilder.Selection, id ID) *Sops {
+	return &Sops{query: q, id: &id}
 }
 
 // AgePublicKey derives the public key (age1...) from an AGE private key
@@ -75,7 +89,8 @@ func (r *Sops) Decrypt(ageKey *Secret, encryptedFile *File, opts ...SopsDecryptO
 	q = q.Arg("encryptedFile", encryptedFile)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -134,7 +149,8 @@ func (r *Sops) Encrypt(plaintextFile *File, opts ...SopsEncryptOpts) *File {
 	q = q.Arg("plaintextFile", plaintextFile)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -161,7 +177,8 @@ func (r *Sops) GenerateAgeKey(opts ...SopsGenerateAgeKeyOpts) *File {
 	}
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -198,7 +215,8 @@ func (r *Sops) GenerateSopsConfig(agePublicKey string, opts ...SopsGenerateSopsC
 	q = q.Arg("agePublicKey", agePublicKey)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -212,7 +230,13 @@ func (r *Sops) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -279,7 +303,8 @@ func (r *Sops) Set(encryptedFile *File, path string, value *Secret, ageKey *Secr
 	q = q.Arg("ageKey", ageKey)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -309,6 +334,7 @@ func (r *Sops) UpdateKeys(encryptedFile *File, sopsConfig *File, ageKey *Secret,
 	q = q.Arg("ageKey", ageKey)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

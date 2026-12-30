@@ -7,16 +7,16 @@ import (
 )
 
 // Oci builds and pushes OCI artifacts using the Flux CLI
-type Oci = core.Oci
+type OCI = core.OCI
 
-// OciPushArtifactOpts contains options for Oci.PushArtifact
-type OciPushArtifactOpts = core.OciPushArtifactOpts
+// OCIPushArtifactOpts contains options for OCI.PushArtifact
+type OCIPushArtifactOpts = core.OCIPushArtifactOpts
 
-// OciPushArtifactsOpts contains options for Oci.PushArtifacts
-type OciPushArtifactsOpts = core.OciPushArtifactsOpts
+// OCIPushArtifactsOpts contains options for OCI.PushArtifacts
+type OCIPushArtifactsOpts = core.OCIPushArtifactsOpts
 
-// OciRegistryServiceOpts contains options for Oci.RegistryService
-type OciRegistryServiceOpts = core.OciRegistryServiceOpts
+// OCIRegistryServiceOpts contains options for OCI.RegistryService
+type OCIRegistryServiceOpts = core.OCIRegistryServiceOpts
 
-// OciOpts contains options for Query.Oci
-type OciOpts = core.OciOpts
+// OCIOpts contains options for Query.OCI
+type OCIOpts = core.OCIOpts

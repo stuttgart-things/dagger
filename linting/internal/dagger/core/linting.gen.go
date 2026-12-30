@@ -11,6 +11,10 @@ import (
 
 type Linting struct { // linting (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id                 *ID
 	validateJsonSchema *string
@@ -19,7 +23,16 @@ type Linting struct { // linting (../../../../:0:0)
 func (r *Linting) WithGraphQLQuery(q *querybuilder.Selection) *Linting {
 	return &Linting{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Linting that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Linting) withLoadedID(q *querybuilder.Selection, id ID) *Linting {
+	return &Linting{query: q, id: &id}
 }
 
 // A unique identifier for this Linting.
@@ -32,7 +45,13 @@ func (r *Linting) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -106,7 +125,8 @@ func (r *Linting) LintMarkdown(src *Directory, opts ...LintingLintMarkdownOpts) 
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -145,7 +165,8 @@ func (r *Linting) LintYaml(src *Directory, opts ...LintingLintYamlOpts) *File {
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -206,7 +227,8 @@ func (r *Linting) RunPreCommit(src *Directory, opts ...LintingRunPreCommitOpts) 
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -244,7 +266,8 @@ func (r *Linting) ScanSecrets(src *Directory, opts ...LintingScanSecretsOpts) *F
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -285,6 +308,7 @@ func (r *Query) Linting() *Linting { // linting (../../../../:0:0)
 	q := r.query.Select("linting")
 
 	return &Linting{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
