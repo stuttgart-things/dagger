@@ -10,7 +10,9 @@
 #   - the CLI version decides which policies run at all: 1.20 refuses the
 #     kyverno.io/v1 ClusterPolicies that 1.19 still accepts;
 #   - a test run is only worth something if a wrong expectation fails it, and
-#     if a directory without tests is not reported as a pass.
+#     if a directory without tests is not reported as a pass;
+#   - the CLI reports success when it has found no policy or no resource, and
+#     silently skips resources in subdirectories.
 #
 # Runs without secrets, a cluster or a registry login, which is what makes it
 # CI-eligible. The fixtures under tests/kyverno/test* need no network.
@@ -34,20 +36,24 @@ fi
 # failure annotation on a green job.
 echo "kyverno CLI pin (read from ${MODULE}/main.go) is ${want}"
 
-fail=0
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp}"' EXIT
+
+# The checks run in the background, so failures are kept in a file.
+failed() {
+  echo "FAIL: $1"
+  [ -z "${2:-}" ] || echo "$2"
+  touch "${tmp}/failed"
+}
 
 # expect_pass <description> <needle> <function and args...>
 expect_pass() {
   local desc=$1 needle=$2 out
   shift 2
   if ! out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
-    echo "FAIL: ${desc} (call failed)"
-    echo "${out}"
-    fail=1
+    failed "${desc} (call failed)" "${out}"
   elif ! grep -qF -- "${needle}" <<<"${out}"; then
-    echo "FAIL: ${desc} (missing: ${needle})"
-    echo "${out}"
-    fail=1
+    failed "${desc} (missing: ${needle})" "${out}"
   else
     echo "OK: ${desc}"
   fi
@@ -60,60 +66,103 @@ expect_fail() {
   local desc=$1 needle=$2 out
   shift 2
   if out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
-    echo "FAIL: ${desc} (call succeeded)"
-    echo "${out}"
-    fail=1
+    failed "${desc} (call succeeded)" "${out}"
   elif ! grep -qF -- "${needle}" <<<"${out}"; then
-    echo "FAIL: ${desc} (failed, but without: ${needle})"
-    echo "${out}"
-    fail=1
+    failed "${desc} (failed, but without: ${needle})" "${out}"
   else
     echo "OK: ${desc}"
   fi
 }
 
 # The last release that still runs kyverno.io/v1 ClusterPolicies.
-LEGACY=1.19.2
+LEGACY=v1.19.2
 
-expect_pass "CLI defaults to the pinned ${want}" \
-  "Version: v${want}" \
-  version
-expect_pass "kyvernoVersion selects the CLI" \
-  "Version: v${LEGACY}" \
-  version --kyverno-version "${LEGACY}"
-expect_fail "version: an unknown release is an error" \
-  "0.0.0" \
-  version --kyverno-version 0.0.0
+if (cd "${MODULE}" && DAGGER_SESSION_PORT=1 DAGGER_SESSION_TOKEN=unused go test -count=1 ./...); then
+  echo "OK: unit tests"
+else
+  failed "unit tests"
+fi
 
-expect_pass "test: policy refuses latest-tag and admits pinned-tag" \
-  "2 tests passed and 0 tests failed" \
-  test --src "${FIXTURES}/test"
-expect_fail "test: inverted expectations fail" \
-  "2 tests failed" \
-  test --src "${FIXTURES}/test-mismatch"
-expect_fail "test: a directory without tests is not a pass" \
-  "no tests found" \
-  test --src "${FIXTURES}/policies"
+# Kyverno itself finds only the good pod in "nested".
+mkdir -p "${tmp}/nested/sub/dir" "${tmp}/readme" "${tmp}/names"
+cp "${FIXTURES}/resource-good/pod-good.yaml" "${tmp}/nested/"
+cp "${FIXTURES}/resource-bad/pod-bad.yaml" "${tmp}/nested/sub/dir/"
+echo "no manifest" >"${tmp}/readme/README.md"
+cp "${FIXTURES}/resource-good/pod-good.yaml" "${tmp}/names/a, b.yaml"
+printf 'kind: Kustomization\n' >"${tmp}/names/kustomization.yaml"
 
-expect_fail "test: ${want} refuses the legacy ClusterPolicy" \
-  "removed execution of legacy" \
-  test --src "${FIXTURES}/test-deprecated"
-expect_pass "test: ${LEGACY} still runs the legacy ClusterPolicy" \
-  "2 tests passed and 0 tests failed" \
-  test --src "${FIXTURES}/test-deprecated" --kyverno-version "${LEGACY}"
-expect_fail "test: ${LEGACY} refuses it with --warnings-as-errors" \
-  "deprecation warning" \
-  test --src "${FIXTURES}/test-deprecated" --kyverno-version "${LEGACY}" --warnings-as-errors
+test_version() {
+  expect_pass "CLI defaults to the pinned ${want}" \
+    "Version: ${want}" \
+    version
+  expect_pass "kyvernoVersion selects the CLI" \
+    "Version: ${LEGACY}" \
+    version --kyverno-version "${LEGACY}"
+  expect_fail "version: an unknown release is an error" \
+    "0.0.0" \
+    version --kyverno-version 0.0.0
+  expect_pass "a release without v works" \
+    "Version: ${LEGACY}" \
+    version --kyverno-version "${LEGACY#v}"
+}
 
-expect_pass "validate: good resource passes and returns the table" \
-  "disallow-latest-tag" \
-  validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-good"
-expect_fail "validate: bad resource fails and the error names the policy" \
-  "restrict-privileged" \
-  validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-bad"
-expect_pass "validate: an exception admits the bad resource" \
-  "Skip" \
-  validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-bad" \
-  --exceptions "${FIXTURES}/exceptions/allow-bad-pod.yaml"
+test_test() {
+  expect_pass "test: policy refuses latest-tag and admits pinned-tag" \
+    "2 tests passed and 0 tests failed" \
+    test --src "${FIXTURES}/test"
+  expect_fail "test: inverted expectations fail" \
+    "2 tests failed" \
+    test --src "${FIXTURES}/test-mismatch"
+  expect_fail "test: a directory without tests is not a pass" \
+    "no tests found" \
+    test --src "${FIXTURES}/policies"
+}
 
-exit "${fail}"
+test_legacy() {
+  expect_fail "test: ${want} refuses the legacy ClusterPolicy" \
+    "removed execution of legacy" \
+    test --src "${FIXTURES}/test-deprecated"
+  expect_pass "test: ${LEGACY} still runs the legacy ClusterPolicy" \
+    "2 tests passed and 0 tests failed" \
+    test --src "${FIXTURES}/test-deprecated" --kyverno-version "${LEGACY}"
+  expect_fail "test: ${LEGACY} refuses it with --warnings-as-errors" \
+    "deprecation warning" \
+    test --src "${FIXTURES}/test-deprecated" --kyverno-version "${LEGACY}" --warnings-as-errors
+}
+
+test_validate() {
+  expect_pass "validate: good resource passes and returns the table" \
+    "disallow-latest-tag" \
+    validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-good"
+  expect_fail "validate: bad resource fails and the error names the policy" \
+    "restrict-privileged" \
+    validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-bad"
+  expect_pass "validate: an exception admits the bad resource" \
+    "Skip" \
+    validate --policy "${FIXTURES}/policies" --resource "${FIXTURES}/resource-bad" \
+    --exceptions "${FIXTURES}/exceptions/allow-bad-pod.yaml"
+}
+
+test_nothing() {
+  expect_fail "validate: a bad resource in a subdirectory fails" \
+    "bad-pod" \
+    validate --policy "${FIXTURES}/policies" --resource "${tmp}/nested"
+  expect_fail "validate: no policy is an error" \
+    "no policy found" \
+    validate --policy "${tmp}/readme" --resource "${FIXTURES}/resource-good"
+  expect_fail "validate: no resource is an error" \
+    "nothing would be checked" \
+    validate --policy "${FIXTURES}/policies" --resource "${tmp}/readme"
+  expect_pass "validate: ${LEGACY} works, too" \
+    "disallow-latest-tag" \
+    validate --policy "${FIXTURES}/policies" --resource "${tmp}/names" --kyverno-version "${LEGACY}"
+}
+
+test_version &
+test_test &
+test_legacy &
+test_validate &
+test_nothing &
+wait
+
+[ ! -e "${tmp}/failed" ]

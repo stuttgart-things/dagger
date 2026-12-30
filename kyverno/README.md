@@ -5,7 +5,7 @@ and resources, without a cluster. Needs a Dagger 1.0 CLI and engine.
 
 | Function | Answers | Fails when |
 | --- | --- | --- |
-| `validate` | Do these resources pass these policies? | a resource violates a policy |
+| `validate` | Do these resources pass these policies? | a resource violates a policy, or there is no policy or no resource |
 | `test` | Does the policy still refuse what it must refuse, and admit what it must admit? | a result does not match its expectation, or there is no test at all |
 | `version` | Which CLI does the module run? | the release does not exist |
 
@@ -19,6 +19,10 @@ dagger call -m kyverno validate \
   --policy tests/kyverno/policies/ \
   --resource tests/kyverno/resource-good/
 ```
+
+`--resource` is searched at any depth for `.yaml`, `.yml` and `.json` files.
+Skipped are `kustomization.yaml` files and hidden directories. Every other file
+has to hold Kubernetes resources: a `values.yaml`, for example, is an error.
 
 With a file of PolicyExceptions (several can share it as separate YAML
 documents):
@@ -42,14 +46,16 @@ dagger call -m kyverno test --src tests/kyverno/test
 refusal and an admission.
 
 Policies that verify image signatures reach the registry and Rekor during the
-test, so a signed fixture image has to stay in its registry. `test` is never
-served from Dagger's cache for that reason.
+test, so a signed fixture image has to stay in its registry. `test` and
+`validate` are never served from Dagger's cache for that reason. After a
+transient error of the network, the pull of the CLI and the run are repeated up
+to three times.
 
 ## CLI version
 
-Every function takes `--kyverno-version` (default `1.20.0`) and runs Kyverno's
-own release image, `ghcr.io/kyverno/kyverno-cli:v<version>`. Match it to the
-Kyverno running on the cluster.
+Every function takes `--kyverno-version` (default `v1.20.0`) and runs Kyverno's
+own release image, `ghcr.io/kyverno/kyverno-cli:<version>`. The `v` is
+optional. Match it to the Kyverno running on the cluster.
 
 Kyverno 1.20 no longer runs the legacy `kyverno.io/v1` policies such as
 `ClusterPolicy`. Until yours are
