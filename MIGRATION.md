@@ -6,7 +6,7 @@ Docs: <https://docs.dagger.io/migrate-to-v1>
 
 ## Grundregeln
 
-- `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin. `dagger` ist seit `v1.0.0` (30.12.2026) fertig.
+- `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin. Fertig seit dem 30.12.2026: `dagger` mit `v1.0.0`, `blueprints` mit `v4.0.0`, `github-workflow-templates` mit `v3.0.0`.
 - Den Abschluss-PR mit einem Merge-Commit mergen, nicht mit Squash. semantic-release wertet das `!` in `feat!:` nicht, nur `BREAKING CHANGE:` im Text eines Commits.
 - Im Migrationsbranch arbeiten alle mit CLI 1.0.0, in `main` mit 0.21.9.
 - Erst alle Module migrieren, dann inhaltlich aktualisieren (entschieden am 24.12.2026):
@@ -85,6 +85,9 @@ Fertig ist ein Modul, wenn:
 - **Alte Module:** `dagger generate` erzeugt für Module mit `dagger.json` keinen Code. `golangci-lint` und die Unit-Tests von `cosign` laufen im Branch deshalb erst nach der Migration des Moduls.
 - **Lokale Abhängigkeiten:** Ein Modul lässt sich erst migrieren, wenn für seine schon migrierten Abhängigkeiten `dagger generate -y` gelaufen ist. Bei `argocd` also erst `helm` und `linting` migrieren, generieren, dann `argocd` migrieren und noch einmal generieren.
 - **Externe Abhängigkeiten:** `golangci-lint` von `sagikazarmark` läuft unter 1.0 weiter, obwohl es selbst nicht migriert ist.
+- **Versteckte CLI-Flags:** CLI 1.0 hat neue globale Flags, die `--help` nicht zeigt, etwa `--profile`, `--env` und `--workspace`. Heißt ein Parameter genauso, bricht jeder Aufruf der Funktion mit `flag already exists` ab. `dagger api functions` merkt das nicht, erst ein echter Aufruf. In `blueprints` traf es `vm bake-local-by-profile`, dort heißt der Parameter jetzt `--profile-file`.
+- **Namen ändern sich mit `engineVersion`:** Mit `v1.0.0` heißen generierte Felder anders (`OciSource` wird `OCISource`), und Flags mit zwei Abkürzungen hintereinander werden anders getrennt: `vaultCACert` wird von `--vault-cacert` zu `--vault-ca-cert`. Wer das Flag behalten will, schreibt den Parameter `vaultCacert`. Vor dem Anheben `--help` vorher und nachher vergleichen.
+- **`dagger/dagger-for-github`:** Die Action (v8.4.1) ruft `dagger --silent version` auf, was CLI 1.0 ablehnt. Der erste Schritt eines Jobs läuft, jeder weitere bricht ab, ebenso jeder auf einem Runner mit installiertem Dagger 1.0. Stattdessen `dagger` direkt aufrufen.
 - **Neue Module:** `dagger module init go` legt das neue Layout an (`dagger.io/dagger/core`, `[entrypoint]`), nicht `package main` wie bei den migrierten.
 
 ## Repo `dagger` (29 Module)
@@ -95,7 +98,7 @@ Fertig ist ein Modul, wenn:
 - [x] `this-test-modules.yaml`: `DAGGER_VERSION` auf 1.0.0, `dagger develop` durch `dagger generate` ersetzen.
 - [x] `this-test-modules.yaml`: `detect-modules` sucht nur `dagger.json`. Auf beide Dateinamen erweitern, sonst werden migrierte Module still übersprungen.
 - [x] `this-test-modules.yaml`: Der `engineVersion`-Check liest nur `*/dagger.json` per `jq`. Auch TOML auswerten.
-- [ ] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
+- [x] `this-lint-repo.yaml`: `dagger-version` und `dagger-module-version` gemeinsam anheben, sobald ein migriertes Release existiert.
 - [x] `Taskfile.yaml`: `install-cli` auf 1.0.0.
 - [x] `Taskfile.yaml` und `README.md`: `create` und die Entwickler-Beispiele auf `dagger module init` umbauen.
 - [x] `CLAUDE.md`: Verweise auf `dagger.json` und `dagger develop` anpassen und auf diese Datei verlinken.
@@ -112,13 +115,13 @@ Ein PR pro Gruppe:
 
 ## Repo `blueprints` (14 Module)
 
-Startet erst, wenn das Major-Release von `dagger` getaggt ist. Heute zeigen die Abhängigkeiten auf v0.142.1.
+Fertig mit `v4.0.0`.
 
-- [ ] `repository-linting` (`analyze.go`, `issue.go`): nutzt ebenfalls `dag.Env`. Es hängt außerdem an `linting`.
-- [ ] `repository-linting/secrets.go`: ruft `dag.Linting().AutoFixSecrets` auf. Die Funktion samt Abschnitt in `repository-linting/README.md` entfernen, sobald `blueprints` auf das neue `dagger`-Release geht, sonst kompiliert das Modul nicht mehr.
-- [ ] `kubernetes-microservice` (`config.go`, `helmfile.go`): nutzt ebenfalls `dag.Env`.
-- [ ] Secrets als `env://NAME` und `file://PFAD` statt `env:NAME` und `file:PFAD` übergeben: `Taskfile.yaml`, `tests/configuration/vm-ansible.yaml` prüfen, READMEs und `docs/`.
-- [ ] `this-test-modules.yaml`: `dagger develop`, `dagger install` und `DAGGER_VERSION` anpassen, Modulerkennung prüfen.
+- [x] `repository-linting` (`analyze.go`, `issue.go`): nutzt ebenfalls `dag.Env`. Es hängt außerdem an `linting`.
+- [x] `repository-linting/secrets.go`: ruft `dag.Linting().AutoFixSecrets` auf. Die Funktion samt Abschnitt in `repository-linting/README.md` entfernen, sobald `blueprints` auf das neue `dagger`-Release geht, sonst kompiliert das Modul nicht mehr.
+- [x] `kubernetes-microservice` (`config.go`, `helmfile.go`): nutzt ebenfalls `dag.Env`.
+- [x] Secrets als `env://NAME` und `file://PFAD` statt `env:NAME` und `file:PFAD` übergeben: `Taskfile.yaml`, `tests/configuration/vm-ansible.yaml` prüfen, READMEs und `docs/`.
+- [x] `this-test-modules.yaml`: `dagger develop`, `dagger install` und `DAGGER_VERSION` anpassen, Modulerkennung prüfen.
 
 Reihenfolge nach lokalen Abhängigkeiten:
 
@@ -128,14 +131,20 @@ Reihenfolge nach lokalen Abhängigkeiten:
 
 ## Repo `github-workflow-templates` (27 Workflows mit Dagger-Bezug)
 
-- [ ] CLI-Default und Modulversionen im selben Release anheben.
-- [ ] Prüfen, dass `dagger-version` zur Modulversion passt, und sonst mit klarer Meldung abbrechen. An einzelnen Stellen gibt es das schon.
-- [ ] Fest eingetragene Modul-Tags (v0.141.1) suchen und anheben.
-- [ ] Prüfen, ob die gepinnte `dagger-for-github`-Action mit CLI 1.0 läuft.
-- [ ] Secrets als `env://NAME` statt `env:NAME` übergeben (13 Workflows), bevor der CLI-Default auf 1.0 geht.
-- [ ] Renovate-PR #278 (CLI-Default 0.21.12 auf 1.0.0) nicht einzeln mergen, sondern erst mit den Modulversionen.
-- [ ] Major-Release mit Hinweis: Wer `dagger-version` selbst auf 0.21 setzt, muss den Override entfernen.
+- [x] CLI-Default und Modulversionen im selben Release anheben.
+- [x] Prüfen, dass `dagger-version` zur Modulversion passt, und sonst mit klarer Meldung abbrechen. An einzelnen Stellen gibt es das schon.
+- [x] Fest eingetragene Modul-Tags (v0.141.1) suchen und anheben.
+- [x] Prüfen, ob die gepinnte `dagger-for-github`-Action mit CLI 1.0 läuft. Sie läuft nicht, siehe oben. Die Vorlagen rufen `dagger` jetzt direkt auf.
+- [x] Secrets als `env://NAME` statt `env:NAME` übergeben (13 Workflows), bevor der CLI-Default auf 1.0 geht.
+- [x] Renovate-PR #278 (CLI-Default 0.21.12 auf 1.0.0) nicht einzeln mergen, sondern erst mit den Modulversionen.
+- [x] Major-Release mit Hinweis: Wer `dagger-version` selbst auf 0.21 setzt, muss den Override entfernen.
 
-## Offene Fragen
+## Aufrufer
 
-- Welche Repos rufen die Templates auf, und welche setzen `dagger-version` selbst?
+Alle pinnen feste Commits oder Tags und laufen weiter, bis sie umgestellt werden.
+
+- [ ] `ansible`: Templates v3.0.0, `dagger-version` 0.21 entfernen, `dagger` v1.0.0
+- [ ] `stuttgart-things`: `pr-vm-deploy.yaml` (`--profile-file`, `env://`), Packer-Workflows, READMEs, Skripte
+- [ ] `tasks`: `env://` und neue Modulversionen
+- [ ] `harvester`, `platform-engineering-showcase`, `dapr-workflows`: `env://` und neue Modulversionen
+- [ ] Templates v3.0.0 per Renovate: `argocd`, `flux`, `kcl`, `schmetterpause`, `stage-time` und weitere

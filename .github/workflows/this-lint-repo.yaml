@@ -14,14 +14,12 @@ on:
 
 jobs:
   Lint-Repository:
-    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-repository-linting.yaml@15bb803fd72658fda50120f8a566d5594061e6ee # v1.2.0
+    uses: stuttgart-things/github-workflow-templates/.github/workflows/call-repository-linting.yaml@0c3573cede410d6f5644a2017a88328e4f4951f2 # v3.0.0
     with:
       runs-on: ubuntu-latest
       environment-name: linting
       app-directory: "./"
       output-file: "/tmp/dagger-linting-findings.txt"
       continue-error: "true"
-      dagger-version: 0.21.9
-      dagger-module-version: v3.2.1
       branch-name: ${{ github.head_ref || github.ref_name }}
     secrets: inherit # pragma: allowlist secret
