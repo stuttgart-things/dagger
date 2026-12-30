@@ -1,5 +1,8 @@
 # Cosign Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 A Dagger module that signs, attests and verifies container images and OCI
 artefacts keylessly with Sigstore's [cosign](https://github.com/sigstore/cosign).
 

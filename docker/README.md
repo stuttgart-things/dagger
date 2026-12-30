@@ -1,5 +1,8 @@
 # Docker
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Lints Dockerfiles, builds images from them and pushes them to a registry. Also
 collects Alpine packages for an offline installation.
 

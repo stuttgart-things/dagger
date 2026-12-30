@@ -1,5 +1,8 @@
 # Slidev Dagger Module
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 This module provides Dagger functions for [Slidev](https://sli.dev) presentations: scaffolding a deck, running a live dev server, and producing a static build — all from a single `slides.md` (plus optional `style.css`), without keeping `package.json`, `node_modules/`, lockfiles or `dist/` in git.
 
 ## Features
@@ -24,7 +27,7 @@ This module provides Dagger functions for [Slidev](https://sli.dev) presentation
 
 ## Prerequisites
 
-- Dagger CLI installed
+- Dagger CLI 1.0 or later
 - Docker runtime available
 - A `slides.md` (Slidev Markdown source)
 

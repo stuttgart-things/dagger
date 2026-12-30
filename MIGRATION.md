@@ -6,7 +6,8 @@ Docs: <https://docs.dagger.io/migrate-to-v1>
 
 ## Grundregeln
 
-- `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin.
+- `main` bleibt auf 0.21, bis ein Repo vollständig migriert ist. Gearbeitet wird in `feature/dagger-1.0`, mit kleinen PRs dorthin. `dagger` ist seit `v1.0.0` (30.12.2026) fertig.
+- Den Abschluss-PR mit einem Merge-Commit mergen, nicht mit Squash. semantic-release wertet das `!` in `feat!:` nicht, nur `BREAKING CHANGE:` im Text eines Commits.
 - Im Migrationsbranch arbeiten alle mit CLI 1.0.0, in `main` mit 0.21.9.
 - Erst alle Module migrieren, dann inhaltlich aktualisieren (entschieden am 24.12.2026):
   1. Reine Migration auf 1.0, ohne fachliche Änderungen, gebündelt in wenigen PRs nach `feature/dagger-1.0`.

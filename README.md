@@ -39,9 +39,29 @@ modular collection of Dagger building blocks for infrastructure, containers, sec
 ## 🛠️ Quick Start
 
 ### Prerequisites
-- Dagger CLI ([installation guide](https://docs.dagger.io/install))
+- Dagger CLI and engine **1.0 or later** ([installation guide](https://docs.dagger.io/install)), see [Dagger version](#dagger-version)
 - Docker
 - Git
+
+### Dagger version
+
+All modules are built for and tested with Dagger 1.0.
+
+| Dagger CLI | Modules |
+|---|---|
+| 1.0 or later | `v1.0.0` or later, and `main` |
+| 0.21 | up to `v0.143.1`. Newer tags and `main` do not load |
+
+So always pin a tag, e.g. `github.com/stuttgart-things/dagger/go@v1.0.0`.
+
+Coming from 0.21:
+
+- Pass secrets as `env://NAME` and `file://PATH`. The short forms `env:NAME`
+  and `file:PATH` are refused.
+- `dagger call` and `dagger functions` still work, they are now called
+  `dagger api call` and `dagger api functions`.
+- The breaking changes of each module are in the
+  [notes of v1.0.0](https://github.com/stuttgart-things/dagger/releases/tag/v1.0.0).
 
 ### Using a Module
 
@@ -121,9 +141,10 @@ export --path=/tmp/tfvars.enc.json
 ```bash
 # DECRYPT SOPS SECRET
 dagger call -m sops \
-decrypt-sops \
---sops-key=env://SOPS_AGE_KEY \
---encrypted-file /tmp/tfvars.enc.json
+decrypt \
+--age-key=env://SOPS_AGE_KEY \
+--encrypted-file /tmp/tfvars.enc.json \
+contents
 ```
 
 </details>
@@ -638,8 +659,8 @@ EOF
 <details><summary><b>LIST FUNCTIONS</b></summary>
 
 ```bash
-MODULE=golang #example
-dagger functions -m ${MODULE}/
+MODULE=go #example
+dagger api functions -m ./${MODULE}
 ```
 
 </details>
@@ -681,7 +702,7 @@ dagger generate -y
 
 ```bash
 MODULE=example #example
-dagger functions -m ${MODULE}
+dagger api functions -m ./${MODULE}
 ```
 
 ```bash
@@ -696,10 +717,10 @@ lint --source tests/test-chart/ \
 <details><summary><b>CALL FUNCTION FROM GIT</b></summary>
 
 ```bash
-MODULE=golang #example
-dagger call -m github.com/stuttgart-things/dagger/${MODULE} build  \
+MODULE=go #example
+dagger call -m github.com/stuttgart-things/dagger/${MODULE}@v1.0.0 \
+build-binary --src ./ \
 --progress plain \
---src ./ \
 export --path build
 ```
 

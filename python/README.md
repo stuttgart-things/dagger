@@ -1,5 +1,8 @@
 # python
 
+> Needs Dagger CLI and engine **1.0 or later**. With 0.21, use a tag up to
+> `v0.143.1`, see [Dagger version](../README.md#dagger-version).
+
 Lints, tests and scans Python projects, and builds their images.
 
 | Function | |
