@@ -404,58 +404,63 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 		return dag.Module().
 			WithDescription("Pvectl module: LabUL Proxmox template work in Dagger pipelines\n\nRuns pvectl (https://github.com/stuttgart-things/pvectl) from its\ncontainer image in programmatic mode (-o json) and returns the JSON it\nprints. Typical use: after a Packer build, check the new template and\npromote it (move to ul-pve11, FS9100 copy, repins).\n\nRules that carry over from pvectl:\n  - VM descriptions (notes) are never returned; in LabUL they hold\n    plaintext passwords.\n  - TLS is always verified: pass the cluster CA (caCert) or the pinned\n    SHA-256 of the API certificate (fingerprint). There is no insecure\n    switch.\n  - template-promote only shows the plan (--dry-run) unless apply is set.\n\nCredentials are Dagger secrets: an API token (tokenId + tokenSecret,\npreferred) or user + password.\n").
 			WithObject(
-				dag.TypeDef().WithObject("Pvectl", dagger.TypeDefWithObjectOpts{Description: "Pvectl runs pvectl against one Proxmox VE cluster", SourceMap: dag.SourceMap("main.go", 40, 6)}).
+				dag.TypeDef().WithObject("Pvectl", dagger.TypeDefWithObjectOpts{Description: "Pvectl runs pvectl against one Proxmox VE cluster", SourceMap: dag.SourceMap("main.go", 41, 6)}).
 					WithFunction(
 						dag.Function("Config",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Config shows a VM or template config (without description) and its\nchecks; fails with the JSON when a check fails").
-							WithSourceMap(dag.SourceMap("main.go", 122, 1)).
-							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind), dagger.FunctionWithArgOpts{Description: "VMID", SourceMap: dag.SourceMap("main.go", 125, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 126, 1)).
+							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind), dagger.FunctionWithArgOpts{Description: "VMID", SourceMap: dag.SourceMap("main.go", 129, 2)})).
 					WithFunction(
 						dag.Function("Tasks",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Tasks lists recent Proxmox tasks (JSON array)").
-							WithSourceMap(dag.SourceMap("main.go", 131, 1)).
-							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks of this node", SourceMap: dag.SourceMap("main.go", 135, 2)}).
-							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks of this VMID", SourceMap: dag.SourceMap("main.go", 138, 2)}).
-							WithArg("errors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only failed tasks", SourceMap: dag.SourceMap("main.go", 141, 2)}).
-							WithArg("since", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks started within this duration, e.g. 96h", SourceMap: dag.SourceMap("main.go", 144, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 137, 1)).
+							WithArg("node", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks of this node", SourceMap: dag.SourceMap("main.go", 141, 2)}).
+							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks of this VMID", SourceMap: dag.SourceMap("main.go", 144, 2)}).
+							WithArg("errors", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only failed tasks", SourceMap: dag.SourceMap("main.go", 147, 2)}).
+							WithArg("since", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "only tasks started within this duration, e.g. 96h", SourceMap: dag.SourceMap("main.go", 150, 2)})).
 					WithFunction(
 						dag.Function("TemplatePromote",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("TemplatePromote promotes a fresh Packer template: checks, migrate to\nthe target node, FS9100 copy, repins. Without apply it only returns the\nplan (--dry-run) and changes nothing.").
-							WithSourceMap(dag.SourceMap("main.go", 170, 1)).
-							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind), dagger.FunctionWithArgOpts{Description: "template VMID", SourceMap: dag.SourceMap("main.go", 173, 2)}).
-							WithArg("to", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "migrate the template to this node", SourceMap: dag.SourceMap("main.go", 177, 2), DefaultValue: dagger.JSON("\"ul-pve11\"")}).
-							WithArg("fsCopy", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "make the full FS9100 copy for Telmate Terraform (--fs-copy=false: none)", SourceMap: dag.SourceMap("main.go", 181, 2), DefaultValue: dagger.JSON("true")}).
-							WithArg("allowOld", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "promote even with warnings (a newer template exists, or the source is still pinned)", SourceMap: dag.SourceMap("main.go", 184, 2)}).
-							WithArg("repo", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "stuttgart-things checkout to read the current repin values from (read only)", SourceMap: dag.SourceMap("main.go", 187, 2)}).
-							WithArg("apply", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "carry out the plan (--yes). Default: --dry-run, nothing is written", SourceMap: dag.SourceMap("main.go", 190, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 180, 1)).
+							WithArg("vmid", dag.TypeDef().WithKind(dagger.TypeDefKindIntegerKind), dagger.FunctionWithArgOpts{Description: "template VMID", SourceMap: dag.SourceMap("main.go", 183, 2)}).
+							WithArg("to", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "migrate the template to this node", SourceMap: dag.SourceMap("main.go", 187, 2), DefaultValue: dagger.JSON("\"ul-pve11\"")}).
+							WithArg("fsCopy", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "make the full FS9100 copy for Telmate Terraform (--fs-copy=false: none)", SourceMap: dag.SourceMap("main.go", 191, 2), DefaultValue: dagger.JSON("true")}).
+							WithArg("allowOld", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "promote even with warnings (a newer template exists, or the source is still pinned)", SourceMap: dag.SourceMap("main.go", 194, 2)}).
+							WithArg("repo", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "stuttgart-things checkout to read the current repin values from (read only)", SourceMap: dag.SourceMap("main.go", 197, 2)}).
+							WithArg("apply", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "carry out the plan (--yes). Default: --dry-run, nothing is written", SourceMap: dag.SourceMap("main.go", 200, 2)})).
 					WithFunction(
 						dag.Function("Tls",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Tls shows the API certificate and how this run trusts it (no login)").
-							WithSourceMap(dag.SourceMap("main.go", 163, 1))).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 171, 1))).
 					WithFunction(
 						dag.Function("Vms",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("Vms lists VMs or templates by name substring or VMID (JSON array)").
-							WithSourceMap(dag.SourceMap("main.go", 95, 1)).
-							WithArg("filter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "name substring or VMID", SourceMap: dag.SourceMap("main.go", 99, 2)}).
-							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "list templates instead of VMs", SourceMap: dag.SourceMap("main.go", 102, 2)}).
-							WithArg("all", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "list VMs and templates", SourceMap: dag.SourceMap("main.go", 105, 2)})).
+							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithSourceMap(dag.SourceMap("main.go", 97, 1)).
+							WithArg("filter", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "name substring or VMID", SourceMap: dag.SourceMap("main.go", 101, 2)}).
+							WithArg("templates", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "list templates instead of VMs", SourceMap: dag.SourceMap("main.go", 104, 2)}).
+							WithArg("all", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "list VMs and templates", SourceMap: dag.SourceMap("main.go", 107, 2)})).
 					WithConstructor(
 						dag.Function("New",
 							dag.TypeDef().WithObject("Pvectl")).
-							WithSourceMap(dag.SourceMap("main.go", 60, 1)).
-							WithArg("url", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Proxmox API URL, e.g. https://ul-pve01.labul.sva.de:8006/api2/json", SourceMap: dag.SourceMap("main.go", 62, 2)}).
-							WithArg("tokenId", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "API token ID: user@realm!tokenname", SourceMap: dag.SourceMap("main.go", 65, 2)}).
-							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "API token secret", SourceMap: dag.SourceMap("main.go", 68, 2)}).
-							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User (user@realm), instead of a token", SourceMap: dag.SourceMap("main.go", 71, 2)}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password, instead of a token", SourceMap: dag.SourceMap("main.go", 74, 2)}).
-							WithArg("caCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (/etc/pve/pve-root-ca.pem), PEM", SourceMap: dag.SourceMap("main.go", 77, 2)}).
-							WithArg("fingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), pinned for this run", SourceMap: dag.SourceMap("main.go", 80, 2)}).
-							WithArg("image", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "pvectl image", SourceMap: dag.SourceMap("main.go", 84, 2), DefaultValue: dagger.JSON("\"ghcr.io/stuttgart-things/pvectl:v0.6.1\"")}))), nil
+							WithSourceMap(dag.SourceMap("main.go", 61, 1)).
+							WithArg("url", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Proxmox API URL, e.g. https://ul-pve01.labul.sva.de:8006/api2/json", SourceMap: dag.SourceMap("main.go", 63, 2)}).
+							WithArg("tokenId", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "API token ID: user@realm!tokenname", SourceMap: dag.SourceMap("main.go", 66, 2)}).
+							WithArg("tokenSecret", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "API token secret", SourceMap: dag.SourceMap("main.go", 69, 2)}).
+							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User (user@realm), instead of a token", SourceMap: dag.SourceMap("main.go", 72, 2)}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password, instead of a token", SourceMap: dag.SourceMap("main.go", 75, 2)}).
+							WithArg("caCert", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Cluster CA (/etc/pve/pve-root-ca.pem), PEM", SourceMap: dag.SourceMap("main.go", 78, 2)}).
+							WithArg("fingerprint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "SHA-256 of the API certificate (AB:CD:...), pinned for this run", SourceMap: dag.SourceMap("main.go", 81, 2)}).
+							WithArg("image", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "pvectl image, by default ghcr.io/stuttgart-things/pvectl in a tested version", SourceMap: dag.SourceMap("main.go", 84, 2)}))), nil
 	default:
 		return nil, fmt.Errorf("unknown object %s", parentName)
 	}

@@ -254,9 +254,7 @@ type PvectlOpts struct {
 	CaCert *Secret
 	// SHA-256 of the API certificate (AB:CD:...), pinned for this run
 	Fingerprint string
-	// pvectl image
-	//
-	// Default: "ghcr.io/stuttgart-things/pvectl:v0.6.1"
+	// pvectl image, by default ghcr.io/stuttgart-things/pvectl in a tested version
 	Image string
 }
 
