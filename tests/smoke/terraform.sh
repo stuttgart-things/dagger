@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Smoke test for the terraform module. Runs the fixture under tests/terraform
-# through the full init/apply/output/destroy lifecycle.
+# Smoke test for the terraform module.
+#
+# WHY THIS EXISTS. Listing functions, generating and linting all pass while an
+# apply is answered from the cache and changes nothing, or --refuse-destroy lets
+# a plan through that deletes.
+#
+# Runs without secrets. The web server that is bound and that serves a state is
+# a throwaway container.
 #
 # Kept as a script rather than inline Taskfile cmds so CI can run it without
 # Task, whose remote `includes:` needs an interactive trust prompt.
@@ -9,217 +15,202 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 MODULE=terraform
-TEST_TERRAFORM_CODE=tests/terraform
-OUTPUT_STATE_FOLDER=${OUTPUT_STATE_FOLDER:-/tmp/dagger/terraform}
+FIXTURES=tests/terraform
 
-# ASSERT THE CONTAINER SHIPS THE PINNED TERRAFORM. THE EXPECTED VERSION IS READ
-# FROM defaultTerraformVersion SO THE PIN STAYS SINGLE-SOURCED (Renovate keeps
-# it and New's +default in step).
-expected=$(sed -n 's/.*const defaultTerraformVersion = "\(.*\)".*/\1/p' "${MODULE}/container.go")
-if [ -z "${expected}" ]; then
-  echo "FAIL: could not read defaultTerraformVersion from ${MODULE}/container.go"
-  exit 1
-fi
+tmp=$(mktemp -d)
+web=
+cleanup() {
+  [ -z "${web}" ] || docker rm -f -v "${web}" >/dev/null
+  rm -rf "${tmp}"
+}
+trap cleanup EXIT
 
-actual=$(dagger call -m "${MODULE}" version)
-echo "${actual}"
-if ! echo "${actual}" | grep -q "^Terraform v${expected}$"; then
-  echo "FAIL: expected Terraform v${expected}"
-  exit 1
-fi
-echo "OK: terraform ${expected}"
+# The checks run in the background, so failures are kept in a file.
+failed() {
+  echo "FAIL: $1"
+  [ -z "${2:-}" ] || echo "$2"
+  touch "${tmp}/failed"
+}
+# A group of checks in the background can also end without failed, when a
+# command in it fails. Without this, nobody would notice.
+set -E
+trap 'failed "${BASH_SOURCE[0]##*/} stopped in line ${LINENO}" >&2' ERR
 
-# PLAN: SUMMARY AND TEXT FOR REVIEW, NO PLAN FILE (IT HOLDS VALUES) IN THE OUTPUT
-PLAN_FOLDER=${OUTPUT_STATE_FOLDER}-plan
-rm -rf "${PLAN_FOLDER}"
-dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  --operation plan \
-  --progress plain \
-  export --path="${PLAN_FOLDER}"
-if ! jq -e '.add == 2 and .change == 0 and .destroy == 0 and (.resources | length) == 2' "${PLAN_FOLDER}/plan-summary.json" >/dev/null; then
-  echo "FAIL: plan-summary.json does not report 2 to add"
-  cat "${PLAN_FOLDER}/plan-summary.json"
-  exit 1
-fi
-if ! grep -q "null_resource.example" "${PLAN_FOLDER}/plan.txt"; then
-  echo "FAIL: plan.txt does not show the plan"
-  exit 1
-fi
-if ls "${PLAN_FOLDER}"/tfplan* >/dev/null 2>&1; then
-  echo "FAIL: plan left its plan files (they hold values) in the output"
-  exit 1
-fi
-echo "OK: plan"
+# expect_pass <description> <needle> <function and args...>
+# Compared with [[ ]], not grep -F: grep takes a multi-line needle as a list of
+# alternatives, and an empty line in it matches everything.
+expect_pass() {
+  local desc=$1 needle=$2 out
+  shift 2
+  if ! out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
+    failed "${desc} (call failed)" "${out}"
+  elif [[ "${out}" != *"${needle}"* ]]; then
+    failed "${desc} (missing: ${needle})" "${out}"
+  else
+    echo "OK: ${desc}"
+  fi
+}
 
-# CA-CERTS: ADDED NEXT TO THE SYSTEM ROOTS, SO INIT STILL REACHES THE REGISTRY
-dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  --operation plan \
-  --ca-certs tests/terraform-cacerts/ca.pem \
-  --progress plain \
-  export --path="${PLAN_FOLDER}-ca"
-echo "OK: ca-certs"
+# expect_fail <description> <needle> <function and args...>
+# The needle has to appear in the error, so a call that fails for an unrelated
+# reason (a typo'd flag, a pull error) cannot pass as the refusal under test.
+expect_fail() {
+  local desc=$1 needle=$2 out
+  shift 2
+  if out=$(dagger call -m "./${MODULE}" "$@" 2>&1); then
+    failed "${desc} (call succeeded)" "${out}"
+  elif [[ "${out}" != *"${needle}"* ]]; then
+    failed "${desc} (failed, but without: ${needle})" "${out}"
+  else
+    echo "OK: ${desc}"
+  fi
+}
 
-# CA-CERTS: A FILE THAT IS NOT PEM FAILS THE RUN
-if dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  --operation plan \
-  --ca-certs tests/terraform-cacerts/not-a-cert.pem \
-  --progress plain \
-  export --path="${PLAN_FOLDER}-bad" 2>&1 | tee /tmp/cacerts.log; then
-  echo "FAIL: --ca-certs accepted a file that is not a PEM certificate"
-  exit 1
-fi
-if ! grep -v 'echo "caCerts' /tmp/cacerts.log | grep -q "is not a PEM certificate"; then
-  echo "FAIL: --ca-certs failed, but not on the PEM check"
-  exit 1
-fi
-echo "OK: ca-certs rejects non-PEM"
+# expect_export <description> <directory> <function and args...>
+expect_export() {
+  local desc=$1 dir=$2
+  shift 2
+  expect_pass "${desc}" "" "$@" export --path "${dir}"
+}
 
-# APPLY
-dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  --operation apply \
-  -vv --progress plain \
-  export --path="${OUTPUT_STATE_FOLDER}"
+# check <description> <command...>
+check() {
+  local desc=$1 out
+  shift
+  if out=$("$@" 2>&1); then
+    echo "OK: ${desc}"
+  else
+    failed "${desc}" "${out}"
+  fi
+}
 
-# OUTPUT
-dagger call -m "${MODULE}" output \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  -vv --progress plain
+no_plan_files() {
+  [ -d "$1" ] && ! compgen -G "$1/tfplan*"
+}
 
-# DESTROY
-dagger call -m "${MODULE}" execute --operation destroy \
-  --terraform-dir "${OUTPUT_STATE_FOLDER}" \
-  -vv --progress plain
+# The version is read from the module, so the pin stays in one place. New's
+# +default has to be the same.
+version_checks() {
+  local expected
+  expected=$(sed -n 's/^const defaultTerraformVersion = "\(.*\)"/\1/p' "${MODULE}/container.go")
+  expect_pass "version: the pinned Terraform" "Terraform v${expected:?}" version
+  check "version: same default in main.go" grep -qF "// +default=\"${expected}\"" "${MODULE}/main.go"
+  expect_pass "version: --terraform-version" "Terraform v1.15.9" --terraform-version 1.15.9 version
+  expect_pass "version: --base-image" "Terraform v${expected}" \
+    --base-image cgr.dev/chainguard/wolfi-base:latest version
+}
 
-# TARGETS: ONLY THE NAMED RESOURCE ENTERS THE STATE
-TARGET_FOLDER=${OUTPUT_STATE_FOLDER}-targets
-rm -rf "${TARGET_FOLDER}"
-dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TEST_TERRAFORM_CODE}" \
-  --operation apply \
-  --targets null_resource.example \
-  --refuse-destroy \
-  --progress plain \
-  export --path="${TARGET_FOLDER}"
-if ! jq -e '[.resources[].name] == ["example"]' "${TARGET_FOLDER}/terraform.tfstate" >/dev/null; then
-  echo "FAIL: --targets null_resource.example left more than that in the state"
-  exit 1
-fi
-if ls "${TARGET_FOLDER}"/tfplan* >/dev/null 2>&1; then
-  echo "FAIL: --refuse-destroy left its plan files (they hold values) in the output"
-  exit 1
-fi
-echo "OK: targets"
+plan_checks() {
+  local out=${tmp}/plan
+  expect_export "plan" "${out}" execute --terraform-dir "${FIXTURES}" --operation plan \
+    --ca-certs tests/terraform-cacerts/ca.pem
+  check "plan: summary counts two to add" jq -e \
+    '.add == 2 and .change == 0 and .destroy == 0 and (.resources | length) == 2' "${out}/plan-summary.json"
+  check "plan: text shows the resource" grep -q "null_resource.example" "${out}/plan.txt"
+  check "plan: no plan files, they hold values" no_plan_files "${out}"
 
-# REFUSE-DESTROY: A CHANGED name REPLACES null_resource.example, SO THIS MUST FAIL
-if dagger call -m "${MODULE}" execute \
-  --terraform-dir "${TARGET_FOLDER}" \
-  --operation apply \
-  --variables "name=somebody-else" \
-  --targets null_resource.example \
-  --refuse-destroy \
-  --progress plain \
-  export --path="${TARGET_FOLDER}-refused" 2>&1 | tee /tmp/refuse.log; then
-  echo "FAIL: --refuse-destroy applied a plan that replaces null_resource.example"
-  exit 1
-fi
-grep -q "REFUSING TO APPLY" /tmp/refuse.log || { echo "FAIL: refused for the wrong reason"; exit 1; }
-echo "OK: refuse-destroy"
+  expect_fail "ca-certs: refuses a file that is not PEM" "00.pem is not a PEM certificate" \
+    execute --terraform-dir "${FIXTURES}" --operation plan --ca-certs tests/terraform-cacerts/not-a-cert.pem sync
+  expect_fail "execute: refuses an unknown operation" "unsupported terraform operation: aply" \
+    execute --terraform-dir "${FIXTURES}" --operation aply sync
+  expect_fail "refuse-destroy: only with apply" "refuseDestroy only applies to operation apply" \
+    execute --terraform-dir "${FIXTURES}" --operation plan --refuse-destroy sync
+}
 
-# BIND-SERVICE: A NAME NO DNS KNOWS, REACHED THROUGH THE CALLER'S HOST SERVICE
-BIND_IP=$(getent ahostsv4 example.com | awk 'NR==1 {print $1}')
-status=$(dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-bind \
-  --operation apply \
-  --bind-service "tcp://${BIND_IP}:80" \
-  --bind-service-alias pinned.dagger-smoke.test \
-  --export-tf-output \
-  --progress plain \
-  file --path output.json contents | jq -r .status_code.value)
-if [ -z "${status}" ] || [ "${status}" = "null" ]; then
-  echo "FAIL: pinned.dagger-smoke.test was not reachable through --bind-service"
-  exit 1
-fi
-echo "OK: bind-service (HTTP ${status} from ${BIND_IP})"
+lifecycle_checks() {
+  local out=${tmp}/state
+  expect_export "apply" "${out}" execute --terraform-dir "${FIXTURES}" --operation apply \
+    --variables "food=goulash" --secret-json-variables "file://${FIXTURES}/terraform.tfvars.json"
+  expect_pass "output: --variables wins over the JSON file" "for arnold, who likes goulash" \
+    output --terraform-dir "${out}"
+  expect_export "destroy" "${tmp}/destroyed" execute --terraform-dir "${out}" --operation destroy
+  check "destroy: the state is empty" jq -e '.resources == []' "${tmp}/destroyed/terraform.tfstate"
+}
 
-# RESOLV-CONF: THE MOUNTED FILE REPLACES THE ENGINE'S RESOLVER. A resolv.conf
-# POINTING NOWHERE MUST BREAK RESOLUTION (PROVES IT IS USED), A PUBLIC ONE
-# MUST RESOLVE example.com AGAIN.
-printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' > /tmp/resolv-nowhere.conf
-printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /tmp/resolv-public.conf
-if dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-bind \
-  --operation apply \
-  --variables "url=http://example.com" \
-  --resolv-conf /tmp/resolv-nowhere.conf \
-  --progress plain >/tmp/resolv-nowhere.log 2>&1; then
-  echo "FAIL: example.com resolved with a resolv.conf that points nowhere"
-  exit 1
-fi
-status=$(dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-bind \
-  --operation apply \
-  --variables "url=http://example.com" \
-  --resolv-conf /tmp/resolv-public.conf \
-  --export-tf-output \
-  --progress plain \
-  file --path output.json contents | jq -r .status_code.value)
-if [ -z "${status}" ] || [ "${status}" = "null" ]; then
-  echo "FAIL: example.com not reachable with a public --resolv-conf"
-  exit 1
-fi
-echo "OK: resolv-conf (HTTP ${status})"
+targets_checks() {
+  local out=${tmp}/targets
+  expect_export "targets" "${out}" execute --terraform-dir "${FIXTURES}" --operation apply \
+    --targets null_resource.example --refuse-destroy
+  check "targets: only the named resource is in the state" jq -e \
+    '[.resources[].name] == ["example"]' "${out}/terraform.tfstate"
+  check "refuse-destroy: no plan files, they hold values" no_plan_files "${out}"
+  # A changed name replaces null_resource.example.
+  expect_fail "refuse-destroy: refuses a plan that replaces" "null_resource.example delete+create" \
+    execute --terraform-dir "${out}" --operation apply --variables "name=somebody-else" \
+    --targets null_resource.example --refuse-destroy sync
+}
 
-# RESOLV-CONF AND BIND-SERVICE ARE EXCLUSIVE
-if dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-bind \
-  --resolv-conf /tmp/resolv-public.conf \
-  --bind-service "tcp://${BIND_IP}:80" \
-  --bind-service-alias pinned.dagger-smoke.test \
-  --progress plain >/tmp/resolv-bind.log 2>&1; then
-  echo "FAIL: --resolv-conf together with --bind-service was accepted"
-  exit 1
-fi
-grep -q "resolvConf and bindService are exclusive" /tmp/resolv-bind.log || { echo "FAIL: rejected for the wrong reason"; exit 1; }
-echo "OK: resolv-conf/bind-service exclusive"
+# The same call twice has to apply twice.
+cache_checks() {
+  local first second
+  stamp() {
+    dagger call -m "./${MODULE}" execute --terraform-dir tests/terraform-stamp --operation apply \
+      --export-tf-output file --path output.json contents 2>"${tmp}/stamp.log" | jq -er .stamp.value
+  }
+  if first=$(stamp) && second=$(stamp); then
+    check "execute: runs on every call" [ "${first}" != "${second}" ]
+  else
+    failed "execute: runs on every call (call failed)" "$(cat "${tmp}/stamp.log")"
+  fi
+}
 
-# EXTRA-FILES: A FILE FROM OUTSIDE terraform-dir IS READ AS ${path.module}/<name>,
-# IS NOT HANDED BACK IN THE RETURNED DIRECTORY, AND A NAME CLASH IS AN ERROR
-EXTRA_FOLDER=${OUTPUT_STATE_FOLDER}-extra
-rm -rf "${EXTRA_FOLDER}"
-dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-extra-files/code \
-  --operation apply \
-  --refuse-destroy \
-  --extra-files tests/terraform-extra-files/extra/extra.txt \
-  --export-tf-output \
-  --progress plain \
-  export --path="${EXTRA_FOLDER}"
-value=$(jq -r .extra.value "${EXTRA_FOLDER}/output.json")
-if [ "${value}" != "hello from an extra file" ]; then
-  echo "FAIL: --extra-files content not readable at \${path.module}/extra.txt (got '${value}')"
-  exit 1
-fi
-if [ -e "${EXTRA_FOLDER}/extra.txt" ]; then
-  echo "FAIL: --extra-files leaked extra.txt into the returned directory"
-  exit 1
-fi
-out=$(dagger call -m "${MODULE}" output \
-  --terraform-dir "${EXTRA_FOLDER}" \
-  --extra-files tests/terraform-extra-files/extra/extra.txt \
-  --progress plain)
-echo "${out}" | jq -e '.extra.value == "hello from an extra file"' >/dev/null \
-  || { echo "FAIL: output with --extra-files"; exit 1; }
-if dagger call -m "${MODULE}" execute \
-  --terraform-dir tests/terraform-extra-files/code \
-  --operation init \
-  --extra-files tests/terraform-extra-files/extra/main.tf \
-  --progress plain >/tmp/extra-clash.log 2>&1; then
-  echo "FAIL: --extra-files overwrote main.tf in terraform-dir"
-  exit 1
-fi
-grep -q 'already exists in terraformDir' /tmp/extra-clash.log || { echo "FAIL: rejected for the wrong reason"; exit 1; }
-echo "OK: extra-files"
+extra_files_checks() {
+  local out=${tmp}/extra extra=tests/terraform-extra-files
+  expect_export "extra-files" "${out}" execute --terraform-dir "${extra}/code" --operation apply \
+    --extra-files "${extra}/extra/extra.txt" --export-tf-output
+  check "extra-files: readable next to the code" jq -e '.extra.value == "hello from an extra file"' "${out}/output.json"
+  check "extra-files: not in the returned directory" [ ! -e "${out}/extra.txt" ]
+  expect_pass "extra-files: output" "hello from an extra file" \
+    output --terraform-dir "${out}" --extra-files "${extra}/extra/extra.txt"
+  expect_fail "extra-files: refuses to replace a file" "already exists in terraformDir" \
+    execute --terraform-dir "${extra}/code" --operation init --extra-files "${extra}/extra/main.tf" sync
+}
+
+# terraform init has to resolve the registry, so it shows which resolver is used.
+resolver_checks() {
+  printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' >"${tmp}/nowhere.conf"
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' >"${tmp}/public.conf"
+  expect_fail "resolv-conf: replaces the resolver" "lookup registry.terraform.io on 127.0.0.1" \
+    execute --terraform-dir "${FIXTURES}" --operation init --resolv-conf "${tmp}/nowhere.conf" sync
+  expect_pass "resolv-conf: a public resolver" "" \
+    execute --terraform-dir "${FIXTURES}" --operation init --resolv-conf "${tmp}/public.conf" sync
+  expect_fail "resolv-conf: not together with bind-service" "resolvConf and bindService are exclusive" \
+    execute --terraform-dir "${FIXTURES}" --resolv-conf "${tmp}/public.conf" \
+    --bind-service "tcp://${web_ip}:80" --bind-service-alias pinned.dagger-smoke.test sync
+}
+
+serve_state() {
+  printf '{"version":4,"terraform_version":"1.15.0","serial":1,"lineage":"smoke","outputs":{"value":{"value":"%s","type":"string"}},"resources":[]}' "$1" |
+    docker exec -i "${web}" sh -c 'cat >/www/state.json'
+}
+
+web_checks() {
+  # A name that no DNS knows.
+  expect_pass "bind-service: reaches the service by name" '"value": 200' \
+    execute --terraform-dir tests/terraform-bind --operation apply --export-tf-output \
+    --bind-service "tcp://${web_ip}:80" --bind-service-alias pinned.dagger-smoke.test \
+    file --path output.json contents
+
+  mkdir "${tmp}/remote"
+  sed "s/STATE_SERVER/${web_ip}/" tests/terraform-remote-state/main.tf >"${tmp}/remote/main.tf"
+  serve_state first
+  expect_pass "output: reads the remote state" '"value": "first"' output --terraform-dir "${tmp}/remote"
+  serve_state second
+  expect_pass "output: reads it again on the next call" '"value": "second"' output --terraform-dir "${tmp}/remote"
+}
+
+web=$(docker run -d --rm busybox:1.38 sh -c 'mkdir /www && echo ok >/www/index.html && exec httpd -f -h /www')
+web_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${web}")
+
+# The first call builds the module once, the others find it in the cache.
+version_checks
+plan_checks &
+lifecycle_checks &
+targets_checks &
+cache_checks &
+extra_files_checks &
+resolver_checks &
+web_checks &
+wait
+trap - ERR
+[ ! -e "${tmp}/failed" ]

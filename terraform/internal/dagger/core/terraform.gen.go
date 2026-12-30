@@ -11,14 +11,13 @@ import (
 
 // TerraformOpts contains options for Query.Terraform
 type TerraformOpts struct {
-	// Base image the Terraform binary is installed into
-	//
-	// Default: "cgr.dev/chainguard/wolfi-base:latest"
+	// Base image the Terraform binary is copied into, defaults to Alpine. It
+	// needs apk
 	BaseImage string
-	// Terraform version to install (from releases.hashicorp.com)
+	// Terraform version, a tag of the hashicorp/terraform image
 	// renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.*)$
 	//
-	// Default: "1.16.5"
+	// Default: "1.17.3"
 	TerraformVersion string
 }
 
@@ -70,22 +69,24 @@ func (r *Terraform) BaseImage(ctx context.Context) (string, error) {
 
 // TerraformExecuteOpts contains options for Terraform.Execute
 type TerraformExecuteOpts struct {
-
+	// init, plan, apply or destroy
+	//
 	// Default: "apply"
 	Operation string
-	// e.g., "name=patrick,food=schnitzel"
+	// Comma-separated, e.g. "name=patrick,food=schnitzel". They show up in logs
+	// and a value cannot contain a comma, secretJsonVariables has neither limit
 	Variables string
 	// AWS S3/MinIO credentials
 	AwsAccessKeyID *Secret
 
 	AwsSecretAccessKey *Secret
-
+	// Variables as a JSON file, mounted as terraform.tfvars.json
 	SecretJSONVariables *Secret
-	// vaultRoleID
+	// Role ID of a Vault AppRole, as VAULT_ROLE_ID
 	VaultRoleID *Secret
-	// vaultSecretID
+	// Secret ID of a Vault AppRole, as VAULT_SECRET_ID
 	VaultSecretID *Secret
-	// vaultToken
+	// Vault token, as VAULT_TOKEN
 	VaultToken *Secret
 	// Vault address (e.g. "https://vault.example.com")
 	VaultAddr string
@@ -132,6 +133,12 @@ type TerraformExecuteOpts struct {
 	CaCerts []*File
 }
 
+// Execute runs terraform init and then the operation. It runs on every call, also
+// with the same input: the state and the real world may have changed. Returns
+// the directory with everything Terraform wrote, e.g. a local state.
+//
+// A local state is lost when an apply fails halfway, as a failed call returns
+// nothing. Use a remote backend for anything that matters.
 func (r *Terraform) Execute(terraformDir *Directory, opts ...TerraformExecuteOpts) *Directory {
 	assertNotNil("terraformDir", terraformDir)
 	q := r.query.Select("execute")
@@ -291,6 +298,8 @@ type TerraformOutputOpts struct {
 	ExtraFiles []*File
 }
 
+// Output returns the outputs of the state as JSON, sensitive ones included. The
+// state is read on every call.
 func (r *Terraform) Output(ctx context.Context, terraformDir *Directory, opts ...TerraformOutputOpts) (string, error) {
 	assertNotNil("terraformDir", terraformDir)
 	if r.output != nil {
@@ -343,6 +352,7 @@ func (r *Terraform) TerraformVersion(ctx context.Context) (string, error) {
 	return response, q.Execute(ctx)
 }
 
+// Version returns the output of terraform version.
 func (r *Terraform) Version(ctx context.Context) (string, error) {
 	if r.version != nil {
 		return *r.version, nil

@@ -143,11 +143,11 @@ export --path=~/tmp/dagger/tests/terraform/
 
 ```bash
 # RUN TERRAFORM APPLY AND EXPORTS DIR w/ STATE + MOUNT SECRETS FILE
-# SECRETS FILE MUST EXIST UNECRYPTED ON FS
+# SECRETS FILE MUST EXIST UNENCRYPTED ON FS, --variables HAS PRIORITY OVER IT
 dagger call -m terraform \
 execute \
 --terraform-dir tests/terraform \
---variables "name=patrick" \ # HIGHEST VAR PRIORITY
+--variables "name=patrick" \
 --secret-json-variables file://tests/terraform/terraform.tfvars.json \
 --operation apply \
 -vv --progress plain \

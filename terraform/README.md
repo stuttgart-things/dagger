@@ -64,14 +64,30 @@ task test-terraform
 
 ### Terraform version
 
-The module installs Terraform **1.16.5** by default. Renovate bumps it
-through the `// renovate:` annotations in `main.go` and `container.go`. Pin
-another version with the constructor argument:
+The default is pinned in the module and bumped by Renovate. The binary comes
+from the `hashicorp/terraform` image, on top of Alpine with `curl`, `git`, `jq`
+and `unzip` for `local-exec`. Another version, or another base image that has
+`apk`:
 
 ```bash
-dagger call -m terraform version --progress plain                               # Terraform v1.16.5
-dagger call -m terraform --terraform-version 1.15.9 version --progress plain    # Terraform v1.15.9
+dagger call -m terraform version
+dagger call -m terraform --terraform-version 1.15.9 version
+dagger call -m terraform --base-image cgr.dev/chainguard/wolfi-base:latest version
 ```
+
+Terraform refuses a state that a newer version has written. Whoever shares a
+state with other tools or an older release of this module has to update them
+too, or pin `--terraform-version`.
+
+### Every call runs
+
+`execute` and `output` are never answered from the cache, also when nothing in
+the call has changed: the state and the real world may have. In Go code,
+`execute` runs once, no matter how often its result is read.
+
+A failed call returns no directory. When an apply without a remote backend
+fails halfway, its local state is lost, so use a remote backend for anything
+that matters.
 
 ### Names the engine cannot resolve (lab zones, split DNS)
 
@@ -244,7 +260,8 @@ dagger call -m terraform output \
 
 Variables are processed in the following priority order (highest to lowest):
 
-1. `--variables` parameter (command line)
+1. `--variables` parameter (command line). A value cannot contain a comma and
+   shows up in logs, so lists and secrets belong into the JSON file
 2. `--secret-json-variables` parameter (JSON file)
 3. Environment variables
 4. Terraform default values
