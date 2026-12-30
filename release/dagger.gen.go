@@ -262,7 +262,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("DeleteTag",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("DeleteTag deletes a tag from the remote \"origin\" and returns the repository\nwithout it. GitHub turns a release of that tag into a draft.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("delete.go", 20, 1)).
 							WithArg("releaseTag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag to delete, e.g. v1.0.0", SourceMap: dag.SourceMap("delete.go", 23, 2)}).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Repository with the remote \"origin\", including .git", SourceMap: dag.SourceMap("delete.go", 25, 2)}).

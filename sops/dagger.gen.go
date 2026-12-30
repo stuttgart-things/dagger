@@ -403,8 +403,8 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("AgePublicKey",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("AgePublicKey derives the public key (age1...) from an AGE private key\n(`age-keygen -y`).").
-							WithSourceMap(dag.SourceMap("keygen.go", 62, 1)).
-							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key (AGE-SECRET-KEY-1...) or a key file with comments", SourceMap: dag.SourceMap("keygen.go", 65, 2)})).
+							WithSourceMap(dag.SourceMap("keygen.go", 63, 1)).
+							WithArg("ageKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "AGE private key (AGE-SECRET-KEY-1...) or a key file with comments", SourceMap: dag.SourceMap("keygen.go", 66, 2)})).
 					WithFunction(
 						dag.Function("Decrypt",
 							dag.TypeDef().WithObject("File")).
@@ -428,10 +428,10 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					WithFunction(
 						dag.Function("GenerateAgeKey",
 							dag.TypeDef().WithObject("File")).
-							WithDescription("GenerateAgeKey generates a new AGE key pair.\nReturns the key file containing both the public key (in a comment) and the private key.\n\nNever cached: with Dagger's function and exec cache, every call on the same\nengine used to return the same private key.").
+							WithDescription("GenerateAgeKey generates a new AGE key pair.\nReturns the key file containing both the public key (in a comment) and the private key.\n\nNever cached: with Dagger's function and exec cache, every call on the same\nengine used to return the same private key. In Go, call Sync on the result\nbefore reading it more than once, or every read returns another key.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("keygen.go", 21, 1)).
-							WithArg("postQuantum", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Generate a post-quantum key, as age-keygen does since age 1.4. Whatever\nencrypts or decrypts with it, e.g. Flux, has to know age 1.3 or later", SourceMap: dag.SourceMap("keygen.go", 25, 2)})).
+							WithSourceMap(dag.SourceMap("keygen.go", 22, 1)).
+							WithArg("postQuantum", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Generate a post-quantum key, as age-keygen does since age 1.4. Whatever\nencrypts or decrypts with it, e.g. Flux, has to know age 1.3 or later", SourceMap: dag.SourceMap("keygen.go", 26, 2)})).
 					WithFunction(
 						dag.Function("GenerateSopsConfig",
 							dag.TypeDef().WithObject("File")).

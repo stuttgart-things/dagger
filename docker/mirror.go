@@ -77,7 +77,7 @@ fi
 
 // MirrorApkPackages downloads Alpine packages with all dependencies and
 // returns them as a zip archive that apk can install from without a network.
-// +cache="never"
+// +cache="session"
 func (m *Docker) MirrorApkPackages(
 	ctx context.Context,
 	// Alpine-based image, its Alpine version decides about the packages

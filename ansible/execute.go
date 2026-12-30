@@ -190,7 +190,7 @@ func (m *Ansible) Execute(
 // ExecuteAndExport runs Ansible playbooks and exports specified files from the container.
 // Returns a flat directory containing the exported files (using basenames). The
 // playbooks run on every call.
-// +cache="never"
+// +cache="session"
 func (m *Ansible) ExecuteAndExport(
 	ctx context.Context,
 	// Comma-separated list of playbooks: paths in src, or names of playbooks in

@@ -9,7 +9,7 @@ import (
 
 // Release releases with goreleaser and returns its log. If it fails, the error
 // contains the log.
-// +cache="never"
+// +cache="session"
 func (m *Go) Release(
 	ctx context.Context,
 	// Repository to release, including .git with all tags

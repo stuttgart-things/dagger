@@ -74,6 +74,10 @@ jobs:
           echo "*/dagger-module.toml."
           exit 1
 
+      # Such a function would run again for every query on its result.
+      - name: No function that returns an object is marked +cache="never"
+        run: python3 tests/check-cache-policy.py
+
   detect-modules:
     name: Detect changed modules
     runs-on: ubuntu-latest

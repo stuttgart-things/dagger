@@ -495,7 +495,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("BuildSyncExport",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("BuildSyncExport builds a site, copies a bucket to images/ and points links\nto that bucket at the local copies").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("export.go", 62, 1)).
 							WithArg("name", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Name of the site and of its Hugo module", SourceMap: dag.SourceMap("export.go", 64, 2)}).
 							WithArg("config", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Hugo configuration (hugo.toml)", SourceMap: dag.SourceMap("export.go", 66, 2)}).
@@ -545,7 +545,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("SyncMinioBucket",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("SyncMinioBucket returns the content of a bucket on MinIO or another S3\ncompatible storage").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("export.go", 106, 1)).
 							WithArg("endpoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "S3 endpoint; https is assumed when it has no scheme", SourceMap: dag.SourceMap("export.go", 108, 2)}).
 							WithArg("accessKey", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "S3 access key", SourceMap: dag.SourceMap("export.go", 110, 2)}).

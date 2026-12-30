@@ -567,7 +567,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("ExecuteAndExport",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("ExecuteAndExport runs Ansible playbooks and exports specified files from the container.\nReturns a flat directory containing the exported files (using basenames). The\nplaybooks run on every call.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("execute.go", 194, 1)).
 							WithArg("playbooks", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of playbooks: paths in src, or names of playbooks in\na collection", SourceMap: dag.SourceMap("execute.go", 198, 2)}).
 							WithArg("exportPaths", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Comma-separated list of file paths to export from the container", SourceMap: dag.SourceMap("execute.go", 200, 2)}).
@@ -599,7 +599,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("InitCollection",
 							dag.TypeDef().WithObject("CollectionResult")).
 							WithDescription("InitCollection creates the structure of an Ansible collection from the YAML\nfiles in src.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("collection.go", 34, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("collection.go", 36, 2)}).
 							WithArg("version", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Collection version. src is a plain directory with no git history, so the\ncaller has to supply it. Falls back to one from the current time,\nYY.MMDD.<minute of the day>", SourceMap: dag.SourceMap("collection.go", 41, 2)})).
@@ -614,7 +614,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("RunCollectionBuildPipeline",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("RunCollectionBuildPipeline creates a collection from the YAML files in src\nand builds it. Returns the collection with the archive (.tar.gz) in it.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("pipeline.go", 12, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{SourceMap: dag.SourceMap("pipeline.go", 14, 2)}).
 							WithArg("ansibleVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "The Ansible version, defaults to defaultAnsibleVersion", SourceMap: dag.SourceMap("pipeline.go", 17, 2)}).

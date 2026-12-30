@@ -703,7 +703,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("CheckDatastores",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("CheckDatastores returns a file with the datastores, their size and free space.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("vcenter.go", 104, 1)).
 							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of vCenter", SourceMap: dag.SourceMap("vcenter.go", 107, 2)}).
 							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "User for vCenter", SourceMap: dag.SourceMap("vcenter.go", 109, 2)}).
@@ -713,7 +713,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("CheckNetworks",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("CheckNetworks returns a file with the networks and their types.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("vcenter.go", 122, 1)).
 							WithArg("vcenter", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "URL of vCenter", SourceMap: dag.SourceMap("vcenter.go", 125, 2)}).
 							WithArg("username", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "User for vCenter", SourceMap: dag.SourceMap("vcenter.go", 127, 2)}).

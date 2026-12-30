@@ -333,7 +333,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("Sbom",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("Sbom writes a bill of materials for one platform of an image in a registry.\n\nThe image needs a digest, because a tag can point at another image tomorrow.\nThe digest function of the crane module resolves one. For the other platforms\nof an image, call it again.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("sbom.go", 27, 1)).
 							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image with its digest, e.g. ghcr.io/stuttgart-things/app@sha256:...", SourceMap: dag.SourceMap("sbom.go", 30, 2)}).
 							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("sbom.go", 33, 2)}).
@@ -345,7 +345,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("ScanFilesystem",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("ScanFilesystem scans a directory and returns the JSON report of trivy. Its\nParsedSummary has one line per vulnerability of a dependency and per secret.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("scan.go", 62, 1)).
 							WithArg("src", dag.TypeDef().WithObject("Directory"), dagger.FunctionWithArgOpts{Description: "Directory to scan", SourceMap: dag.SourceMap("scan.go", 65, 2)}).
 							WithArg("severity", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Severities, separated by commas: UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL", SourceMap: dag.SourceMap("scan.go", 69, 2), DefaultValue: dagger.JSON("\"HIGH,CRITICAL\"")}).
@@ -356,7 +356,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("ScanImage",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("ScanImage scans an image in a registry and returns the JSON report of trivy.\nIts ParsedSummary has one line per vulnerability.\n\nSecrets in the image are in the report, but not in the summary, and they do\nnot fail the call.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("scan.go", 17, 1)).
 							WithArg("imageRef", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Image, e.g. ghcr.io/stuttgart-things/app:1.0.0", SourceMap: dag.SourceMap("scan.go", 20, 2)}).
 							WithArg("registryUser", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User for the registry", SourceMap: dag.SourceMap("scan.go", 23, 2)}).

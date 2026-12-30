@@ -58,7 +58,7 @@ func (m *Hugo) BuildAndExport(
 
 // BuildSyncExport builds a site, copies a bucket to images/ and points links
 // to that bucket at the local copies
-// +cache="never"
+// +cache="session"
 func (m *Hugo) BuildSyncExport(
 	// Name of the site and of its Hugo module
 	name string,
@@ -102,7 +102,7 @@ func (m *Hugo) BuildSyncExport(
 
 // SyncMinioBucket returns the content of a bucket on MinIO or another S3
 // compatible storage
-// +cache="never"
+// +cache="session"
 func (m *Hugo) SyncMinioBucket(
 	// S3 endpoint; https is assumed when it has no scheme
 	endpoint string,

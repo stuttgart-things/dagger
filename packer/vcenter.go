@@ -100,7 +100,7 @@ func govcArgs(operation, source, target string) ([]string, error) {
 
 // CheckDatastores returns a file with the datastores, their size and free space.
 //
-// +cache="never"
+// +cache="session"
 func (m *Packer) CheckDatastores(
 	ctx context.Context,
 	// URL of vCenter
@@ -118,7 +118,7 @@ func (m *Packer) CheckDatastores(
 
 // CheckNetworks returns a file with the networks and their types.
 //
-// +cache="never"
+// +cache="session"
 func (m *Packer) CheckNetworks(
 	ctx context.Context,
 	// URL of vCenter

@@ -58,7 +58,7 @@ var reportExtensions = map[string]string{
 // gate. The scan of the second call comes from the layer cache.
 //
 // The function itself is never cached, otherwise noCache would have no effect.
-// +cache="never"
+// +cache="session"
 func (m *Go) Govulncheck(
 	ctx context.Context,
 	// Directory with the go.mod

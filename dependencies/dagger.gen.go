@@ -308,7 +308,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("ApplyAnsibleUpdates",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("ApplyAnsibleUpdates updates all collections and returns the changed\nrequirements file.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("ansible.go", 69, 1)).
 							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Requirements file to update", SourceMap: dag.SourceMap("ansible.go", 72, 2)}).
 							WithArg("githubToken", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "GitHub token, for private repositories and a higher rate limit", SourceMap: dag.SourceMap("ansible.go", 75, 2)})).
@@ -333,7 +333,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("UpdateAnsibleRequirementsAndApply",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("UpdateAnsibleRequirementsAndApply updates the given collections and returns\nthe changed requirements file.").
-							WithCachePolicy(dagger.FunctionCachePolicyNever).
+							WithCachePolicy(dagger.FunctionCachePolicyPerSession).
 							WithSourceMap(dag.SourceMap("ansible.go", 37, 1)).
 							WithArg("requirementsFile", dag.TypeDef().WithObject("File"), dagger.FunctionWithArgOpts{Description: "Requirements file to update", SourceMap: dag.SourceMap("ansible.go", 40, 2)}).
 							WithArg("collectionsToUpdate", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Collections to update, separated by commas, or \"all\". Collections from\nGitHub releases go by the file name without version, e.g. sthings-baseos", SourceMap: dag.SourceMap("ansible.go", 43, 2)}).

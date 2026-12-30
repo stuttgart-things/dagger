@@ -23,7 +23,7 @@ var sbomFiles = map[string]string{
 // The image needs a digest, because a tag can point at another image tomorrow.
 // The digest function of the crane module resolves one. For the other platforms
 // of an image, call it again.
-// +cache="never"
+// +cache="session"
 func (m *Trivy) Sbom(
 	ctx context.Context,
 	// Image with its digest, e.g. ghcr.io/stuttgart-things/app@sha256:...

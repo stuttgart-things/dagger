@@ -30,7 +30,7 @@ func (m *Ansible) build(src *dagger.Directory, ansibleVersion string) *dagger.Di
 
 // InitCollection creates the structure of an Ansible collection from the YAML
 // files in src.
-// +cache="never"
+// +cache="session"
 func (m *Ansible) InitCollection(
 	ctx context.Context,
 	src *dagger.Directory,

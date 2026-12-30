@@ -33,7 +33,7 @@ func (m *Dependencies) UpdateAnsibleRequirements(
 
 // UpdateAnsibleRequirementsAndApply updates the given collections and returns
 // the changed requirements file.
-// +cache="never"
+// +cache="session"
 func (m *Dependencies) UpdateAnsibleRequirementsAndApply(
 	ctx context.Context,
 	// Requirements file to update
@@ -65,7 +65,7 @@ func (m *Dependencies) UpdateAnsibleRequirementsAndApply(
 
 // ApplyAnsibleUpdates updates all collections and returns the changed
 // requirements file.
-// +cache="never"
+// +cache="session"
 func (m *Dependencies) ApplyAnsibleUpdates(
 	ctx context.Context,
 	// Requirements file to update

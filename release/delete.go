@@ -16,7 +16,7 @@ exit $rc
 
 // DeleteTag deletes a tag from the remote "origin" and returns the repository
 // without it. GitHub turns a release of that tag into a draft.
-// +cache="never"
+// +cache="session"
 func (m *Release) DeleteTag(
 	ctx context.Context,
 	// Tag to delete, e.g. v1.0.0
