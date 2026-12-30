@@ -1,3 +1,279 @@
+# [1.0.0](https://github.com/stuttgart-things/dagger/compare/v0.143.1...v1.0.0) (2026-12-30)
+
+
+* feat!: migrate ansible, cosign, crossplane, sops, techdocs and terraform to Dagger 1.0 ([#449](https://github.com/stuttgart-things/dagger/issues/449)) ([7930e5b](https://github.com/stuttgart-things/dagger/commit/7930e5bd19f028dfc56d00aa22f62f43add9cb4a))
+* feat!: migrate helm, linting, argocd, go, homerun, hugo and oci to Dagger 1.0 ([#450](https://github.com/stuttgart-things/dagger/issues/450)) ([016750d](https://github.com/stuttgart-things/dagger/commit/016750d78f394c7c9a783fca33879d57af2abccd))
+* feat!: migrate the remaining 17 modules to Dagger 1.0 ([#452](https://github.com/stuttgart-things/dagger/issues/452)) ([3c73fc0](https://github.com/stuttgart-things/dagger/commit/3c73fc0f44b9fc5ce5baa3367300fbe2768722b0))
+* feat!: prepare the repo for Dagger 1.0 ([#446](https://github.com/stuttgart-things/dagger/issues/446)) ([4c13cc5](https://github.com/stuttgart-things/dagger/commit/4c13cc59127a91ca9c214c71d9d90d3ffede2004))
+* feat(ansible)!: run playbooks on every call, and use Ansible 15 ([#494](https://github.com/stuttgart-things/dagger/issues/494)) ([b29e408](https://github.com/stuttgart-things/dagger/commit/b29e408b335db6337280fe1309a8341ce57f3fd2))
+* feat(argocd)!: fix the broken container and do not log in to untrusted servers ([#475](https://github.com/stuttgart-things/dagger/issues/475)) ([1650304](https://github.com/stuttgart-things/dagger/commit/16503047a9a706c115ca437d4c8dc451e682f21a)), closes [argocd#41](https://github.com/argocd/issues/41)
+* feat(clusterbook)!: report failed DNS records and add renew-ip ([#472](https://github.com/stuttgart-things/dagger/issues/472)) ([5b76fb0](https://github.com/stuttgart-things/dagger/commit/5b76fb096f7da629b3745d66f2493b21556c1a7b))
+* feat(crane)!: never serve copies from the cache, and retry transient errors ([#480](https://github.com/stuttgart-things/dagger/issues/480)) ([9a3177d](https://github.com/stuttgart-things/dagger/commit/9a3177d98cbe0e914cd2d6a6b5ef13b2a1a3886f)), closes [#386](https://github.com/stuttgart-things/dagger/issues/386)
+* feat(crossplane)!: fix functions that crashed, and never serve pushes from the cache ([#482](https://github.com/stuttgart-things/dagger/issues/482)) ([5fdc2de](https://github.com/stuttgart-things/dagger/commit/5fdc2de551b5fd027cbc9e79652afc5e08cdf43f))
+* feat(dependencies)!: report failed lookups instead of "no updates" ([#471](https://github.com/stuttgart-things/dagger/issues/471)) ([003dc76](https://github.com/stuttgart-things/dagger/commit/003dc7655cc1b9181db5262ee4d60032b150c8a8))
+* feat(docker)!: build arguments, and never serve pushes from the cache ([#470](https://github.com/stuttgart-things/dagger/issues/470)) ([2ad45fd](https://github.com/stuttgart-things/dagger/commit/2ad45fd078843da59861de0aae758a6b92a48478)), closes [#231](https://github.com/stuttgart-things/dagger/issues/231)
+* feat(flux)!: remove the module in favour of oci ([#466](https://github.com/stuttgart-things/dagger/issues/466)) ([a957404](https://github.com/stuttgart-things/dagger/commit/a957404652bdf66e126760d0cb34e2252b3f30d2)), closes [#465](https://github.com/stuttgart-things/dagger/issues/465) [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(flux)!: update to Flux 2.10 and return the pushed references ([#457](https://github.com/stuttgart-things/dagger/issues/457)) ([63623b5](https://github.com/stuttgart-things/dagger/commit/63623b514d8eff22aa4eb87822f9ccd36332ba28)), closes [#455](https://github.com/stuttgart-things/dagger/issues/455) [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(git)!: fail if the branch to create already exists ([#464](https://github.com/stuttgart-things/dagger/issues/464)) ([29208dd](https://github.com/stuttgart-things/dagger/commit/29208ddcd69e73e11d4c039424a4a2b1dd46d735)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(git)!: never serve writes from the cache ([#462](https://github.com/stuttgart-things/dagger/issues/462)) ([153c32d](https://github.com/stuttgart-things/dagger/commit/153c32d27831cd39fa8ba70f126e5e40a3c9909d)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(gitlab)!: read all pages and fix waiting for pipelines ([#461](https://github.com/stuttgart-things/dagger/issues/461)) ([42aefae](https://github.com/stuttgart-things/dagger/commit/42aefaefe831efdcf3deaec49dcc5c17bd374ec4)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(go)!: report failed releases and scans, never push from the cache ([#473](https://github.com/stuttgart-things/dagger/issues/473)) ([dc707dc](https://github.com/stuttgart-things/dagger/commit/dc707dc3e88b10f077d4a3b0d51f0295e96f5d9d))
+* feat(helm)!: never serve deployments and pushes from the cache ([#467](https://github.com/stuttgart-things/dagger/issues/467)) ([a0255d5](https://github.com/stuttgart-things/dagger/commit/a0255d5ac05063ca0139cbc3087a74a8123d98f2)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444) [#463](https://github.com/stuttgart-things/dagger/issues/463)
+* feat(hugo)!: pin Hugo and the theme and fix builds with current Hugo ([#456](https://github.com/stuttgart-things/dagger/issues/456)) ([9257407](https://github.com/stuttgart-things/dagger/commit/9257407b2e56615b6510659de0fd70b78d346b64)), closes [#311](https://github.com/stuttgart-things/dagger/issues/311) [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(kcl)!: do not damage the output, and never serve pushes from the cache ([#479](https://github.com/stuttgart-things/dagger/issues/479)) ([b655308](https://github.com/stuttgart-things/dagger/commit/b655308aafbae7e1a3b9770e032232db390cd8e9))
+* feat(kubernetes)!: report failures and never serve calls from the cache ([#468](https://github.com/stuttgart-things/dagger/issues/468)) ([8cb5771](https://github.com/stuttgart-things/dagger/commit/8cb5771007fbdfd43ca3a527e274d90fb4495010)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444) [#463](https://github.com/stuttgart-things/dagger/issues/463)
+* feat(kyverno)!: migrate to Dagger 1.0 ([#447](https://github.com/stuttgart-things/dagger/issues/447)) ([09b9a11](https://github.com/stuttgart-things/dagger/commit/09b9a11e1bde1c2ca0bf26c99ad0b107ad38f16f))
+* feat(kyverno)!: update to Kyverno 1.20 and return validate results ([#448](https://github.com/stuttgart-things/dagger/issues/448)) ([61e545c](https://github.com/stuttgart-things/dagger/commit/61e545c5acf98313ec9d8bf1d42608ca3aa73c9c))
+* feat(kyverno)!: validate fails if nothing is checked, and reads subdirectories ([#490](https://github.com/stuttgart-things/dagger/issues/490)) ([ca5bd81](https://github.com/stuttgart-things/dagger/commit/ca5bd81944fe7b7e6f1cfdd53586303d916fb23c))
+* feat(linting)!: report linters that could not run, add gates and a timeout ([#474](https://github.com/stuttgart-things/dagger/issues/474)) ([6b92715](https://github.com/stuttgart-things/dagger/commit/6b9271503913a9ea51e604feb3bd7eb27f0304ab)), closes [#385](https://github.com/stuttgart-things/dagger/issues/385)
+* feat(oci)!: fix pushes that did nothing and take over the flux module's code ([#465](https://github.com/stuttgart-things/dagger/issues/465)) ([b0149a3](https://github.com/stuttgart-things/dagger/commit/b0149a3b3759b2f1188510c70ce812a5f4edddce)), closes [#458](https://github.com/stuttgart-things/dagger/issues/458) [#444](https://github.com/stuttgart-things/dagger/issues/444) [#463](https://github.com/stuttgart-things/dagger/issues/463)
+* feat(packer)!: fail if a build fails, and never serve builds from the cache ([#485](https://github.com/stuttgart-things/dagger/issues/485)) ([70a6cfd](https://github.com/stuttgart-things/dagger/commit/70a6cfd1c3aec03467a18095998156244d3c5231))
+* feat(python)!: fail if nothing is scanned, and never serve pushes from the cache ([#484](https://github.com/stuttgart-things/dagger/issues/484)) ([95e46e6](https://github.com/stuttgart-things/dagger/commit/95e46e60fecda554c40c7cb54df5e127320f75e4))
+* feat(release)!: never serve releases from the cache ([#469](https://github.com/stuttgart-things/dagger/issues/469)) ([f846dac](https://github.com/stuttgart-things/dagger/commit/f846dac59027e8de162aadb948d03f651995359e))
+* feat(slidev)!: pin Slidev and fix decks with mdc ([#459](https://github.com/stuttgart-things/dagger/issues/459)) ([ac63bc8](https://github.com/stuttgart-things/dagger/commit/ac63bc8f321ce7b0f48a996f68288446ada038b9)), closes [#454](https://github.com/stuttgart-things/dagger/issues/454) [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* feat(trivy)!: never serve scans from the cache, and add --ignore-unfixed ([#481](https://github.com/stuttgart-things/dagger/issues/481)) ([bc55519](https://github.com/stuttgart-things/dagger/commit/bc55519b2bccd3978e2346d598a48bed85a1b234)), closes [#386](https://github.com/stuttgart-things/dagger/issues/386)
+* feat(vault)!: remove the module ([#477](https://github.com/stuttgart-things/dagger/issues/477)) ([b43bcf0](https://github.com/stuttgart-things/dagger/commit/b43bcf0e96611c8ec32ea069ac4187eac6adcfd2)), closes [#432](https://github.com/stuttgart-things/dagger/issues/432)
+* fix(homerun)!: return a new password every time, and use the port in run-redis ([#486](https://github.com/stuttgart-things/dagger/issues/486)) ([61c2200](https://github.com/stuttgart-things/dagger/commit/61c2200910e845b4626ff1cfdff193e927bb6e51))
+
+
+### Bug Fixes
+
+* **gitlab:** pin the alpine/git image ([#453](https://github.com/stuttgart-things/dagger/issues/453)) ([7bb7c2d](https://github.com/stuttgart-things/dagger/commit/7bb7c2d2aff2e0484c62d8b2ad49532e22dba8f1)), closes [#444](https://github.com/stuttgart-things/dagger/issues/444)
+* **pvectl:** never serve results from the cache, and use pvectl 0.6.4 ([#487](https://github.com/stuttgart-things/dagger/issues/487)) ([25e3b52](https://github.com/stuttgart-things/dagger/commit/25e3b525239e630e65bdd17712a450da0be1e48f))
+* resolve the golangci-lint findings that block CI on Dagger 1.0 ([#460](https://github.com/stuttgart-things/dagger/issues/460)) ([6dfa488](https://github.com/stuttgart-things/dagger/commit/6dfa4883c84e91f2e8699148dc6e8d7f0d680ebc)), closes [#456](https://github.com/stuttgart-things/dagger/issues/456) [#453](https://github.com/stuttgart-things/dagger/issues/453) [#456](https://github.com/stuttgart-things/dagger/issues/456)
+* run functions that return files once per call ([#495](https://github.com/stuttgart-things/dagger/issues/495)) ([68eb652](https://github.com/stuttgart-things/dagger/commit/68eb6525c4d852d56189a057bb8fba0b94c314b0))
+* **techdocs:** publish in every run, and use techdocs-core 2.0 ([#492](https://github.com/stuttgart-things/dagger/issues/492)) ([868418e](https://github.com/stuttgart-things/dagger/commit/868418e3fc752e2a5b734fdad042e5d2e5b6a40f))
+
+
+### Features
+
+* **cosign:** retry image pulls and verifications, and use cosign 2.6.6 ([#489](https://github.com/stuttgart-things/dagger/issues/489)) ([e3c2628](https://github.com/stuttgart-things/dagger/commit/e3c2628e315ac809758bc85a7e6fb7c4b1913f08))
+* **sops:** add post-quantum keys and --file-path, and use the image of sops ([#491](https://github.com/stuttgart-things/dagger/issues/491)) ([a898cf1](https://github.com/stuttgart-things/dagger/commit/a898cf1026ef219bb626052b3bcc31387a578376))
+* **templating:** read URLs again in every run, and add sprig to render-inline ([#483](https://github.com/stuttgart-things/dagger/issues/483)) ([ac27d3c](https://github.com/stuttgart-things/dagger/commit/ac27d3cc3e8293f41d81886f19703c121c94765d))
+* **terraform:** run on every call, and use Terraform 1.17 ([#496](https://github.com/stuttgart-things/dagger/issues/496)) ([3a6684a](https://github.com/stuttgart-things/dagger/commit/3a6684a213c4a92640683e9a9564bd7aa9567122))
+
+
+### BREAKING CHANGES
+
+* the constructor arguments ansibleContainer and
+githubContainer are gone, they had no effect. Calls that did nothing or
+dropped files, such as an empty list of playbooks or invalid YAML in a
+collection, fail now.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* validate is an error if there is no policy or no resource. It
+checks resources in subdirectories, which were skipped silently, so a file
+there that is not a Kubernetes resource is an error.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* generate-password returns as many characters as --length says.
+Passwords with spaces, quotes or one of \ * ? [ are an error. redis-cli returns
+a container and needs terminal to open it.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* bake returns an error if the build fails, instead of a text
+that starts with BUILD FAILED. The default is Packer 1.16.3. The output of
+check-networks is a list with type and path. The function base-image is removed.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* The defaults are Python 3.14, ruff 0.17.8 and bandit 1.9.4.
+security-scan fails if the path does not exist. build-and-push-image fails if
+only one of --username and --token is set.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* verify fails without examples/xr*.yaml instead of passing.
+push returns the reference with its digest instead of the output of
+crossplane. The function constructor is replaced by --xplane-container.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+* feat(crossplane)!: raise Crossplane to 2.5 and remove the init functions
+
+The defaults are now CLI v2.5.1 and core v2.5.0. init-package and
+init-custom-package are removed: init-custom-package created files with empty
+fields, and nobody calls them.
+* init-package and init-custom-package are removed.
+Compositions are rendered with core v2.5.0. Use --cli-version and
+--core-version to select other versions.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+* a registry user without a password, or the other way round,
+is an error instead of being ignored. ParsedSummary is [] instead of null
+without findings.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+* test(trivy): use cp -R
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+* a username without a password, or the other way round, is an
+error instead of being ignored. copy returns the reference of the target
+instead of nothing. base-image is gone, it could not be set.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+* docs(crane): remove outdated examples
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+* create-kubeconfig-secret is gone, it never worked, use that of
+the kubernetes module. convert-crd-to-directory and test-kcl are gone. The
+output of run changes where it was damaged. A configuration without resources
+is an error for render-kustomize-base, render-install-yaml and
+push-kustomize-base.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+* docs(kcl): use an existing version in the example
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+* --base-image is gone. add-cluster fails for a server without
+TLS or with an invalid certificate, unless --plaintext or --insecure is set.
+verify-catalog fails if any Application has the same name for every cluster,
+not only if all have.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* a linter that could not run is an error now, e.g. pre-commit
+for a source without .git. A --config-path that does not exist is an error,
+except for the default. validate-json-schema rejects empty files. The function
+base-image is gone.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* failed releases and scans are errors now. The module
+arguments --src, --go-lang-container, --ko-container, --go-lang-version and
+--variant and the functions src, go-lang-container and ko-container are gone,
+nothing used them. gosec comes from ghcr.io.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+* docs(go): fix the merge of the README
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+* the module vault is gone. Use WithSecretVariable for VAULT_ROLE_ID, VAULT_SECRET_ID and VAULT_ADDR.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* calls that succeeded despite a failed DNS record now fail.
+The address is saved in that case, reserve-ip can be called again.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* failed lookups, a failed Renovate run and collections that
+are not in the file are errors. Collections without an exact version are no
+longer changed. The report of update-ansible-requirements has a new format.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* --build-container and get-base-hadolint-container are gone,
+use --build-args and --hadolint-version. mirror-apk-packages no longer accepts
+the repository "testing", which never worked. lint fails if a finding reaches
+--threshold.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* --semantic-release-version is now an argument of the module
+instead of the functions and takes the version of semantic-release, not an
+image tag. --release-tag of delete-tag is required.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* command fails if kubectl fails, unless ignore-errors is
+set. additional-command now really filters, so a filter without output
+returns nothing. check-resource-status fails if the cluster cannot answer.
+The read-only base-image field is gone.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* execute fails for unknown operations instead of installing
+the chart. The read-only base-image field is gone.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* The flux module is gone. Use oci: push-artifact and
+push-artifacts take the same parameters.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* test-push-artifact and test-push-artifacts are gone, a
+smoke test replaces them. The read-only base-image field is gone.
+push-artifacts returns one reference per line instead of the raw output of
+flux and ignores files next to the subdirectories.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* create-github-branch fails if the branch exists. Set
+if-exists to reset for the old behaviour, or to keep to commit on top.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* The read-only base-image field is gone.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* print-merge-request-file-changes returns the file contents
+instead of nothing. list-merge-requests returns all merge requests instead
+of the newest 20.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* The base-image field is gone. A theme given with --theme
+overrides the theme named in the slides, unless it is the default theme.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* push-artifacts returns one reference per line instead of
+the raw output of flux and ignores files next to the subdirectories. The
+base-image field is gone, the module uses the official Flux CLI image.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* In generated clients alias-name and insecure of
+sync-minio-bucket and build-sync-export are optional arguments now, and
+base-image is gone. CLI calls of the other functions are unchanged.
+hugo.toml files with languageCode need locale instead, because Hugo 0.173
+rejects the old key.
+
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+* these modules need a Dagger 1.0 CLI and engine.
+
+
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+Co-authored-by: Claude <noreply@anthropic.com>
+* these modules need a Dagger 1.0 CLI and engine.
+
+
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+Co-authored-by: Claude <noreply@anthropic.com>
+* these modules need a Dagger 1.0 CLI and engine.
+
+
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+Co-authored-by: Claude <noreply@anthropic.com>
+* the default CLI refuses kyverno.io/v1 policies; pin
+--kyverno-version 1.19.2 to keep running them. --base-image is gone.
+
+
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+Co-authored-by: Claude <noreply@anthropic.com>
+* kyverno needs a Dagger 1.0 CLI and engine.
+
+
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+Co-authored-by: Claude <noreply@anthropic.com>
+* linting no longer provides auto-fix-secrets.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+* ci: test modules with Dagger 1.0.0 and both config formats
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+* docs: use env:// for secrets and update the 1.0 migration rules
+
+Dagger CLI 1.0 rejects the env:NAME short form.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
+* fix(sops): use file:// for secret files in smoke test and docs
+
+Dagger CLI 1.0 rejects the file:PATH short form like env:NAME.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01HLoEB5trfWQfje5DBJBZAo
+
 ## [0.143.1](https://github.com/stuttgart-things/dagger/compare/v0.143.0...v0.143.1) (2026-12-29)
 
 
