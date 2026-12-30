@@ -11,6 +11,10 @@ import (
 
 type Git struct { // git (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	addFileToGithubBranch    *string
 	addFilesToGithubBranch   *string
@@ -27,11 +31,20 @@ type Git struct { // git (../../../../:0:0)
 func (r *Git) WithGraphQLQuery(q *querybuilder.Selection) *Git {
 	return &Git{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
 }
 
-// GitAddFileToGithubBranchOpts contains options for Git.AddFileToGithubBranch
-type GitAddFileToGithubBranchOpts struct {
+// withLoadedID is the Git that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Git) withLoadedID(q *querybuilder.Selection, id ID) *Git {
+	return &Git{query: q, id: &id}
+}
+
+// GitAddFileToGitHubBranchOpts contains options for Git.AddFileToGitHubBranch
+type GitAddFileToGitHubBranchOpts struct {
 	// Git author name
 	//
 	// Default: "Dagger Bot"
@@ -46,7 +59,7 @@ type GitAddFileToGithubBranchOpts struct {
 // This is useful when you need to add or update individual files at precise locations
 // within the repository structure.
 // Returns the commit SHA of the created commit.
-func (r *Git) AddFileToGithubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceFile *File, destinationPath string, opts ...GitAddFileToGithubBranchOpts) (string, error) {
+func (r *Git) AddFileToGitHubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceFile *File, destinationPath string, opts ...GitAddFileToGitHubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	assertNotNil("sourceFile", sourceFile)
 	if r.addFileToGithubBranch != nil {
@@ -76,8 +89,8 @@ func (r *Git) AddFileToGithubBranch(ctx context.Context, repository string, bran
 	return response, q.Execute(ctx)
 }
 
-// GitAddFilesToGithubBranchOpts contains options for Git.AddFilesToGithubBranch
-type GitAddFilesToGithubBranchOpts struct {
+// GitAddFilesToGitHubBranchOpts contains options for Git.AddFilesToGitHubBranch
+type GitAddFilesToGitHubBranchOpts struct {
 	// Git author name
 	//
 	// Default: "Dagger Bot"
@@ -92,7 +105,7 @@ type GitAddFilesToGithubBranchOpts struct {
 // This allows you to place files at different locations within the repository structure.
 // Each file or directory is copied to its specified destination path before committing and pushing.
 // Returns the commit SHA of the created commit.
-func (r *Git) AddFilesToGithubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceDir *Directory, destinationPath string, opts ...GitAddFilesToGithubBranchOpts) (string, error) {
+func (r *Git) AddFilesToGitHubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceDir *Directory, destinationPath string, opts ...GitAddFilesToGitHubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	assertNotNil("sourceDir", sourceDir)
 	if r.addFilesToGithubBranch != nil {
@@ -122,8 +135,8 @@ func (r *Git) AddFilesToGithubBranch(ctx context.Context, repository string, bra
 	return response, q.Execute(ctx)
 }
 
-// GitAddFolderToGithubBranchOpts contains options for Git.AddFolderToGithubBranch
-type GitAddFolderToGithubBranchOpts struct {
+// GitAddFolderToGitHubBranchOpts contains options for Git.AddFolderToGitHubBranch
+type GitAddFolderToGitHubBranchOpts struct {
 	// Git author name
 	//
 	// Default: "Dagger Bot"
@@ -137,7 +150,7 @@ type GitAddFolderToGithubBranchOpts struct {
 // AddFolderToGithubBranch adds a folder to a specific path in a remote branch.
 // This allows you to place a directory and its contents at a specific location within
 // the repository structure. Returns the commit SHA of the created commit.
-func (r *Git) AddFolderToGithubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceDir *Directory, destinationPath string, opts ...GitAddFolderToGithubBranchOpts) (string, error) {
+func (r *Git) AddFolderToGitHubBranch(ctx context.Context, repository string, branch string, commitMessage string, token *Secret, sourceDir *Directory, destinationPath string, opts ...GitAddFolderToGitHubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	assertNotNil("sourceDir", sourceDir)
 	if r.addFolderToGithubBranch != nil {
@@ -167,8 +180,8 @@ func (r *Git) AddFolderToGithubBranch(ctx context.Context, repository string, br
 	return response, q.Execute(ctx)
 }
 
-// GitCloneGithubOpts contains options for Git.CloneGithub
-type GitCloneGithubOpts struct {
+// GitCloneGitHubOpts contains options for Git.CloneGitHub
+type GitCloneGitHubOpts struct {
 	// Branch or tag to check out
 	//
 	// Default: "main"
@@ -177,7 +190,7 @@ type GitCloneGithubOpts struct {
 
 // CloneGithub clones a GitHub repository and checks out the specified branch
 // or tag. Returns the repository with its full history.
-func (r *Git) CloneGithub(repository string, token *Secret, opts ...GitCloneGithubOpts) *Directory {
+func (r *Git) CloneGitHub(repository string, token *Secret, opts ...GitCloneGitHubOpts) *Directory {
 	assertNotNil("token", token)
 	q := r.query.Select("cloneGithub")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -190,12 +203,13 @@ func (r *Git) CloneGithub(repository string, token *Secret, opts ...GitCloneGith
 	q = q.Arg("token", token)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
-// GitCreateGithubBranchOpts contains options for Git.CreateGithubBranch
-type GitCreateGithubBranchOpts struct {
+// GitCreateGitHubBranchOpts contains options for Git.CreateGitHubBranch
+type GitCreateGitHubBranchOpts struct {
 	// Base branch to create from (e.g., "main", "develop")
 	//
 	// Default: "main"
@@ -210,7 +224,7 @@ type GitCreateGithubBranchOpts struct {
 // CreateGithubBranch creates a new branch in a GitHub repository based on an existing ref.
 // By default it fails if the branch already exists; see ifExists. Returns the
 // name of the branch.
-func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBranch string, token *Secret, opts ...GitCreateGithubBranchOpts) (string, error) {
+func (r *Git) CreateGitHubBranch(ctx context.Context, repository string, newBranch string, token *Secret, opts ...GitCreateGitHubBranchOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubBranch != nil {
 		return *r.createGithubBranch, nil
@@ -236,8 +250,8 @@ func (r *Git) CreateGithubBranch(ctx context.Context, repository string, newBran
 	return response, q.Execute(ctx)
 }
 
-// GitCreateGithubIssueOpts contains options for Git.CreateGithubIssue
-type GitCreateGithubIssueOpts struct {
+// GitCreateGitHubIssueOpts contains options for Git.CreateGitHubIssue
+type GitCreateGitHubIssueOpts struct {
 	// Not used anymore, kept for existing callers
 	//
 	// Default: "main"
@@ -250,7 +264,7 @@ type GitCreateGithubIssueOpts struct {
 
 // CreateGithubIssue creates a new GitHub issue in the specified repository.
 // Returns the URL of the created issue.
-func (r *Git) CreateGithubIssue(ctx context.Context, repository string, title string, body string, token *Secret, opts ...GitCreateGithubIssueOpts) (string, error) {
+func (r *Git) CreateGitHubIssue(ctx context.Context, repository string, title string, body string, token *Secret, opts ...GitCreateGitHubIssueOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubIssue != nil {
 		return *r.createGithubIssue, nil
@@ -281,8 +295,8 @@ func (r *Git) CreateGithubIssue(ctx context.Context, repository string, title st
 	return response, q.Execute(ctx)
 }
 
-// GitCreateGithubPullRequestOpts contains options for Git.CreateGithubPullRequest
-type GitCreateGithubPullRequestOpts struct {
+// GitCreateGitHubPullRequestOpts contains options for Git.CreateGitHubPullRequest
+type GitCreateGitHubPullRequestOpts struct {
 	// Base branch to merge into (e.g., "main", "develop")
 	//
 	// Default: "main"
@@ -296,7 +310,7 @@ type GitCreateGithubPullRequestOpts struct {
 // CreateGithubPullRequest creates a new pull request in a GitHub repository.
 // It uses the GitHub CLI to create a PR from the head branch to the base branch.
 // Returns the URL of the created pull request.
-func (r *Git) CreateGithubPullRequest(ctx context.Context, repository string, headBranch string, title string, body string, token *Secret, opts ...GitCreateGithubPullRequestOpts) (string, error) {
+func (r *Git) CreateGitHubPullRequest(ctx context.Context, repository string, headBranch string, title string, body string, token *Secret, opts ...GitCreateGitHubPullRequestOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.createGithubPullRequest != nil {
 		return *r.createGithubPullRequest, nil
@@ -330,7 +344,7 @@ func (r *Git) CreateGithubPullRequest(ctx context.Context, repository string, he
 
 // DeleteGithubBranch deletes a branch from a GitHub repository.
 // Returns a success message with the deleted branch name.
-func (r *Git) DeleteGithubBranch(ctx context.Context, repository string, branch string, token *Secret) (string, error) {
+func (r *Git) DeleteGitHubBranch(ctx context.Context, repository string, branch string, token *Secret) (string, error) {
 	assertNotNil("token", token)
 	if r.deleteGithubBranch != nil {
 		return *r.deleteGithubBranch, nil
@@ -356,7 +370,13 @@ func (r *Git) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -395,8 +415,8 @@ func (r *Git) UnmarshalJSON(bs []byte) error {
 	return nil
 }
 
-// GitListGithubWorkflowRunsOpts contains options for Git.ListGithubWorkflowRuns
-type GitListGithubWorkflowRunsOpts struct {
+// GitListGitHubWorkflowRunsOpts contains options for Git.ListGitHubWorkflowRuns
+type GitListGitHubWorkflowRunsOpts struct {
 	// Filter by branch
 	Branch string
 	// Filter by workflow run status (queued, in_progress, completed, requested, waiting)
@@ -411,7 +431,7 @@ type GitListGithubWorkflowRunsOpts struct {
 
 // ListGithubWorkflowRuns lists GitHub Actions workflow runs for a repository using the gh CLI.
 // Returns the workflow runs as a formatted table.
-func (r *Git) ListGithubWorkflowRuns(ctx context.Context, repository string, token *Secret, opts ...GitListGithubWorkflowRunsOpts) (string, error) {
+func (r *Git) ListGitHubWorkflowRuns(ctx context.Context, repository string, token *Secret, opts ...GitListGitHubWorkflowRunsOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.listGithubWorkflowRuns != nil {
 		return *r.listGithubWorkflowRuns, nil
@@ -447,7 +467,7 @@ func (r *Git) ListGithubWorkflowRuns(ctx context.Context, repository string, tok
 // WaitForGithubWorkflowRun waits for a GitHub Actions workflow run to complete
 // using gh run watch, then returns the final run state as JSON.
 // A failed run is not an error of this function: check "conclusion".
-func (r *Git) WaitForGithubWorkflowRun(ctx context.Context, repository string, runId string, token *Secret) (string, error) {
+func (r *Git) WaitForGitHubWorkflowRun(ctx context.Context, repository string, runId string, token *Secret) (string, error) {
 	assertNotNil("token", token)
 	if r.waitForGithubWorkflowRun != nil {
 		return *r.waitForGithubWorkflowRun, nil

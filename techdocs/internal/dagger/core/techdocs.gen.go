@@ -13,12 +13,17 @@ func (r *Query) Techdocs() *Techdocs { // techdocs (../../../../:0:0)
 	q := r.query.Select("techdocs")
 
 	return &Techdocs{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Techdocs struct { // techdocs (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	entity             *string
 	generateAndPublish *string
@@ -29,7 +34,16 @@ type Techdocs struct { // techdocs (../../../../:0:0)
 func (r *Techdocs) WithGraphQLQuery(q *querybuilder.Selection) *Techdocs {
 	return &Techdocs{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Techdocs that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Techdocs) withLoadedID(q *querybuilder.Selection, id ID) *Techdocs {
+	return &Techdocs{query: q, id: &id}
 }
 
 // TechdocsEntityOpts contains options for Techdocs.Entity
@@ -85,7 +99,8 @@ func (r *Techdocs) Generate(src *Directory, opts ...TechdocsGenerateOpts) *Direc
 	q = q.Arg("src", src)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -163,7 +178,13 @@ func (r *Techdocs) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name

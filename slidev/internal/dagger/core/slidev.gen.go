@@ -28,12 +28,17 @@ func (r *Query) Slidev(opts ...SlidevOpts) *Slidev { // slidev (../../../../:0:0
 	}
 
 	return &Slidev{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Slidev struct { // slidev (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id *ID
 }
@@ -41,7 +46,16 @@ type Slidev struct { // slidev (../../../../:0:0)
 func (r *Slidev) WithGraphQLQuery(q *querybuilder.Selection) *Slidev {
 	return &Slidev{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Slidev that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Slidev) withLoadedID(q *querybuilder.Selection, id ID) *Slidev {
+	return &Slidev{query: q, id: &id}
 }
 
 // SlidevBuildOpts contains options for Slidev.Build
@@ -89,7 +103,8 @@ func (r *Slidev) Build(slides *File, opts ...SlidevBuildOpts) *Directory {
 	q = q.Arg("slides", slides)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -156,7 +171,8 @@ func (r *Slidev) Export(slides *File, opts ...SlidevExportOpts) *Directory {
 	q = q.Arg("slides", slides)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -170,7 +186,13 @@ func (r *Slidev) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -254,7 +276,8 @@ func (r *Slidev) InitDeck(slides *File, opts ...SlidevInitDeckOpts) *Directory {
 	q = q.Arg("slides", slides)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -303,6 +326,7 @@ func (r *Slidev) Serve(slides *File, opts ...SlidevServeOpts) *Service {
 	q = q.Arg("slides", slides)
 
 	return &Service{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

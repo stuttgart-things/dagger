@@ -8,26 +8,26 @@ import (
 
 type Git = core.Git
 
-// GitAddFileToGithubBranchOpts contains options for Git.AddFileToGithubBranch
-type GitAddFileToGithubBranchOpts = core.GitAddFileToGithubBranchOpts
+// GitAddFileToGitHubBranchOpts contains options for Git.AddFileToGitHubBranch
+type GitAddFileToGitHubBranchOpts = core.GitAddFileToGitHubBranchOpts
 
-// GitAddFilesToGithubBranchOpts contains options for Git.AddFilesToGithubBranch
-type GitAddFilesToGithubBranchOpts = core.GitAddFilesToGithubBranchOpts
+// GitAddFilesToGitHubBranchOpts contains options for Git.AddFilesToGitHubBranch
+type GitAddFilesToGitHubBranchOpts = core.GitAddFilesToGitHubBranchOpts
 
-// GitAddFolderToGithubBranchOpts contains options for Git.AddFolderToGithubBranch
-type GitAddFolderToGithubBranchOpts = core.GitAddFolderToGithubBranchOpts
+// GitAddFolderToGitHubBranchOpts contains options for Git.AddFolderToGitHubBranch
+type GitAddFolderToGitHubBranchOpts = core.GitAddFolderToGitHubBranchOpts
 
-// GitCloneGithubOpts contains options for Git.CloneGithub
-type GitCloneGithubOpts = core.GitCloneGithubOpts
+// GitCloneGitHubOpts contains options for Git.CloneGitHub
+type GitCloneGitHubOpts = core.GitCloneGitHubOpts
 
-// GitCreateGithubBranchOpts contains options for Git.CreateGithubBranch
-type GitCreateGithubBranchOpts = core.GitCreateGithubBranchOpts
+// GitCreateGitHubBranchOpts contains options for Git.CreateGitHubBranch
+type GitCreateGitHubBranchOpts = core.GitCreateGitHubBranchOpts
 
-// GitCreateGithubIssueOpts contains options for Git.CreateGithubIssue
-type GitCreateGithubIssueOpts = core.GitCreateGithubIssueOpts
+// GitCreateGitHubIssueOpts contains options for Git.CreateGitHubIssue
+type GitCreateGitHubIssueOpts = core.GitCreateGitHubIssueOpts
 
-// GitCreateGithubPullRequestOpts contains options for Git.CreateGithubPullRequest
-type GitCreateGithubPullRequestOpts = core.GitCreateGithubPullRequestOpts
+// GitCreateGitHubPullRequestOpts contains options for Git.CreateGitHubPullRequest
+type GitCreateGitHubPullRequestOpts = core.GitCreateGitHubPullRequestOpts
 
-// GitListGithubWorkflowRunsOpts contains options for Git.ListGithubWorkflowRuns
-type GitListGithubWorkflowRunsOpts = core.GitListGithubWorkflowRunsOpts
+// GitListGitHubWorkflowRunsOpts contains options for Git.ListGitHubWorkflowRuns
+type GitListGitHubWorkflowRunsOpts = core.GitListGitHubWorkflowRunsOpts

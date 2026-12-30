@@ -11,6 +11,10 @@ import (
 
 type Dependencies struct { // dependencies (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id                        *ID
 	renovateDryRun            *string
@@ -20,13 +24,22 @@ type Dependencies struct { // dependencies (../../../../:0:0)
 func (r *Dependencies) WithGraphQLQuery(q *querybuilder.Selection) *Dependencies {
 	return &Dependencies{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Dependencies that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Dependencies) withLoadedID(q *querybuilder.Selection, id ID) *Dependencies {
+	return &Dependencies{query: q, id: &id}
 }
 
 // DependenciesApplyAnsibleUpdatesOpts contains options for Dependencies.ApplyAnsibleUpdates
 type DependenciesApplyAnsibleUpdatesOpts struct {
 	// GitHub token, for private repositories and a higher rate limit
-	GithubToken *Secret
+	GitHubToken *Secret
 }
 
 // ApplyAnsibleUpdates updates all collections and returns the changed
@@ -36,14 +49,15 @@ func (r *Dependencies) ApplyAnsibleUpdates(requirementsFile *File, opts ...Depen
 	q := r.query.Select("applyAnsibleUpdates")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `githubToken` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GithubToken) {
-			q = q.Arg("githubToken", opts[i].GithubToken)
+		if !querybuilder.IsZeroValue(opts[i].GitHubToken) {
+			q = q.Arg("githubToken", opts[i].GitHubToken)
 		}
 	}
 	q = q.Arg("requirementsFile", requirementsFile)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -57,7 +71,13 @@ func (r *Dependencies) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -128,7 +148,7 @@ func (r *Dependencies) RenovateDryRun(ctx context.Context, repo string, githubTo
 // DependenciesUpdateAnsibleRequirementsOpts contains options for Dependencies.UpdateAnsibleRequirements
 type DependenciesUpdateAnsibleRequirementsOpts struct {
 	// GitHub token, for private repositories and a higher rate limit
-	GithubToken *Secret
+	GitHubToken *Secret
 }
 
 // UpdateAnsibleRequirements reports outdated collections in a requirements
@@ -141,8 +161,8 @@ func (r *Dependencies) UpdateAnsibleRequirements(ctx context.Context, requiremen
 	q := r.query.Select("updateAnsibleRequirements")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `githubToken` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GithubToken) {
-			q = q.Arg("githubToken", opts[i].GithubToken)
+		if !querybuilder.IsZeroValue(opts[i].GitHubToken) {
+			q = q.Arg("githubToken", opts[i].GitHubToken)
 		}
 	}
 	q = q.Arg("requirementsFile", requirementsFile)
@@ -156,7 +176,7 @@ func (r *Dependencies) UpdateAnsibleRequirements(ctx context.Context, requiremen
 // DependenciesUpdateAnsibleRequirementsAndApplyOpts contains options for Dependencies.UpdateAnsibleRequirementsAndApply
 type DependenciesUpdateAnsibleRequirementsAndApplyOpts struct {
 	// GitHub token, for private repositories and a higher rate limit
-	GithubToken *Secret
+	GitHubToken *Secret
 }
 
 // UpdateAnsibleRequirementsAndApply updates the given collections and returns
@@ -166,15 +186,16 @@ func (r *Dependencies) UpdateAnsibleRequirementsAndApply(requirementsFile *File,
 	q := r.query.Select("updateAnsibleRequirementsAndApply")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `githubToken` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GithubToken) {
-			q = q.Arg("githubToken", opts[i].GithubToken)
+		if !querybuilder.IsZeroValue(opts[i].GitHubToken) {
+			q = q.Arg("githubToken", opts[i].GitHubToken)
 		}
 	}
 	q = q.Arg("requirementsFile", requirementsFile)
 	q = q.Arg("collectionsToUpdate", collectionsToUpdate)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -205,6 +226,7 @@ func (r *Query) Dependencies(opts ...DependenciesOpts) *Dependencies { // depend
 	}
 
 	return &Dependencies{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

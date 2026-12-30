@@ -10,22 +10,35 @@ import (
 )
 
 // Oci builds and pushes OCI artifacts using the Flux CLI
-type Oci struct { // oci (../../../../:0:0)
+type OCI struct { // oci (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id            *ID
 	pushArtifact  *string
 	pushArtifacts *string
 }
 
-func (r *Oci) WithGraphQLQuery(q *querybuilder.Selection) *Oci {
-	return &Oci{
+func (r *OCI) WithGraphQLQuery(q *querybuilder.Selection) *OCI {
+	return &OCI{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
 }
 
+// withLoadedID is the OCI that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *OCI) withLoadedID(q *querybuilder.Selection, id ID) *OCI {
+	return &OCI{query: q, id: &id}
+}
+
 // A unique identifier for this Oci.
-func (r *Oci) ID(ctx context.Context) (ID, error) {
+func (r *OCI) ID(ctx context.Context) (ID, error) {
 	if r.id != nil {
 		return *r.id, nil
 	}
@@ -34,21 +47,27 @@ func (r *Oci) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
-func (r *Oci) XXX_GraphQLType() string {
+func (r *OCI) XXX_GraphQLType() string {
 	return "Oci"
 }
 
 // XXX_GraphQLIDType is an internal function. It returns the native GraphQL type name for the ID of this object
-func (r *Oci) XXX_GraphQLIDType() string {
+func (r *OCI) XXX_GraphQLIDType() string {
 	return "ID"
 }
 
 // XXX_GraphQLID is an internal function. It returns the underlying type ID
-func (r *Oci) XXX_GraphQLID(ctx context.Context) (string, error) {
+func (r *OCI) XXX_GraphQLID(ctx context.Context) (string, error) {
 	id, err := r.ID(ctx)
 	if err != nil {
 		return "", err
@@ -56,25 +75,25 @@ func (r *Oci) XXX_GraphQLID(ctx context.Context) (string, error) {
 	return string(id), nil
 }
 
-func (r *Oci) MarshalJSON() ([]byte, error) {
+func (r *OCI) MarshalJSON() ([]byte, error) {
 	id, err := r.ID(marshalCtx)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(id)
 }
-func (r *Oci) UnmarshalJSON(bs []byte) error {
+func (r *OCI) UnmarshalJSON(bs []byte) error {
 	var id string
 	err := json.Unmarshal(bs, &id)
 	if err != nil {
 		return err
 	}
-	*r = Oci{query: selectNode(dag.QueryBuilder(), id, "Oci")}
+	*r = OCI{query: selectNode(dag.QueryBuilder(), id, "Oci")}
 	return nil
 }
 
-// OciPushArtifactOpts contains options for Oci.PushArtifact
-type OciPushArtifactOpts struct {
+// OCIPushArtifactOpts contains options for OCI.PushArtifact
+type OCIPushArtifactOpts struct {
 	// Source URL metadata (e.g., git remote URL)
 	//
 	// Default: "local"
@@ -88,7 +107,7 @@ type OciPushArtifactOpts struct {
 // PushArtifact builds and pushes an OCI artifact from a directory to a
 // container registry. It returns the pushed reference with tag and digest,
 // e.g. ghcr.io/org/repo:v1@sha256:...
-func (r *Oci) PushArtifact(ctx context.Context, src *Directory, artifact string, registry string, username string, password *Secret, opts ...OciPushArtifactOpts) (string, error) {
+func (r *OCI) PushArtifact(ctx context.Context, src *Directory, artifact string, registry string, username string, password *Secret, opts ...OCIPushArtifactOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
 	if r.pushArtifact != nil {
@@ -117,8 +136,8 @@ func (r *Oci) PushArtifact(ctx context.Context, src *Directory, artifact string,
 	return response, q.Execute(ctx)
 }
 
-// OciPushArtifactsOpts contains options for Oci.PushArtifacts
-type OciPushArtifactsOpts struct {
+// OCIPushArtifactsOpts contains options for OCI.PushArtifacts
+type OCIPushArtifactsOpts struct {
 	// Source URL metadata (e.g., git remote URL)
 	//
 	// Default: "local"
@@ -132,7 +151,7 @@ type OciPushArtifactsOpts struct {
 // PushArtifacts builds and pushes one OCI artifact per subdirectory of src.
 // The name of the subdirectory is appended to the base address; files next to
 // the subdirectories are ignored. It returns one pushed reference per line.
-func (r *Oci) PushArtifacts(ctx context.Context, src *Directory, artifact string, tag string, registry string, username string, password *Secret, opts ...OciPushArtifactsOpts) (string, error) {
+func (r *OCI) PushArtifacts(ctx context.Context, src *Directory, artifact string, tag string, registry string, username string, password *Secret, opts ...OCIPushArtifactsOpts) (string, error) {
 	assertNotNil("src", src)
 	assertNotNil("password", password)
 	if r.pushArtifacts != nil {
@@ -162,8 +181,8 @@ func (r *Oci) PushArtifacts(ctx context.Context, src *Directory, artifact string
 	return response, q.Execute(ctx)
 }
 
-// OciRegistryServiceOpts contains options for Oci.RegistryService
-type OciRegistryServiceOpts struct {
+// OCIRegistryServiceOpts contains options for OCI.RegistryService
+type OCIRegistryServiceOpts struct {
 	// Zot registry image to use, by default the pinned version
 	Image string
 	// Port to expose the registry on
@@ -175,7 +194,7 @@ type OciRegistryServiceOpts struct {
 // RegistryService starts a local OCI registry (zot) with TLS as a Dagger service container.
 // A self-signed certificate is generated for the registry hostname.
 // Useful for testing OCI artifact pushes without requiring external registry credentials.
-func (r *Oci) RegistryService(opts ...OciRegistryServiceOpts) *Service {
+func (r *OCI) RegistryService(opts ...OCIRegistryServiceOpts) *Service {
 	q := r.query.Select("registryService")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `image` optional argument
@@ -189,12 +208,13 @@ func (r *Oci) RegistryService(opts ...OciRegistryServiceOpts) *Service {
 	}
 
 	return &Service{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
-// OciOpts contains options for Query.Oci
-type OciOpts struct {
+// OCIOpts contains options for Query.OCI
+type OCIOpts struct {
 	// Flux version, a tag of ghcr.io/fluxcd/flux-cli without the leading v
 	// renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
 	//
@@ -202,7 +222,7 @@ type OciOpts struct {
 	FluxVersion string
 }
 
-func (r *Query) Oci(opts ...OciOpts) *Oci { // oci (../../../../:0:0)
+func (r *Query) OCI(opts ...OCIOpts) *OCI { // oci (../../../../:0:0)
 	q := r.query.Select("oci")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `fluxVersion` optional argument
@@ -211,7 +231,8 @@ func (r *Query) Oci(opts ...OciOpts) *Oci { // oci (../../../../:0:0)
 		}
 	}
 
-	return &Oci{
-		query: q,
+	return &OCI{
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

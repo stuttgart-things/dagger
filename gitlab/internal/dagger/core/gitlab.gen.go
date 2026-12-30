@@ -9,8 +9,12 @@ import (
 	"github.com/dagger/querybuilder"
 )
 
-type Gitlab struct { // gitlab (../../../../:0:0)
+type GitLab struct { // gitlab (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	getMergeRequestId            *string
 	getProjectId                 *string
@@ -23,14 +27,23 @@ type Gitlab struct { // gitlab (../../../../:0:0)
 	waitForGitlabPipeline        *string
 }
 
-func (r *Gitlab) WithGraphQLQuery(q *querybuilder.Selection) *Gitlab {
-	return &Gitlab{
+func (r *GitLab) WithGraphQLQuery(q *querybuilder.Selection) *GitLab {
+	return &GitLab{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
 }
 
+// withLoadedID is the GitLab that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *GitLab) withLoadedID(q *querybuilder.Selection, id ID) *GitLab {
+	return &GitLab{query: q, id: &id}
+}
+
 // CloneWithToken clones a git repo using a container and returns the Directory
-func (r *Gitlab) CloneWithToken(repoUrl string, token *Secret, branch string) *Directory {
+func (r *GitLab) CloneWithToken(repoUrl string, token *Secret, branch string) *Directory {
 	assertNotNil("token", token)
 	q := r.query.Select("cloneWithToken")
 	q = q.Arg("repoUrl", repoUrl)
@@ -38,13 +51,14 @@ func (r *Gitlab) CloneWithToken(repoUrl string, token *Secret, branch string) *D
 	q = q.Arg("branch", branch)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 // GetMergeRequestID finds the MR ID (IID) by its exact title. If several
 // merge requests share the title, the newest one wins.
-func (r *Gitlab) GetMergeRequestID(ctx context.Context, token *Secret, server string, projectId string, mergeRequestTitle string) (string, error) {
+func (r *GitLab) GetMergeRequestID(ctx context.Context, token *Secret, server string, projectId string, mergeRequestTitle string) (string, error) {
 	assertNotNil("token", token)
 	if r.getMergeRequestId != nil {
 		return *r.getMergeRequestId, nil
@@ -62,7 +76,7 @@ func (r *Gitlab) GetMergeRequestID(ctx context.Context, token *Secret, server st
 }
 
 // GetProjectID looks up a project ID by its name and group path
-func (r *Gitlab) GetProjectID(ctx context.Context, server string, token *Secret, projectName string, groupPath string) (string, error) {
+func (r *GitLab) GetProjectID(ctx context.Context, server string, token *Secret, projectName string, groupPath string) (string, error) {
 	assertNotNil("token", token)
 	if r.getProjectId != nil {
 		return *r.getProjectId, nil
@@ -80,7 +94,7 @@ func (r *Gitlab) GetProjectID(ctx context.Context, server string, token *Secret,
 }
 
 // A unique identifier for this Gitlab.
-func (r *Gitlab) ID(ctx context.Context) (ID, error) {
+func (r *GitLab) ID(ctx context.Context) (ID, error) {
 	if r.id != nil {
 		return *r.id, nil
 	}
@@ -89,21 +103,27 @@ func (r *Gitlab) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
-func (r *Gitlab) XXX_GraphQLType() string {
+func (r *GitLab) XXX_GraphQLType() string {
 	return "Gitlab"
 }
 
 // XXX_GraphQLIDType is an internal function. It returns the native GraphQL type name for the ID of this object
-func (r *Gitlab) XXX_GraphQLIDType() string {
+func (r *GitLab) XXX_GraphQLIDType() string {
 	return "ID"
 }
 
 // XXX_GraphQLID is an internal function. It returns the underlying type ID
-func (r *Gitlab) XXX_GraphQLID(ctx context.Context) (string, error) {
+func (r *GitLab) XXX_GraphQLID(ctx context.Context) (string, error) {
 	id, err := r.ID(ctx)
 	if err != nil {
 		return "", err
@@ -111,29 +131,29 @@ func (r *Gitlab) XXX_GraphQLID(ctx context.Context) (string, error) {
 	return string(id), nil
 }
 
-func (r *Gitlab) MarshalJSON() ([]byte, error) {
+func (r *GitLab) MarshalJSON() ([]byte, error) {
 	id, err := r.ID(marshalCtx)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(id)
 }
-func (r *Gitlab) UnmarshalJSON(bs []byte) error {
+func (r *GitLab) UnmarshalJSON(bs []byte) error {
 	var id string
 	err := json.Unmarshal(bs, &id)
 	if err != nil {
 		return err
 	}
-	*r = Gitlab{query: selectNode(dag.QueryBuilder(), id, "Gitlab")}
+	*r = GitLab{query: selectNode(dag.QueryBuilder(), id, "Gitlab")}
 	return nil
 }
 
-// GitlabListGitlabPipelinesOpts contains options for Gitlab.ListGitlabPipelines
-type GitlabListGitlabPipelinesOpts struct {
+// GitLabListGitLabPipelinesOpts contains options for GitLab.ListGitLabPipelines
+type GitLabListGitLabPipelinesOpts struct {
 	// GitLab host (e.g., "gitlab.com" or custom instance)
 	//
 	// Default: "gitlab.com"
-	GitlabHost string
+	GitLabHost string
 	// Filter by branch or ref
 	Ref string
 	// Filter by pipeline status (running, pending, success, failed, canceled, skipped, created, manual)
@@ -146,7 +166,7 @@ type GitlabListGitlabPipelinesOpts struct {
 
 // ListGitlabPipelines lists the latest CI/CD pipelines of a GitLab project as
 // a JSON array, newest first.
-func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, token *Secret, opts ...GitlabListGitlabPipelinesOpts) (string, error) {
+func (r *GitLab) ListGitLabPipelines(ctx context.Context, repository string, token *Secret, opts ...GitLabListGitLabPipelinesOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.listGitlabPipelines != nil {
 		return *r.listGitlabPipelines, nil
@@ -154,8 +174,8 @@ func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, tok
 	q := r.query.Select("listGitlabPipelines")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `gitlabHost` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GitlabHost) {
-			q = q.Arg("gitlabHost", opts[i].GitlabHost)
+		if !querybuilder.IsZeroValue(opts[i].GitLabHost) {
+			q = q.Arg("gitlabHost", opts[i].GitLabHost)
 		}
 		// `ref` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Ref) {
@@ -181,7 +201,7 @@ func (r *Gitlab) ListGitlabPipelines(ctx context.Context, repository string, tok
 
 // ListMergeRequestChanges lists changed files between MR source and target
 // branch. Deleted files are listed with their old path.
-func (r *Gitlab) ListMergeRequestChanges(ctx context.Context, server string, token *Secret, projectId string, mergeRequestId string) ([]string, error) {
+func (r *GitLab) ListMergeRequestChanges(ctx context.Context, server string, token *Secret, projectId string, mergeRequestId string) ([]string, error) {
 	assertNotNil("token", token)
 	q := r.query.Select("listMergeRequestChanges")
 	q = q.Arg("server", server)
@@ -195,8 +215,8 @@ func (r *Gitlab) ListMergeRequestChanges(ctx context.Context, server string, tok
 	return response, q.Execute(ctx)
 }
 
-// GitlabListMergeRequestsOpts contains options for Gitlab.ListMergeRequests
-type GitlabListMergeRequestsOpts struct {
+// GitLabListMergeRequestsOpts contains options for GitLab.ListMergeRequests
+type GitLabListMergeRequestsOpts struct {
 	// Only merge requests in this state: opened, closed, locked, merged or all
 	//
 	// Default: "all"
@@ -204,7 +224,7 @@ type GitlabListMergeRequestsOpts struct {
 }
 
 // ListMergeRequests lists all MRs of a project as a JSON array, newest first
-func (r *Gitlab) ListMergeRequests(ctx context.Context, server string, token *Secret, projectId string, opts ...GitlabListMergeRequestsOpts) (string, error) {
+func (r *GitLab) ListMergeRequests(ctx context.Context, server string, token *Secret, projectId string, opts ...GitLabListMergeRequestsOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.listMergeRequests != nil {
 		return *r.listMergeRequests, nil
@@ -227,7 +247,7 @@ func (r *Gitlab) ListMergeRequests(ctx context.Context, server string, token *Se
 }
 
 // ListProjects lists all projects in a given group as a JSON array
-func (r *Gitlab) ListProjects(ctx context.Context, server string, token *Secret, groupPath string) (string, error) {
+func (r *GitLab) ListProjects(ctx context.Context, server string, token *Secret, groupPath string) (string, error) {
 	assertNotNil("token", token)
 	if r.listProjects != nil {
 		return *r.listProjects, nil
@@ -245,7 +265,7 @@ func (r *Gitlab) ListProjects(ctx context.Context, server string, token *Secret,
 
 // PrintMergeRequestFileChanges returns the content of all files an MR changes,
 // as they are on the given branch
-func (r *Gitlab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl string, server string, token *Secret, projectId string, mergeRequestId string, branch string) (string, error) {
+func (r *GitLab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl string, server string, token *Secret, projectId string, mergeRequestId string, branch string) (string, error) {
 	assertNotNil("token", token)
 	if r.printMergeRequestFileChanges != nil {
 		return *r.printMergeRequestFileChanges, nil
@@ -265,7 +285,7 @@ func (r *Gitlab) PrintMergeRequestFileChanges(ctx context.Context, repoUrl strin
 }
 
 // UpdateMergeRequestState updates the state of a Merge Request (e.g., merge, close)
-func (r *Gitlab) UpdateMergeRequestState(ctx context.Context, server string, token *Secret, projectId string, mergeRequestId string, action string) error {
+func (r *GitLab) UpdateMergeRequestState(ctx context.Context, server string, token *Secret, projectId string, mergeRequestId string, action string) error {
 	assertNotNil("token", token)
 	if r.updateMergeRequestState != nil {
 		return nil
@@ -280,12 +300,12 @@ func (r *Gitlab) UpdateMergeRequestState(ctx context.Context, server string, tok
 	return q.Execute(ctx)
 }
 
-// GitlabWaitForGitlabPipelineOpts contains options for Gitlab.WaitForGitlabPipeline
-type GitlabWaitForGitlabPipelineOpts struct {
+// GitLabWaitForGitLabPipelineOpts contains options for GitLab.WaitForGitLabPipeline
+type GitLabWaitForGitLabPipelineOpts struct {
 	// GitLab host (e.g., "gitlab.com" or custom instance)
 	//
 	// Default: "gitlab.com"
-	GitlabHost string
+	GitLabHost string
 	// Polling interval in seconds
 	//
 	// Default: 10
@@ -299,7 +319,7 @@ type GitlabWaitForGitlabPipelineOpts struct {
 // WaitForGitlabPipeline waits for a GitLab pipeline to finish (success,
 // failed, canceled or skipped) or to stop at a manual job. Returns the full
 // pipeline JSON; a failed pipeline is not an error of this function.
-func (r *Gitlab) WaitForGitlabPipeline(ctx context.Context, repository string, pipelineId string, token *Secret, opts ...GitlabWaitForGitlabPipelineOpts) (string, error) {
+func (r *GitLab) WaitForGitLabPipeline(ctx context.Context, repository string, pipelineId string, token *Secret, opts ...GitLabWaitForGitLabPipelineOpts) (string, error) {
 	assertNotNil("token", token)
 	if r.waitForGitlabPipeline != nil {
 		return *r.waitForGitlabPipeline, nil
@@ -307,8 +327,8 @@ func (r *Gitlab) WaitForGitlabPipeline(ctx context.Context, repository string, p
 	q := r.query.Select("waitForGitlabPipeline")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `gitlabHost` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GitlabHost) {
-			q = q.Arg("gitlabHost", opts[i].GitlabHost)
+		if !querybuilder.IsZeroValue(opts[i].GitLabHost) {
+			q = q.Arg("gitlabHost", opts[i].GitLabHost)
 		}
 		// `interval` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Interval) {
@@ -329,10 +349,11 @@ func (r *Gitlab) WaitForGitlabPipeline(ctx context.Context, repository string, p
 	return response, q.Execute(ctx)
 }
 
-func (r *Query) Gitlab() *Gitlab { // gitlab (../../../../:0:0)
+func (r *Query) GitLab() *GitLab { // gitlab (../../../../:0:0)
 	q := r.query.Select("gitlab")
 
-	return &Gitlab{
-		query: q,
+	return &GitLab{
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

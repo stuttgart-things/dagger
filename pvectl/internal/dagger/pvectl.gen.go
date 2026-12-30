@@ -15,8 +15,8 @@ type PvectlTasksOpts = core.PvectlTasksOpts
 // PvectlTemplatePromoteOpts contains options for Pvectl.TemplatePromote
 type PvectlTemplatePromoteOpts = core.PvectlTemplatePromoteOpts
 
-// PvectlVmsOpts contains options for Pvectl.Vms
-type PvectlVmsOpts = core.PvectlVmsOpts
+// PvectlVMsOpts contains options for Pvectl.VMs
+type PvectlVMsOpts = core.PvectlVMsOpts
 
 // PvectlOpts contains options for Query.Pvectl
 type PvectlOpts = core.PvectlOpts

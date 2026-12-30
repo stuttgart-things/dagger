@@ -11,6 +11,10 @@ import (
 
 type Kcl struct { // kcl (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id                *ID
 	kclVersion        *string
@@ -22,7 +26,16 @@ type Kcl struct { // kcl (../../../../:0:0)
 func (r *Kcl) WithGraphQLQuery(q *querybuilder.Selection) *Kcl {
 	return &Kcl{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Kcl that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Kcl) withLoadedID(q *querybuilder.Selection, id ID) *Kcl {
+	return &Kcl{query: q, id: &id}
 }
 
 // KclConvertCrdOpts contains options for Kcl.ConvertCrd
@@ -48,7 +61,8 @@ func (r *Kcl) ConvertCrd(opts ...KclConvertCrdOpts) *Directory {
 	}
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -62,7 +76,13 @@ func (r *Kcl) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -119,7 +139,7 @@ type KclPushKustomizeBaseOpts struct {
 	// Directory with the configuration
 	Source *Directory
 	// Module in a registry instead of a directory
-	OciSource string
+	OCISource string
 	// Parameters as key=value, separated by commas
 	Parameters string
 	// YAML or JSON file with parameters
@@ -159,8 +179,8 @@ func (r *Kcl) PushKustomizeBase(ctx context.Context, address string, tag string,
 			q = q.Arg("source", opts[i].Source)
 		}
 		// `ociSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OciSource) {
-			q = q.Arg("ociSource", opts[i].OciSource)
+		if !querybuilder.IsZeroValue(opts[i].OCISource) {
+			q = q.Arg("ociSource", opts[i].OCISource)
 		}
 		// `parameters` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Parameters) {
@@ -271,7 +291,7 @@ type KclRenderClusterbookClusterOpts struct {
 	// Module in a registry
 	//
 	// Default: "ghcr.io/stuttgart-things/clusterbook-cluster-gen:0.1.0"
-	OciSource string
+	OCISource string
 	// Parameters as key=value, separated by commas
 	Parameters string
 	// YAML or JSON file with parameters
@@ -287,8 +307,8 @@ func (r *Kcl) RenderClusterbookCluster(opts ...KclRenderClusterbookClusterOpts) 
 	q := r.query.Select("renderClusterbookCluster")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `ociSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OciSource) {
-			q = q.Arg("ociSource", opts[i].OciSource)
+		if !querybuilder.IsZeroValue(opts[i].OCISource) {
+			q = q.Arg("ociSource", opts[i].OCISource)
 		}
 		// `parameters` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Parameters) {
@@ -305,7 +325,8 @@ func (r *Kcl) RenderClusterbookCluster(opts ...KclRenderClusterbookClusterOpts) 
 	}
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -314,7 +335,7 @@ type KclRenderInstallYamlOpts struct {
 	// Directory with the configuration
 	Source *Directory
 	// Module in a registry instead of a directory
-	OciSource string
+	OCISource string
 	// Parameters as key=value, separated by commas
 	Parameters string
 	// YAML or JSON file with parameters
@@ -342,8 +363,8 @@ func (r *Kcl) RenderInstallYaml(opts ...KclRenderInstallYamlOpts) *File {
 			q = q.Arg("source", opts[i].Source)
 		}
 		// `ociSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OciSource) {
-			q = q.Arg("ociSource", opts[i].OciSource)
+		if !querybuilder.IsZeroValue(opts[i].OCISource) {
+			q = q.Arg("ociSource", opts[i].OCISource)
 		}
 		// `parameters` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Parameters) {
@@ -368,7 +389,8 @@ func (r *Kcl) RenderInstallYaml(opts ...KclRenderInstallYamlOpts) *File {
 	}
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -377,7 +399,7 @@ type KclRenderKustomizeBaseOpts struct {
 	// Directory with the configuration
 	Source *Directory
 	// Module in a registry instead of a directory
-	OciSource string
+	OCISource string
 	// Parameters as key=value, separated by commas
 	Parameters string
 	// YAML or JSON file with parameters
@@ -400,8 +422,8 @@ func (r *Kcl) RenderKustomizeBase(opts ...KclRenderKustomizeBaseOpts) *Directory
 			q = q.Arg("source", opts[i].Source)
 		}
 		// `ociSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OciSource) {
-			q = q.Arg("ociSource", opts[i].OciSource)
+		if !querybuilder.IsZeroValue(opts[i].OCISource) {
+			q = q.Arg("ociSource", opts[i].OCISource)
 		}
 		// `parameters` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Parameters) {
@@ -422,7 +444,8 @@ func (r *Kcl) RenderKustomizeBase(opts ...KclRenderKustomizeBaseOpts) *Directory
 	}
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -433,7 +456,7 @@ type KclRunOpts struct {
 	// Module in a registry instead of a directory, e.g.
 	// ghcr.io/stuttgart-things/kcl-flux-instance:0.3.4. Without a version it is
 	// the latest one
-	OciSource string
+	OCISource string
 	// Parameters as key=value, separated by commas. Lists and objects are JSON,
 	// e.g. name=demo,modes=["a","b"]
 	Parameters string
@@ -469,8 +492,8 @@ func (r *Kcl) Run(opts ...KclRunOpts) *File {
 			q = q.Arg("source", opts[i].Source)
 		}
 		// `ociSource` optional argument
-		if !querybuilder.IsZeroValue(opts[i].OciSource) {
-			q = q.Arg("ociSource", opts[i].OciSource)
+		if !querybuilder.IsZeroValue(opts[i].OCISource) {
+			q = q.Arg("ociSource", opts[i].OCISource)
 		}
 		// `parameters` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Parameters) {
@@ -499,7 +522,8 @@ func (r *Kcl) Run(opts ...KclRunOpts) *File {
 	}
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -568,6 +592,7 @@ func (r *Query) Kcl(opts ...KclOpts) *Kcl { // kcl (../../../../:0:0)
 	}
 
 	return &Kcl{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

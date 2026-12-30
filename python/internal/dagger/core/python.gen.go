@@ -11,6 +11,10 @@ import (
 
 type Python struct { // python (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	buildAndPushImage *string
 	formatCheck       *string
@@ -24,7 +28,16 @@ type Python struct { // python (../../../../:0:0)
 func (r *Python) WithGraphQLQuery(q *querybuilder.Selection) *Python {
 	return &Python{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Python that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Python) withLoadedID(q *querybuilder.Selection, id ID) *Python {
+	return &Python{query: q, id: &id}
 }
 
 // PythonBuildAndPushImageOpts contains options for Python.BuildAndPushImage
@@ -145,7 +158,8 @@ func (r *Python) BuildImage(src *Directory, opts ...PythonBuildImageOpts) *Conta
 	q = q.Arg("src", src)
 
 	return &Container{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -206,7 +220,13 @@ func (r *Python) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -446,6 +466,7 @@ func (r *Query) Python() *Python { // python (../../../../:0:0)
 	q := r.query.Select("python")
 
 	return &Python{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

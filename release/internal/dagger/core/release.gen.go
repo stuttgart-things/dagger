@@ -28,12 +28,17 @@ func (r *Query) Release(opts ...ReleaseOpts) *Release { // release (../../../../
 	}
 
 	return &Release{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Release struct { // release (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id                     *ID
 	semantic               *string
@@ -43,7 +48,16 @@ type Release struct { // release (../../../../:0:0)
 func (r *Release) WithGraphQLQuery(q *querybuilder.Selection) *Release {
 	return &Release{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Release that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Release) withLoadedID(q *querybuilder.Selection, id ID) *Release {
+	return &Release{query: q, id: &id}
 }
 
 // DeleteTag deletes a tag from the remote "origin" and returns the repository
@@ -57,7 +71,8 @@ func (r *Release) DeleteTag(releaseTag string, src *Directory, gitConfig *Secret
 	q = q.Arg("gitConfig", gitConfig)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -71,7 +86,13 @@ func (r *Release) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name

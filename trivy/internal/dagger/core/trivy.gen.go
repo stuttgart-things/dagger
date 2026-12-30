@@ -13,12 +13,17 @@ func (r *Query) Trivy() *Trivy { // trivy (../../../../:0:0)
 	q := r.query.Select("trivy")
 
 	return &Trivy{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
 type Trivy struct { // trivy (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id *ID
 }
@@ -26,7 +31,16 @@ type Trivy struct { // trivy (../../../../:0:0)
 func (r *Trivy) WithGraphQLQuery(q *querybuilder.Selection) *Trivy {
 	return &Trivy{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Trivy that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Trivy) withLoadedID(q *querybuilder.Selection, id ID) *Trivy {
+	return &Trivy{query: q, id: &id}
 }
 
 // A unique identifier for this Trivy.
@@ -39,7 +53,13 @@ func (r *Trivy) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -131,7 +151,8 @@ func (r *Trivy) Sbom(imageRef string, opts ...TrivySbomOpts) *File {
 	q = q.Arg("imageRef", imageRef)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -179,7 +200,8 @@ func (r *Trivy) ScanFilesystem(src *Directory, opts ...TrivyScanFilesystemOpts) 
 	q = q.Arg("src", src)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -246,6 +268,7 @@ func (r *Trivy) ScanImage(imageRef string, opts ...TrivyScanImageOpts) *File {
 	q = q.Arg("imageRef", imageRef)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }

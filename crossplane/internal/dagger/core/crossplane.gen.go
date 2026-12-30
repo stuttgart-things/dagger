@@ -11,6 +11,10 @@ import (
 
 type Crossplane struct { // crossplane (../../../../:0:0)
 	query *querybuilder.Selection
+	// refetchID is set when this object is built through a field marked
+	// @reevaluate: it fetches its ID on every use, so each use evaluates that
+	// field again.
+	refetchID bool
 
 	id          *ID
 	push        *string
@@ -21,14 +25,23 @@ type Crossplane struct { // crossplane (../../../../:0:0)
 func (r *Crossplane) WithGraphQLQuery(q *querybuilder.Selection) *Crossplane {
 	return &Crossplane{
 		query: q,
+		// The query's origin is unknown: it may go through a field that
+		// must be reevaluated.
+		refetchID: true,
 	}
+}
+
+// withLoadedID is the Crossplane that q, a query of the node whose
+// ID is id, selects, knowing that ID (Loaded).
+func (r *Crossplane) withLoadedID(q *querybuilder.Selection, id ID) *Crossplane {
+	return &Crossplane{query: q, id: &id}
 }
 
 // CrossplaneGenerateDefinitionOpts contains options for Crossplane.GenerateDefinition
 type CrossplaneGenerateDefinitionOpts struct {
 	// Flags for kcl2xrd, separated by commas, e.g. "-v v1beta1,--with-claims".
 	// Input and output are set by the function
-	CliFlags string
+	CLIFlags string
 }
 
 // GenerateDefinition creates a definition (XRD) from a KCL schema with kcl2xrd.
@@ -37,14 +50,15 @@ func (r *Crossplane) GenerateDefinition(kclSchema *File, opts ...CrossplaneGener
 	q := r.query.Select("generateDefinition")
 	for i := len(opts) - 1; i >= 0; i-- {
 		// `cliFlags` optional argument
-		if !querybuilder.IsZeroValue(opts[i].CliFlags) {
-			q = q.Arg("cliFlags", opts[i].CliFlags)
+		if !querybuilder.IsZeroValue(opts[i].CLIFlags) {
+			q = q.Arg("cliFlags", opts[i].CLIFlags)
 		}
 	}
 	q = q.Arg("kclSchema", kclSchema)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -58,7 +72,8 @@ func (r *Crossplane) GetXplaneContainer() *Container {
 	q := r.query.Select("getXplaneContainer")
 
 	return &Container{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -72,7 +87,13 @@ func (r *Crossplane) ID(ctx context.Context) (ID, error) {
 	var response ID
 
 	q = q.Bind(&response)
-	return response, q.Execute(ctx)
+	if r.refetchID {
+		return response, q.Execute(ctx)
+	}
+	return memoizedID(ctx, r.query, func() (ID, error) {
+		err := q.Execute(ctx)
+		return response, err
+	})
 }
 
 // XXX_GraphQLType is an internal function. It returns the native GraphQL type name
@@ -155,7 +176,8 @@ func (r *Crossplane) ModifyDefinition(xrd *File, opts ...CrossplaneModifyDefinit
 	q = q.Arg("xrd", xrd)
 
 	return &File{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -166,7 +188,8 @@ func (r *Crossplane) Package(src *Directory) *Directory {
 	q = q.Arg("src", src)
 
 	return &Directory{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
 
@@ -296,7 +319,7 @@ type CrossplaneOpts struct {
 	// renovate: datasource=github-releases depName=crossplane/cli
 	//
 	// Default: "v2.5.1"
-	CliVersion string
+	CLIVersion string
 	// Version of the Crossplane core that renders compositions, from v2.3.0
 	// renovate: datasource=docker depName=xpkg.crossplane.io/crossplane/crossplane
 	//
@@ -312,8 +335,8 @@ func (r *Query) Crossplane(opts ...CrossplaneOpts) *Crossplane { // crossplane (
 			q = q.Arg("xplaneContainer", opts[i].XplaneContainer)
 		}
 		// `cliVersion` optional argument
-		if !querybuilder.IsZeroValue(opts[i].CliVersion) {
-			q = q.Arg("cliVersion", opts[i].CliVersion)
+		if !querybuilder.IsZeroValue(opts[i].CLIVersion) {
+			q = q.Arg("cliVersion", opts[i].CLIVersion)
 		}
 		// `coreVersion` optional argument
 		if !querybuilder.IsZeroValue(opts[i].CoreVersion) {
@@ -322,6 +345,7 @@ func (r *Query) Crossplane(opts ...CrossplaneOpts) *Crossplane { // crossplane (
 	}
 
 	return &Crossplane{
-		query: q,
+		query:     q,
+		refetchID: r.refetchID,
 	}
 }
