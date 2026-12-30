@@ -8,10 +8,10 @@ import (
 // Version reports the Ansible release installed in the module container: the
 // pinned package version (defaultAnsibleVersion) followed by `ansible --version`.
 func (m *Ansible) Version(ctx context.Context) (string, error) {
-	out, err := m.container(m.BaseImage, "").
+	out, err := m.container("").
 		WithExec([]string{
 			"sh", "-c",
-			"pip3 show ansible | sed -n 's/^Version: /ansible package: /p'; ansible --version",
+			"pip show ansible | sed -n 's/^Version: /ansible package: /p'; ansible --version",
 		}).
 		Stdout(ctx)
 	if err != nil {

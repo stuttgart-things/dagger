@@ -12,7 +12,6 @@ import (
 type Ansible struct { // ansible (../../../../:0:0)
 	query *querybuilder.Selection
 
-	baseImage     *string
 	execute       *bool
 	githubRelease *Void
 	id            *ID
@@ -25,28 +24,8 @@ func (r *Ansible) WithGraphQLQuery(q *querybuilder.Selection) *Ansible {
 	}
 }
 
-func (r *Ansible) AnsibleContainer() *Container {
-	q := r.query.Select("ansibleContainer")
-
-	return &Container{
-		query: q,
-	}
-}
-
-// Base Wolfi image to use
-func (r *Ansible) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-// BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)
+// Build builds the collection in src to an archive (.tar.gz). Returns src with
+// the archive in it.
 func (r *Ansible) Build(src *Directory) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("build")
@@ -88,7 +67,9 @@ type AnsibleExecuteOpts struct {
 	AnsibleVersion string
 }
 
-// EXECUTE ANSIBLE
+// Execute runs Ansible playbooks. They run on every call, also with the same
+// input. Collections and roles from requirements are installed once for the
+// same file.
 func (r *Ansible) Execute(ctx context.Context, playbooks string, opts ...AnsibleExecuteOpts) (bool, error) {
 	if r.execute != nil {
 		return *r.execute, nil
@@ -180,7 +161,8 @@ type AnsibleExecuteAndExportOpts struct {
 }
 
 // ExecuteAndExport runs Ansible playbooks and exports specified files from the container.
-// Returns a flat directory containing the exported files (using basenames).
+// Returns a flat directory containing the exported files (using basenames). The
+// playbooks run on every call.
 func (r *Ansible) ExecuteAndExport(playbooks string, exportPaths string, opts ...AnsibleExecuteAndExportOpts) *Directory {
 	q := r.query.Select("executeAndExport")
 	for i := len(opts) - 1; i >= 0; i-- {
@@ -237,10 +219,8 @@ func (r *Ansible) ExecuteAndExport(playbooks string, exportPaths string, opts ..
 	}
 }
 
-// CREATES A GITHUB RELEASE FOR THE GIVEN TAG, UPLOADING THE PROVIDED FILES AS ASSETS.
-// Uses a prebuilt Wolfi image with `apk add gh git` instead of the daggerverse `gh`
-// module — that module builds its container via apko, which fails with
-// `mkdir /work/cache/...: permission denied` when apko runs as non-root.
+// GithubRelease creates a GitHub release for the given tag and uploads the
+// files as assets.
 func (r *Ansible) GithubRelease(ctx context.Context, tag string, title string, group string, repo string, files []*File, notes string, token *Secret) error {
 	assertNotNil("token", token)
 	if r.githubRelease != nil {
@@ -309,13 +289,14 @@ func (r *Ansible) UnmarshalJSON(bs []byte) error {
 
 // AnsibleInitCollectionOpts contains options for Ansible.InitCollection
 type AnsibleInitCollectionOpts struct {
-	// Collection version. src is a plain directory with no git history, so a
-	// monotonic version has to be supplied by the caller. Falls back to a
-	// generated calendar version, which is NOT monotonic.
+	// Collection version. src is a plain directory with no git history, so the
+	// caller has to supply it. Falls back to one from the current time,
+	// YY.MMDD.<minute of the day>
 	Version string
 }
 
-// INIT ANSIBLE COLLECTION STRUCTURE
+// InitCollection creates the structure of an Ansible collection from the YAML
+// files in src.
 func (r *Ansible) InitCollection(src *Directory, opts ...AnsibleInitCollectionOpts) *AnsibleCollectionResult {
 	assertNotNil("src", src)
 	q := r.query.Select("initCollection")
@@ -338,7 +319,9 @@ type AnsibleModifyRoleIncludesOpts struct {
 	AnsibleVersion string
 }
 
-// BUILDS A GIVEN COLLECTION DIR TO A ARCHIVE FILE (.TGZ)
+// ModifyRoleIncludes renames roles with dashes to underscores, as names in a
+// collection must not contain dashes, and adapts the YAML files (.yaml) of the
+// roles.
 func (r *Ansible) ModifyRoleIncludes(src *Directory, opts ...AnsibleModifyRoleIncludesOpts) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("modifyRoleIncludes")
@@ -359,12 +342,13 @@ func (r *Ansible) ModifyRoleIncludes(src *Directory, opts ...AnsibleModifyRoleIn
 type AnsibleRunCollectionBuildPipelineOpts struct {
 	// The Ansible version, defaults to defaultAnsibleVersion
 	AnsibleVersion string
-	// Collection version, passed through to InitCollection. Falls back to a
-	// generated calendar version, which is NOT monotonic.
+	// Collection version. Falls back to one from the current time,
+	// YY.MMDD.<minute of the day>
 	Version string
 }
 
-// RunCollectionBuildPipeline orchestrates init, modify and build of an ansible collection
+// RunCollectionBuildPipeline creates a collection from the YAML files in src
+// and builds it. Returns the collection with the archive (.tar.gz) in it.
 func (r *Ansible) RunCollectionBuildPipeline(src *Directory, opts ...AnsibleRunCollectionBuildPipelineOpts) *Directory {
 	assertNotNil("src", src)
 	q := r.query.Select("runCollectionBuildPipeline")
@@ -494,27 +478,8 @@ func (r *AnsibleCollectionResult) Namespace(ctx context.Context) (string, error)
 	return response, q.Execute(ctx)
 }
 
-// AnsibleOpts contains options for Query.Ansible
-type AnsibleOpts struct {
-	// ansible container
-	// It need contain ansible
-	AnsibleContainer *Container
-
-	GithubContainer *Container
-}
-
-func (r *Query) Ansible(opts ...AnsibleOpts) *Ansible { // ansible (../../../../:0:0)
+func (r *Query) Ansible() *Ansible { // ansible (../../../../:0:0)
 	q := r.query.Select("ansible")
-	for i := len(opts) - 1; i >= 0; i-- {
-		// `ansibleContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].AnsibleContainer) {
-			q = q.Arg("ansibleContainer", opts[i].AnsibleContainer)
-		}
-		// `githubContainer` optional argument
-		if !querybuilder.IsZeroValue(opts[i].GithubContainer) {
-			q = q.Arg("githubContainer", opts[i].GithubContainer)
-		}
-	}
 
 	return &Ansible{
 		query: q,

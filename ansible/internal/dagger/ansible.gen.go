@@ -24,6 +24,3 @@ type AnsibleModifyRoleIncludesOpts = core.AnsibleModifyRoleIncludesOpts
 type AnsibleRunCollectionBuildPipelineOpts = core.AnsibleRunCollectionBuildPipelineOpts
 
 type AnsibleCollectionResult = core.AnsibleCollectionResult
-
-// AnsibleOpts contains options for Query.Ansible
-type AnsibleOpts = core.AnsibleOpts

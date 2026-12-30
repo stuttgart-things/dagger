@@ -1,0 +1,22 @@
+---
+# Runs against a host over SSH and uses everything the module hands over.
+- name: Test a remote host
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Check the parameters, the environment and the libraries
+      ansible.builtin.assert:
+        that:
+          - nested.list == [1, 2]
+          - lookup('env', 'SMOKE_VALUE') == 'from dotenv'
+          - "[{'a': 1}] | community.general.json_query('[0].a') == 1"
+          - "'x' | password_hash('sha512') is match('^\\$6\\$')"
+
+    - name: Append to a file on the host
+      ansible.builtin.shell: echo run >> /tmp/smoke-runs
+
+    - name: Import the libraries for modules on the controller
+      ansible.builtin.command: "{{ ansible_playbook_python }} -c 'import kubernetes, hvac'"
+      delegate_to: localhost
+      connection: local

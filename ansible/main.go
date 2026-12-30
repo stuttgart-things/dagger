@@ -9,7 +9,7 @@ This module includes functionality to:
   - Execute Ansible playbooks with optional support for Vault secrets and inventories.
   - Automate GitHub releases for built collections using GitHub tokens.
 
-The Ansible pipeline leverages a customizable Ansible container and supports:
+The Ansible pipeline supports:
   - Injecting playbooks, roles, templates, and modules.
   - Enforcing semantic versioning for collections.
   - Supporting Vault authentication via AppRole for secrets at runtime.
@@ -21,36 +21,6 @@ or repeatable infrastructure-as-code workflows.
 
 package main
 
-import (
-	"dagger/ansible/internal/dagger"
-)
+const collectionWorkDir = "/collection"
 
-var (
-	collectionWorkDir = "/collection"
-)
-
-type Ansible struct {
-	AnsibleContainer *dagger.Container
-	// Base Wolfi image to use
-	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-}
-
-func New(
-	// ansible container
-	// It need contain ansible
-	// +optional
-	ansibleContainer *dagger.Container,
-	// +optional
-	githubContainer *dagger.Container,
-
-) *Ansible {
-	ansible := &Ansible{}
-
-	if ansibleContainer != nil {
-		ansible.AnsibleContainer = ansibleContainer
-	}
-
-	return ansible
-}
+type Ansible struct{}
