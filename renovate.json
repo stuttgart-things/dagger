@@ -8,6 +8,13 @@
   ],
   "packageRules": [
     {
+      "description": "cosign stays on 2.x: Kyverno does not find what cosign 3 writes by default in every registry. See https://github.com/kyverno/kyverno/issues/16664 and cosign/main.go.",
+      "matchPackageNames": [
+        "gcr.io/projectsigstore/cosign"
+      ],
+      "allowedVersions": "<3"
+    },
+    {
       "description": "The otel log packages are pinned via `replace` directives written by the Dagger SDK codegen. github.com/dagger/otel-go uses log.KeyValue and log.Value, which v0.22.0 removed, so bumping these breaks every module. Renovate cannot tell a deliberate pin from a stale one. See #27.",
       "matchPackageNames": [
         "go.opentelemetry.io/otel/log",

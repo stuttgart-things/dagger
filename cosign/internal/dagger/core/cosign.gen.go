@@ -14,7 +14,6 @@ type Cosign struct { // cosign (../../../../:0:0)
 	query *querybuilder.Selection
 
 	attest        *string
-	baseImage     *string
 	id            *ID
 	sign          *string
 	verify        *string
@@ -39,8 +38,9 @@ type CosignAttestOpts struct {
 
 	RegistryPassword *Secret
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 	// Times to run cosign while it fails with a transient Sigstore error,
 	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
@@ -124,20 +124,6 @@ func (r *Cosign) Attest(ctx context.Context, ref string, predicate *File, predic
 	return response, q.Execute(ctx)
 }
 
-// Base image the cosign binary is copied into. It needs a shell, which
-// the registry login runs in.
-func (r *Cosign) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
 // A unique identifier for this Cosign.
 func (r *Cosign) ID(ctx context.Context) (ID, error) {
 	if r.id != nil {
@@ -196,8 +182,9 @@ type CosignSignOpts struct {
 
 	RegistryPassword *Secret
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 	// Times to run cosign while it fails with a transient Sigstore error,
 	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
@@ -296,8 +283,9 @@ type CosignVerifyOpts struct {
 
 	RegistryPassword *Secret
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 }
 
@@ -370,8 +358,9 @@ type CosignVerifyAttestationOpts struct {
 
 	RegistryPassword *Secret
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 }
 
@@ -435,8 +424,9 @@ type CosignVerifyRefusesOpts struct {
 
 	RegistryPassword *Secret
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 }
 
@@ -499,8 +489,9 @@ func (r *Cosign) VerifyRefuses(ctx context.Context, ref string, certificateOidcI
 // CosignVersionOpts contains options for Cosign.Version
 type CosignVersionOpts struct {
 	// cosign release
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
 	//
-	// Default: "2.6.5"
+	// Default: "v2.6.6"
 	CosignVersion string
 }
 

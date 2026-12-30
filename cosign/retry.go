@@ -8,9 +8,9 @@ import (
 	"dagger/cosign/internal/dagger"
 )
 
-// Retries of Sign and Attest.
+// Retries of cosign itself. Those of the image pulls are in pull.go.
 //
-// Both upload an entry to Rekor, and cosign's Rekor client retries a failed
+// Sign and Attest upload an entry to Rekor, and cosign's Rekor client retries a failed
 // upload three times without waiting in between. A Rekor outage of a few
 // seconds therefore fails the call within a second, as
 //
@@ -61,6 +61,7 @@ const (
 const transientError = `giving up after [0-9]+ attempt|` +
 	`\]\[5[0-9][0-9]\]|status code:? 5[0-9][0-9]|` +
 	`(500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)|` +
+	`status code:? 429|TOOMANYREQUESTS|connection refused|` +
 	`connection reset by peer|i/o timeout|TLS handshake timeout`
 
 // gaveUp matches the line cosignScript ends a run of failed attempts with.

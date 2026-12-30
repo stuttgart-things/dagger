@@ -54,7 +54,8 @@ func (m *Cosign) Sign(
 	registryPassword *dagger.Secret,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 	// Times to run cosign while it fails with a transient Sigstore error,
 	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
@@ -73,9 +74,12 @@ func (m *Cosign) Sign(
 		return "", err
 	}
 
-	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref).
-		WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken)
-	ctr, err := withRetry(ctr, attempts, retryDelay)
+	ctr, err := m.container(ctx, cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	if err != nil {
+		return "", err
+	}
+	ctr = ctr.WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken)
+	ctr, err = withRetry(ctr, attempts, retryDelay)
 	if err != nil {
 		return "", err
 	}
@@ -132,7 +136,8 @@ func (m *Cosign) Attest(
 	registryPassword *dagger.Secret,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 	// Times to run cosign while it fails with a transient Sigstore error,
 	// such as a failed Rekor upload; 1 (or 0) runs it once, at most 10
@@ -165,8 +170,11 @@ func (m *Cosign) Attest(
 			ref)
 	}
 
-	ctr := m.container(cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref).
-		WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken).
+	ctr, err := m.container(ctx, cosignVersion, registryAuth{registry, registryUsername, registryPassword}, ref)
+	if err != nil {
+		return "", err
+	}
+	ctr = ctr.WithSecretVariable("SIGSTORE_ID_TOKEN", identityToken).
 		WithMountedFile("/work/predicate", predicate)
 	ctr, err = withRetry(ctr, attempts, retryDelay)
 	if err != nil {

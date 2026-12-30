@@ -28,20 +28,19 @@ import (
 )
 
 // Cosign signs, attests and verifies OCI artefacts with a pinned cosign release
-type Cosign struct {
-	// Base image the cosign binary is copied into. It needs a shell, which
-	// the registry login runs in.
-	// +optional
-	// +default="cgr.dev/chainguard/wolfi-base:latest"
-	BaseImage string
-}
+type Cosign struct{}
 
 // defaultCosignVersion is the cosign release used when cosignVersion is empty.
 // Keep it in step with the +default annotations, which have to be literals.
 //
-// It stays on 2.x on purpose. cosign 3 is a major release, and nobody has
-// checked yet that Kyverno's verifier reads what it writes by default.
-const defaultCosignVersion = "2.6.5"
+// It stays on 2.x on purpose, also in renovate.json. Kyverno does not find what
+// cosign 3 writes by default in every registry:
+// https://github.com/kyverno/kyverno/issues/16664
+// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+const defaultCosignVersion = "v2.6.6"
+
+// renovate: datasource=docker depName=debian
+const debianVersion = "13.8-slim"
 
 // identityMismatch is how cosign says that a signature or attestation exists
 // but was made by an identity (or issuer) other than the one asked for.
@@ -53,7 +52,7 @@ const identityMismatch = "none of the expected identities matched"
 var digestRef = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 
 // cosignImage returns the image of a cosign release. Its tags are v-prefixed;
-// a bare "2.6.5" is accepted as well.
+// a bare "2.6.6" is accepted as well.
 func cosignImage(version string) string {
 	if version == "" {
 		version = defaultCosignVersion
@@ -73,28 +72,39 @@ type registryAuth struct {
 	password *dagger.Secret
 }
 
-// container returns BaseImage with the cosign binary of the given release,
+// container returns Debian with the cosign binary of the given release,
 // set up to log in to ref's registry when auth carries credentials.
 //
 // The binary is copied out of cosign's release image, so the version does not
 // depend on the day the container is built.
-func (m *Cosign) container(cosignVersion string, auth registryAuth, ref string) *dagger.Container {
-	if m.BaseImage == "" {
-		m.BaseImage = "cgr.dev/chainguard/wolfi-base:latest"
-	}
-
+//
+// The images are pulled here, and again after a transient error. A failed pull
+// decides nothing yet, so this can never turn a refusal into a pass.
+func (m *Cosign) container(ctx context.Context, cosignVersion string, auth registryAuth, ref string) (*dagger.Container, error) {
 	image := cosignImage(cosignVersion)
 	fmt.Println("Using", image)
 
-	cli := dag.Container().From(image).File("/ko-app/cosign")
+	ctr, err := retryPull(ctx, "pull of "+image, func() (*dagger.Container, error) {
+		// Debian has a shell, which the registry login runs in, but no CA
+		// certificates.
+		const certificates = "/etc/ssl/certs/ca-certificates.crt"
+		release := dag.Container().From(image)
+		return dag.Container().
+			From("debian:"+debianVersion).
+			WithFile(certificates, release.File(certificates)).
+			WithFile("/usr/bin/cosign", release.File("/ko-app/cosign"), dagger.ContainerWithFileOpts{Permissions: 0o755}).
+			Sync(ctx)
+	})
+	if err != nil {
+		return nil, err
+	}
 
-	ctr := dag.Container().From(m.BaseImage).
-		WithFile("/usr/bin/cosign", cli, dagger.ContainerWithFileOpts{Permissions: 0o755}).
+	ctr = ctr.
 		WithMountedTemp("/cosign-auth").
 		WithEnvVariable("DOCKER_CONFIG", "/cosign-auth")
 
 	if auth.username == "" || auth.password == nil { // pragma: allowlist secret
-		return ctr
+		return ctr, nil
 	}
 
 	registry := auth.registry
@@ -106,7 +116,7 @@ func (m *Cosign) container(cosignVersion string, auth registryAuth, ref string) 
 	return ctr.
 		WithEnvVariable("REGISTRY", registry).
 		WithEnvVariable("REGISTRY_USERNAME", auth.username).
-		WithSecretVariable("REGISTRY_PASSWORD", auth.password)
+		WithSecretVariable("REGISTRY_PASSWORD", auth.password), nil
 }
 
 // registryOf returns the registry host of a reference, and index.docker.io for
@@ -217,10 +227,15 @@ func (m *Cosign) Version(
 	ctx context.Context,
 	// cosign release
 	// +optional
-	// +default="2.6.5"
+	// renovate: datasource=docker depName=gcr.io/projectsigstore/cosign
+	// +default="v2.6.6"
 	cosignVersion string,
 ) (string, error) {
-	stdout, _, err := run(ctx, m.container(cosignVersion, registryAuth{}, ""), "version")
+	ctr, err := m.container(ctx, cosignVersion, registryAuth{}, "")
+	if err != nil {
+		return "", err
+	}
+	stdout, _, err := run(ctx, ctr, "version")
 	if err != nil {
 		return "", cosignError("cosign version failed", err)
 	}
