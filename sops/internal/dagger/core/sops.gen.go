@@ -21,7 +21,6 @@ type Sops struct { // sops (../../../../:0:0)
 	query *querybuilder.Selection
 
 	agePublicKey *string
-	baseImage    *string
 	id           *ID
 }
 
@@ -40,18 +39,6 @@ func (r *Sops) AgePublicKey(ctx context.Context, ageKey *Secret) (string, error)
 	}
 	q := r.query.Select("agePublicKey")
 	q = q.Arg("ageKey", ageKey)
-
-	var response string
-
-	q = q.Bind(&response)
-	return response, q.Execute(ctx)
-}
-
-func (r *Sops) BaseImage(ctx context.Context) (string, error) {
-	if r.baseImage != nil {
-		return *r.baseImage, nil
-	}
-	q := r.query.Select("baseImage")
 
 	var response string
 
@@ -108,6 +95,11 @@ type SopsEncryptOpts struct {
 	// Encrypt only the values whose keys match, e.g. '^(data|stringData)$'
 	// for a Kubernetes Secret that Flux applies. Overrides the config.
 	EncryptedRegex string
+	// Path of the file relative to the .sops.yaml, e.g.
+	// clusters/dev/secret.enc.yaml. The creation rules are matched against it,
+	// by default against encrypted.<fileExtension>. Its extension replaces
+	// fileExtension.
+	FilePath string
 }
 
 // Encrypt encrypts a file with SOPS for the given AGE recipient(s), or for the
@@ -134,6 +126,10 @@ func (r *Sops) Encrypt(plaintextFile *File, opts ...SopsEncryptOpts) *File {
 		if !querybuilder.IsZeroValue(opts[i].EncryptedRegex) {
 			q = q.Arg("encryptedRegex", opts[i].EncryptedRegex)
 		}
+		// `filePath` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FilePath) {
+			q = q.Arg("filePath", opts[i].FilePath)
+		}
 	}
 	q = q.Arg("plaintextFile", plaintextFile)
 
@@ -142,13 +138,26 @@ func (r *Sops) Encrypt(plaintextFile *File, opts ...SopsEncryptOpts) *File {
 	}
 }
 
-// GenerateAgeKey generates a new AGE key pair using age-keygen.
+// SopsGenerateAgeKeyOpts contains options for Sops.GenerateAgeKey
+type SopsGenerateAgeKeyOpts struct {
+	// Generate a post-quantum key, as age-keygen does since age 1.4. Whatever
+	// encrypts or decrypts with it, e.g. Flux, has to know age 1.3 or later
+	PostQuantum bool
+}
+
+// GenerateAgeKey generates a new AGE key pair.
 // Returns the key file containing both the public key (in a comment) and the private key.
 //
 // Never cached: with Dagger's function and exec cache, every call on the same
 // engine used to return the same private key.
-func (r *Sops) GenerateAgeKey() *File {
+func (r *Sops) GenerateAgeKey(opts ...SopsGenerateAgeKeyOpts) *File {
 	q := r.query.Select("generateAgeKey")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `postQuantum` optional argument
+		if !querybuilder.IsZeroValue(opts[i].PostQuantum) {
+			q = q.Arg("postQuantum", opts[i].PostQuantum)
+		}
+	}
 
 	return &File{
 		query: q,
@@ -273,14 +282,27 @@ func (r *Sops) Set(encryptedFile *File, path string, value *Secret, ageKey *Secr
 	}
 }
 
+// SopsUpdateKeysOpts contains options for Sops.UpdateKeys
+type SopsUpdateKeysOpts struct {
+	// Path of the file relative to the .sops.yaml, e.g.
+	// clusters/dev/secret.enc.yaml, if a creation rule depends on it
+	FilePath string
+}
+
 // UpdateKeys re-encrypts a SOPS file's data key for the recipients the
 // .sops.yaml now lists (`sops updatekeys -y`), e.g. after adding a recipient.
 // Returns the updated encrypted file.
-func (r *Sops) UpdateKeys(encryptedFile *File, sopsConfig *File, ageKey *Secret) *File {
+func (r *Sops) UpdateKeys(encryptedFile *File, sopsConfig *File, ageKey *Secret, opts ...SopsUpdateKeysOpts) *File {
 	assertNotNil("encryptedFile", encryptedFile)
 	assertNotNil("sopsConfig", sopsConfig)
 	assertNotNil("ageKey", ageKey)
 	q := r.query.Select("updateKeys")
+	for i := len(opts) - 1; i >= 0; i-- {
+		// `filePath` optional argument
+		if !querybuilder.IsZeroValue(opts[i].FilePath) {
+			q = q.Arg("filePath", opts[i].FilePath)
+		}
+	}
 	q = q.Arg("encryptedFile", encryptedFile)
 	q = q.Arg("sopsConfig", sopsConfig)
 	q = q.Arg("ageKey", ageKey)

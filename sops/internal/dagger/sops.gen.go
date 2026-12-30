@@ -14,8 +14,14 @@ type SopsDecryptOpts = core.SopsDecryptOpts
 // SopsEncryptOpts contains options for Sops.Encrypt
 type SopsEncryptOpts = core.SopsEncryptOpts
 
+// SopsGenerateAgeKeyOpts contains options for Sops.GenerateAgeKey
+type SopsGenerateAgeKeyOpts = core.SopsGenerateAgeKeyOpts
+
 // SopsGenerateSopsConfigOpts contains options for Sops.GenerateSopsConfig
 type SopsGenerateSopsConfigOpts = core.SopsGenerateSopsConfigOpts
 
 // SopsSetOpts contains options for Sops.Set
 type SopsSetOpts = core.SopsSetOpts
+
+// SopsUpdateKeysOpts contains options for Sops.UpdateKeys
+type SopsUpdateKeysOpts = core.SopsUpdateKeysOpts
