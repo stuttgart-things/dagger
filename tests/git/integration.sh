@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Integration test for the git module. WRITES to the given repository: branches,
-# commits, one issue and one pull request, all prefixed with "dagger-test". It
-# removes its branches and closes the issue and the pull request again.
+# commits, one issue and two pull requests, all prefixed with "dagger-test". It
+# removes its branches and closes the issue and the pull requests again.
 #
 #   gh repo create <owner>/<name> --private --add-readme
 #   GITHUB_TOKEN=$(gh auth token) ./tests/git/integration.sh <owner>/<name>
@@ -98,6 +98,14 @@ pr=$(dagger call -m ./git create-github-pull-request "${IN[@]}" --head-branch "$
   --title "dagger-test" --body "Created by tests/git/integration.sh" 2>/dev/null) || true
 check "create-github-pull-request opens a pull request" \
   "$(gh pr view "${pr:-0}" --repo "${REPO}" --json headRefName --jq .headRefName 2>/dev/null)" "${BRANCH}"
+check "by default the pull request is not a draft" \
+  "$(gh pr view "${pr:-0}" --repo "${REPO}" --json isDraft --jq .isDraft 2>/dev/null)" "false"
+# GitHub allows one open pull request per branch, so close it before the next.
+[ -z "${pr}" ] || gh pr close "${pr}" --repo "${REPO}" >/dev/null 2>&1
+pr=$(dagger call -m ./git create-github-pull-request "${IN[@]}" --head-branch "${BRANCH}" --base-branch "${base}" \
+  --title "dagger-test draft" --body "Created by tests/git/integration.sh" --draft 2>/dev/null) || true
+check "create-github-pull-request --draft opens a draft" \
+  "$(gh pr view "${pr:-0}" --repo "${REPO}" --json isDraft --jq .isDraft 2>/dev/null)" "true"
 issue=$(dagger call -m ./git create-github-issue "${IN[@]}" --title "dagger-test" \
   --body "Created by tests/git/integration.sh" --label bug,documentation 2>/dev/null) || true
 check "create-github-issue sets all labels" \

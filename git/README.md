@@ -97,6 +97,15 @@ dagger call -m git create-github-pull-request \
 --labels documentation \
 --reviewers patrick-hermann-sva \
 --token env://GITHUB_TOKEN
+
+# Open it as a draft
+dagger call -m git create-github-pull-request \
+--repository stuttgart-things/dagger \
+--head-branch feature-branch \
+--title "Add new feature" \
+--body "This PR adds a new feature" \
+--draft \
+--token env://GITHUB_TOKEN
 ```
 
 ### Create GitHub Issue
@@ -193,7 +202,7 @@ dagger call -m git create-github-pull-request \
 ## Testing
 
 Every function needs a token and most of them write, so the test does not run
-in CI. It creates a branch, commits, one issue and one pull request in a
+in CI. It creates a branch, commits, one issue and two pull requests in a
 repository of your choice, and closes or deletes them again:
 
 ```bash
