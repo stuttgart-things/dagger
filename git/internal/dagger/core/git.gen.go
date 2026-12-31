@@ -305,6 +305,8 @@ type GitCreateGitHubPullRequestOpts struct {
 	Labels []string
 	// Optional reviewers to request
 	Reviewers []string
+	// Open the pull request as a draft
+	Draft bool
 }
 
 // CreateGithubPullRequest creates a new pull request in a GitHub repository.
@@ -328,6 +330,10 @@ func (r *Git) CreateGitHubPullRequest(ctx context.Context, repository string, he
 		// `reviewers` optional argument
 		if !querybuilder.IsZeroValue(opts[i].Reviewers) {
 			q = q.Arg("reviewers", opts[i].Reviewers)
+		}
+		// `draft` optional argument
+		if !querybuilder.IsZeroValue(opts[i].Draft) {
+			q = q.Arg("draft", opts[i].Draft)
 		}
 	}
 	q = q.Arg("repository", repository)

@@ -31,6 +31,9 @@ func (m *Git) CreateGithubPullRequest(
 	// Optional reviewers to request
 	// +optional
 	reviewers []string,
+	// Open the pull request as a draft
+	// +optional
+	draft bool,
 	// GitHub token for authentication
 	token *dagger.Secret) (string, error) {
 
@@ -45,6 +48,10 @@ func (m *Git) CreateGithubPullRequest(
 	// Add reviewers if provided
 	for _, reviewer := range reviewers {
 		args = append(args, "--reviewer", reviewer)
+	}
+
+	if draft {
+		args = append(args, "--draft")
 	}
 
 	// Execute the command and capture output

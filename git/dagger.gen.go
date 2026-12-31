@@ -537,6 +537,13 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg reviewers", err))
 				}
 			}
+			var draft bool
+			if inputArgs["draft"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["draft"]), &draft)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg draft", err))
+				}
+			}
 			var token *dagger.Secret
 			if inputArgs["token"] != nil {
 				err = json.Unmarshal([]byte(inputArgs["token"]), &token)
@@ -544,7 +551,7 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg token", err))
 				}
 			}
-			return (*Git).CreateGithubPullRequest(&parent, ctx, repository, headBranch, baseBranch, title, body, labels, reviewers, token)
+			return (*Git).CreateGithubPullRequest(&parent, ctx, repository, headBranch, baseBranch, title, body, labels, reviewers, draft, token)
 		case "DeleteGithubBranch":
 			var parent Git
 			err = json.Unmarshal(parentJSON, &parent)
@@ -746,7 +753,8 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							WithArg("body", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Pull request body/description", SourceMap: dag.SourceMap("github_pull_request.go", 27, 2)}).
 							WithArg("labels", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional labels to add to the PR", SourceMap: dag.SourceMap("github_pull_request.go", 30, 2)}).
 							WithArg("reviewers", dag.TypeDef().WithListOf(dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Optional reviewers to request", SourceMap: dag.SourceMap("github_pull_request.go", 33, 2)}).
-							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_pull_request.go", 35, 2)})).
+							WithArg("draft", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Open the pull request as a draft", SourceMap: dag.SourceMap("github_pull_request.go", 36, 2)}).
+							WithArg("token", dag.TypeDef().WithObject("Secret"), dagger.FunctionWithArgOpts{Description: "GitHub token for authentication", SourceMap: dag.SourceMap("github_pull_request.go", 38, 2)})).
 					WithFunction(
 						dag.Function("DeleteGithubBranch",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
