@@ -36,7 +36,7 @@ func (m *Kcl) PushModule(
 	// +default=false
 	plainHttp bool,
 ) (string, error) {
-	auth, err := newRegistryAuth(address, userName, user, passwordName, password)
+	auth, err := newRegistryAuth(address, userName, user, passwordName, password, plainHttp)
 	if err != nil {
 		return "", err
 	}
@@ -46,7 +46,7 @@ func (m *Kcl) PushModule(
 	if plainHttp {
 		ctr = ctr.WithEnvVariable("OCI_REG_PLAIN_HTTP", "on")
 	}
-	return auth.login(ctr, "kcl registry login").
+	return auth.login(ctr).
 		WithExec([]string{"kcl", "mod", "push", ref}).
 		Stdout(ctx)
 }

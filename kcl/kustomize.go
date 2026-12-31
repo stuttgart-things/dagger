@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// renovate: datasource=docker depName=ghcr.io/oras-project/oras
-const orasVersion = "v1.5.0"
-
 // RenderKustomizeBase renders a configuration as a kustomize base: one file
 // per resource and a kustomization.yaml.
 func (m *Kcl) RenderKustomizeBase(
@@ -196,25 +193,24 @@ func (m *Kcl) PushKustomizeBase(
 	// +default=false
 	plainHttp bool,
 ) (string, error) {
-	auth, err := newRegistryAuth(address, userName, user, passwordName, password)
+	auth, err := newRegistryAuth(address, userName, user, passwordName, password, plainHttp)
 	if err != nil {
 		return "", err
 	}
 	ref := strings.TrimPrefix(address, "oci://") + ":" + tag
-	// There are no dependencies in a registry without TLS.
-	renderAuth, login, push := auth, "oras login", []string{"oras", "push", ref, "."}
+	push := []string{"oras", "push", ref, "."}
 	if plainHttp {
-		renderAuth, login, push = nil, login+" --plain-http", append(push, "--plain-http")
+		push = append(push, "--plain-http")
 	}
-	base, err := m.kustomizeBase(ctx, renderInput{source, ociSource, parameters, parametersFile, entrypoint, subpath, renderAuth})
+	base, err := m.kustomizeBase(ctx, renderInput{source, ociSource, parameters, parametersFile, entrypoint, subpath, auth})
 	if err != nil {
 		return "", err
 	}
 
-	ctr := uncached(dag.Container().From("ghcr.io/oras-project/oras:"+orasVersion)).
+	ctr := uncached(oras()).
 		WithMountedDirectory("/base", base).
 		WithWorkdir("/base")
-	if _, err := auth.login(ctr, login).WithExec(push).Sync(ctx); err != nil {
+	if _, err := auth.login(ctr).WithExec(push).Sync(ctx); err != nil {
 		return "", err
 	}
 	return ref, nil

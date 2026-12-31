@@ -643,20 +643,20 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
 							WithDescription("PushKustomizeBase renders a configuration as a kustomize base and pushes it\nas an OCI artifact. The render uses the login too. Returns the reference.").
 							WithCachePolicy(dagger.FunctionCachePolicyNever).
-							WithSourceMap(dag.SourceMap("kustomize.go", 155, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 159, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 162, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 165, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 168, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 172, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 175, 2)}).
-							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Address of the artifact, e.g. ghcr.io/stuttgart-things/my-app-kustomize", SourceMap: dag.SourceMap("kustomize.go", 177, 2)}).
-							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag of the artifact", SourceMap: dag.SourceMap("kustomize.go", 179, 2)}).
-							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the user", SourceMap: dag.SourceMap("kustomize.go", 183, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
-							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User of the registry", SourceMap: dag.SourceMap("kustomize.go", 186, 2)}).
-							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the password", SourceMap: dag.SourceMap("kustomize.go", 190, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
-							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of the registry", SourceMap: dag.SourceMap("kustomize.go", 193, 2)}).
-							WithArg("plainHttp", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Push without TLS, e.g. to a local registry", SourceMap: dag.SourceMap("kustomize.go", 197, 2), DefaultValue: dagger.JSON("false")})).
+							WithSourceMap(dag.SourceMap("kustomize.go", 152, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 156, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 159, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 162, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 165, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 169, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 172, 2)}).
+							WithArg("address", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Address of the artifact, e.g. ghcr.io/stuttgart-things/my-app-kustomize", SourceMap: dag.SourceMap("kustomize.go", 174, 2)}).
+							WithArg("tag", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind), dagger.FunctionWithArgOpts{Description: "Tag of the artifact", SourceMap: dag.SourceMap("kustomize.go", 176, 2)}).
+							WithArg("userName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the user", SourceMap: dag.SourceMap("kustomize.go", 180, 2), DefaultValue: dagger.JSON("\"GITHUB_USER\"")}).
+							WithArg("user", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "User of the registry", SourceMap: dag.SourceMap("kustomize.go", 183, 2)}).
+							WithArg("passwordName", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Name of the environment variable for the password", SourceMap: dag.SourceMap("kustomize.go", 187, 2), DefaultValue: dagger.JSON("\"GITHUB_TOKEN\"")}).
+							WithArg("password", dag.TypeDef().WithObject("Secret").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Password of the registry", SourceMap: dag.SourceMap("kustomize.go", 190, 2)}).
+							WithArg("plainHttp", dag.TypeDef().WithKind(dagger.TypeDefKindBooleanKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Push without TLS, e.g. to a local registry", SourceMap: dag.SourceMap("kustomize.go", 194, 2), DefaultValue: dagger.JSON("false")})).
 					WithFunction(
 						dag.Function("PushModule",
 							dag.TypeDef().WithKind(dagger.TypeDefKindStringKind)).
@@ -684,25 +684,25 @@ func invoke(ctx context.Context, parentJSON []byte, parentName string, fnName st
 						dag.Function("RenderInstallYAML",
 							dag.TypeDef().WithObject("File")).
 							WithDescription("RenderInstallYAML renders a configuration as a kustomize base and builds it.\nThe result is one file for kubectl apply -f.").
-							WithSourceMap(dag.SourceMap("kustomize.go", 114, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 118, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 121, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 124, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 127, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 131, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 134, 2)}).
-							WithArg("kustomizeVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of kustomize\nrenovate: datasource=docker depName=registry.k8s.io/kustomize/kustomize", SourceMap: dag.SourceMap("kustomize.go", 139, 2), DefaultValue: dagger.JSON("\"v5.8.3\"")})).
+							WithSourceMap(dag.SourceMap("kustomize.go", 111, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 115, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 118, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 121, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 124, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 128, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 131, 2)}).
+							WithArg("kustomizeVersion", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Version of kustomize\nrenovate: datasource=docker depName=registry.k8s.io/kustomize/kustomize", SourceMap: dag.SourceMap("kustomize.go", 136, 2), DefaultValue: dagger.JSON("\"v5.8.3\"")})).
 					WithFunction(
 						dag.Function("RenderKustomizeBase",
 							dag.TypeDef().WithObject("Directory")).
 							WithDescription("RenderKustomizeBase renders a configuration as a kustomize base: one file\nper resource and a kustomization.yaml.").
-							WithSourceMap(dag.SourceMap("kustomize.go", 18, 1)).
-							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 22, 2)}).
-							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 25, 2)}).
-							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 28, 2)}).
-							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 31, 2)}).
-							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 35, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
-							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 38, 2)})).
+							WithSourceMap(dag.SourceMap("kustomize.go", 15, 1)).
+							WithArg("source", dag.TypeDef().WithObject("Directory").WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory with the configuration", SourceMap: dag.SourceMap("kustomize.go", 19, 2)}).
+							WithArg("ociSource", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Module in a registry instead of a directory", SourceMap: dag.SourceMap("kustomize.go", 22, 2)}).
+							WithArg("parameters", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Parameters as key=value, separated by commas", SourceMap: dag.SourceMap("kustomize.go", 25, 2)}).
+							WithArg("parametersFile", dag.TypeDef().WithObject("File").WithOptional(true), dagger.FunctionWithArgOpts{Description: "YAML or JSON file with parameters", SourceMap: dag.SourceMap("kustomize.go", 28, 2)}).
+							WithArg("entrypoint", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "File to render, for a directory", SourceMap: dag.SourceMap("kustomize.go", 32, 2), DefaultValue: dagger.JSON("\"main.k\"")}).
+							WithArg("subpath", dag.TypeDef().WithKind(dagger.TypeDefKindStringKind).WithOptional(true), dagger.FunctionWithArgOpts{Description: "Directory of the configuration inside the source", SourceMap: dag.SourceMap("kustomize.go", 35, 2)})).
 					WithFunction(
 						dag.Function("Run",
 							dag.TypeDef().WithObject("File")).

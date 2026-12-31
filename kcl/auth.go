@@ -17,25 +17,40 @@ type registryAuth struct {
 	user         *dagger.Secret
 	passwordName string
 	password     *dagger.Secret
+	plainHttp    bool
 }
 
 // newRegistryAuth returns nil without credentials, which is an anonymous push.
-func newRegistryAuth(address, userName string, user *dagger.Secret, passwordName string, password *dagger.Secret) (*registryAuth, error) {
+func newRegistryAuth(address, userName string, user *dagger.Secret, passwordName string, password *dagger.Secret, plainHttp bool) (*registryAuth, error) {
 	if (user == nil) != (password == nil) {
 		return nil, errors.New("a login needs both a user and a password")
 	}
 	if user == nil {
 		return nil, nil
 	}
-	return &registryAuth{registryHost(address), userName, user, passwordName, password}, nil
+	return &registryAuth{registryHost(address), userName, user, passwordName, password, plainHttp}, nil
 }
 
-// login logs in with command, which is that of kcl or oras.
-func (a *registryAuth) login(ctr *dagger.Container, command string) *dagger.Container {
+// renovate: datasource=docker depName=ghcr.io/oras-project/oras
+const orasVersion = "v1.5.0"
+
+// oras returns a container with oras.
+func oras() *dagger.Container {
+	return dag.Container().From("ghcr.io/oras-project/oras:" + orasVersion)
+}
+
+// login logs in with oras, for kcl too: kcl reads the same file, but since
+// v0.12.8 its own login refuses to store credentials for a registry with TLS.
+func (a *registryAuth) login(ctr *dagger.Container) *dagger.Container {
 	if a == nil {
 		return ctr
 	}
+	command := "oras login"
+	if a.plainHttp {
+		command += " --plain-http"
+	}
 	return ctr.
+		WithFile("/usr/local/bin/oras", oras().File("/bin/oras")).
 		WithSecretVariable(a.userName, a.user).
 		WithSecretVariable(a.passwordName, a.password).
 		WithExec([]string{"sh", "-c", fmt.Sprintf(`%s "$1" -u "$%s" -p "$%s"`, command, a.userName, a.passwordName), "login", a.registry})
