@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/stuttgart-things/dagger/compare/v1.0.0...v1.0.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **kcl:** log in with oras, so pushes to registries with TLS work again ([#507](https://github.com/stuttgart-things/dagger/issues/507)) ([ccf3156](https://github.com/stuttgart-things/dagger/commit/ccf31560c5f933512f78a9986e77a2272a00566e))
+
 # [1.0.0](https://github.com/stuttgart-things/dagger/compare/v0.143.1...v1.0.0) (2026-12-30)
 
 
