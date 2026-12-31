@@ -15,7 +15,7 @@ import (
 // the +default of New, which has to be a literal.
 //
 // renovate: datasource=github-releases depName=gohugoio/hugo extractVersion=^v(?<version>.*)$
-const defaultHugoVersion = "0.173.1"
+const defaultHugoVersion = "0.174.0"
 
 type Hugo struct {
 	// +private
@@ -27,7 +27,7 @@ func New(
 	// 0.156.0 is the oldest one the patched default theme supports
 	// +optional
 	// renovate: datasource=github-releases depName=gohugoio/hugo extractVersion=^v(?<version>.*)$
-	// +default="0.173.1"
+	// +default="0.174.0"
 	hugoVersion string,
 ) *Hugo {
 	if hugoVersion == "" {
