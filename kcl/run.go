@@ -66,7 +66,7 @@ func (m *Kcl) run(ctx context.Context, in renderInput, formatOutput bool, output
 		return nil, fmt.Errorf("invalid output format %q: use yaml or json", outputFormat)
 	}
 
-	ctr := in.auth.login(m.container(), "kcl registry login")
+	ctr := in.auth.login(m.container())
 	args := []string{"kcl", "run", "--quiet"}
 	switch {
 	case in.ociSource != "":
