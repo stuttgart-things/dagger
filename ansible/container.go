@@ -12,7 +12,7 @@ import (
 const defaultAnsibleVersion = "15.1.0"
 
 // renovate: datasource=docker depName=python
-const pythonVersion = "3.14.11-slim-trixie"
+const pythonVersion = "3.15.3-slim-trixie"
 
 // Libraries that lookups, filters and modules import on the controller.
 const (

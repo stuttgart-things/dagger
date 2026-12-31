@@ -8,7 +8,7 @@ const (
 	// renovate: datasource=npm depName=@techdocs/cli
 	techdocsCliVersion = "1.15.1"
 	// renovate: datasource=docker depName=python
-	pythonVersion = "3.14.9-slim-trixie"
+	pythonVersion = "3.15.3-slim-trixie"
 	// renovate: datasource=docker depName=node
 	nodeVersion = "24.24.0-trixie-slim"
 )
