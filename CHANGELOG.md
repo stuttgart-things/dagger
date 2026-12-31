@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/stuttgart-things/dagger/compare/v1.0.1...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* **git:** add a draft option for pull requests ([#506](https://github.com/stuttgart-things/dagger/issues/506)) ([fffc933](https://github.com/stuttgart-things/dagger/commit/fffc933793f063980eff0282e027651cc47c09b6))
+
 ## [1.0.1](https://github.com/stuttgart-things/dagger/compare/v1.0.0...v1.0.1) (2026-12-31)
 
 
