@@ -31,7 +31,7 @@ Alte und neue Module dürfen im Branch nebeneinander liegen.
 1. `dagger`
 2. `blueprints`
 3. `github-workflow-templates`
-4. Repos, die die Templates aufrufen (noch nicht erfasst)
+4. Repos, die die Templates oder Module aufrufen, siehe [Aufrufer](#aufrufer)
 
 ## Vorgehen pro Modul
 
@@ -141,10 +141,36 @@ Reihenfolge nach lokalen Abhängigkeiten:
 
 ## Aufrufer
 
-Alle pinnen feste Commits oder Tags und laufen weiter, bis sie umgestellt werden.
+Stand: 31.12.2026, aus der Codesuche und den offenen Renovate-PRs der Organisation. Die Codesuche zeigt nicht jedes Repo, die Liste kann also unvollständig sein.
 
-- [ ] `ansible`: Templates v3.0.0, `dagger-version` 0.21 entfernen, `dagger` v1.0.0
-- [ ] `stuttgart-things`: `pr-vm-deploy.yaml` (`--profile-file`, `env://`), Packer-Workflows, READMEs, Skripte
-- [ ] `tasks`: `env://` und neue Modulversionen
-- [ ] `harvester`, `platform-engineering-showcase`, `dapr-workflows`: `env://` und neue Modulversionen
-- [ ] Templates v3.0.0 per Renovate: `argocd`, `flux`, `kcl`, `schmetterpause`, `stage-time` und weitere
+Alle Workflows mit Dagger pinnen feste Commits oder Tags und laufen weiter, bis sie umgestellt werden.
+
+Umgestellt:
+
+- [x] `ansible`
+- [x] `argocd`
+- [x] `clusterbook-operator`
+- [x] `crossplane`
+- [x] `crossplane-configurations`
+- [x] `dapr-workflows`
+- [x] `flux`
+- [x] `harvester`
+- [x] `homerun-library`
+- [x] `kcl`
+- [x] `platform-engineering-showcase`
+- [x] `schmetterpause`
+- [x] `stage-time`
+- [x] `stuttgart-things`
+- [x] `tasks`
+
+Offen, von Hand:
+
+- [ ] `homerun2-light-catcher`: eigenes Modul mit `dagger.json`, Templates v1.1.0 bis v2.2.0, `kcl` v0.82.1 in `release.yaml`, alte Modulversionen im `Taskfile.yaml`
+- [ ] `homerun2-s3-catcher`: eigenes Modul mit `dagger.json`, Templates v1.1.0 bis v2.2.0, alte Modulversionen im `Taskfile.yaml`
+- [ ] `vault-base-setup`: eigenes Modul `dagger/` mit `dagger.json`
+
+Offen, per Renovate:
+
+- [ ] Templates v3 in den übrigen Repos: [offene PRs](https://github.com/search?q=org%3Astuttgart-things+is%3Apr+is%3Aopen+%22github-workflow-templates%22+%22v3%22+in%3Atitle&type=pullrequests). Vor dem Merge prüfen, ob das Repo `dagger-version` oder eine Modulversion selbst setzt, und den Override entfernen.
+
+Nicht dringend: Repos, die nur Templates ohne Dagger nutzen, zum Beispiel `call-yaml-lint`, `call-release-module` oder `call-deploy-pages`.
