@@ -31,7 +31,7 @@ Alte und neue Module dürfen im Branch nebeneinander liegen.
 1. `dagger`
 2. `blueprints`
 3. `github-workflow-templates`
-4. Repos, die die Templates aufrufen (noch nicht erfasst)
+4. Repos, die die Templates oder Module aufrufen, siehe [Aufrufer](#aufrufer)
 
 ## Vorgehen pro Modul
 
@@ -141,10 +141,22 @@ Reihenfolge nach lokalen Abhängigkeiten:
 
 ## Aufrufer
 
-Alle pinnen feste Commits oder Tags und laufen weiter, bis sie umgestellt werden.
+Stand: 02.01.2027. Durchsucht sind Workflows, Taskfiles und Skripte aller 120 nicht archivierten Repos der Organisation (Default-Branch). READMEs sind nicht geprüft. Nirgends liegt noch eine `dagger.json`.
 
-- [ ] `ansible`: Templates v3.0.0, `dagger-version` 0.21 entfernen, `dagger` v1.0.0
-- [ ] `stuttgart-things`: `pr-vm-deploy.yaml` (`--profile-file`, `env://`), Packer-Workflows, READMEs, Skripte
-- [ ] `tasks`: `env://` und neue Modulversionen
-- [ ] `harvester`, `platform-engineering-showcase`, `dapr-workflows`: `env://` und neue Modulversionen
-- [ ] Templates v3.0.0 per Renovate: `argocd`, `flux`, `kcl`, `schmetterpause`, `stage-time` und weitere
+Umgestellt:
+
+- [x] Alle Workflows, die Dagger direkt oder über die Templates nutzen, laufen mit Dagger 1.0 (Templates ab v3.0.0).
+- [x] Aus der früheren Liste der offenen Repos: `ai-personas`, `docs`, `function-homerun2-pitcher`, `helm`, `homerun2-ai-pitcher`, `machinery`, `machinery-catalog-locator`, `machinery-catalog-publisher`, `machinery-status-collector`, `provider-clusterbook`, `provider-kubeconfig`, `provider-vspherevm`, `pvectl`, `run-things`, `sops-secrets-operator`, `terraform-provider-clusterbook`
+
+Offen, nur noch Taskfiles, die von Hand gestartet werden:
+
+- [ ] `homerun2-omni-pitcher` (`stage-image`) und `sthings-backstage` (Push nach ghcr.io): `TARGET_PASSWORD: env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern
+- [ ] `configure-rke-node`, `deploy-configure-rke` (`build-collection`): Modul `ansible` v0.1.2 anheben und `--token=env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern. Der Task nutzt auch das fremde Modul `sagikazarmark/daggerverse/gh@main`, das mit Dagger 1.0 noch zu testen ist.
+
+Nicht dringend:
+
+- `ansible` und weitere Repos rufen Templates v3.0.0 auf. Das ist schon Dagger 1.0, Renovate hebt sie an.
+- `download-install-binary` bleibt beim Molecule-Template auf `golang-1.24.0`: Ab v3 pinnt es eine Action per Commit, die die Freigabeliste der Organisation nicht zulässt. Mit Dagger hat das nichts zu tun.
+- `run-things` ruft im Taskfile das fremde Modul `jpadams/daggerverse/trivy@v0.3.0` auf, mit Dagger 1.0 nicht getestet.
+- `docs`: Zwei Vortragsbeispiele in `presentations/dagger/examples/` zeigen noch den alten Stand (`gitlab-ci.yaml` mit `env:GITLAB_TOKEN`, `gh-action.yaml` mit Dagger 0.18.9).
+- `flux`: `DAGGER_CROSSPLANE_MODULE_VERSION: v0.0.2` im Taskfile wird nicht verwendet und kann weg.
