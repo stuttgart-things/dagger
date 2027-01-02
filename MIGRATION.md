@@ -141,36 +141,20 @@ Reihenfolge nach lokalen Abhängigkeiten:
 
 ## Aufrufer
 
-Stand: 31.12.2026, aus der Codesuche und den offenen Renovate-PRs der Organisation. Die Codesuche zeigt nicht jedes Repo, die Liste kann also unvollständig sein.
-
-Alle Workflows mit Dagger pinnen feste Commits oder Tags und laufen weiter, bis sie umgestellt werden.
+Stand: 02.01.2027. Durchsucht sind Workflows und Taskfiles von 81 öffentlichen Repos der Organisation (Default-Branch). Private, archivierte und länger unveränderte Repos sowie READMEs sind nicht geprüft. In den durchsuchten Repos liegt keine `dagger.json` mehr.
 
 Umgestellt:
 
-- [x] `ansible`
-- [x] `argocd`
-- [x] `clusterbook-operator`
-- [x] `crossplane`
-- [x] `crossplane-configurations`
-- [x] `dapr-workflows`
-- [x] `flux`
-- [x] `harvester`
-- [x] `homerun-library`
-- [x] `kcl`
-- [x] `platform-engineering-showcase`
-- [x] `schmetterpause`
-- [x] `stage-time`
-- [x] `stuttgart-things`
-- [x] `tasks`
+- [x] `ansible`, `argocd`, `backstage-resources`, `claim-machinery-api`, `clusterbook`, `clusterbook-operator`, `clusterscope`, `crossplane`, `crossplane-configurations`, `dapr-workflows`, `flux`, `harvester`, `k2n`, `kcl`, `machinery-order-service`, `platform-engineering-showcase`, `schmetterpause`, `stage-time`, `sthings-portal`, `stuttgart-things`, `tasks`, `vault-base-setup`, `zaehlwerk`
+- [x] `homerun-library` und alle `homerun2-*` außer `homerun2-ai-pitcher`
 
-Offen, von Hand:
+Offen, in dieser Reihenfolge:
 
-- [ ] `homerun2-light-catcher`: eigenes Modul mit `dagger.json`, Templates v1.1.0 bis v2.2.0, `kcl` v0.82.1 in `release.yaml`, alte Modulversionen im `Taskfile.yaml`
-- [ ] `homerun2-s3-catcher`: eigenes Modul mit `dagger.json`, Templates v1.1.0 bis v2.2.0, alte Modulversionen im `Taskfile.yaml`
-- [ ] `vault-base-setup`: eigenes Modul `dagger/` mit `dagger.json`
+1. [ ] Offene Umstellungs-PRs mergen: `ai-personas`, `function-homerun2-pitcher`, `provider-clusterbook`, `provider-kubeconfig`, `provider-vspherevm`, `sops-secrets-operator`, `sthings-backstage`
+2. [ ] Alte Overrides `dagger-version` und `dagger-module-version` aus `lint-repo.yaml` entfernen, erst dann den Renovate-PR auf Templates v3 mergen: `machinery`, `machinery-status-collector`, `pvectl`
+3. [ ] `argocd-base-url` bei `call-comment-preview-url` setzen (seit Templates v2 Pflicht, sonst startet der Workflow nicht), dann den Renovate-PR auf v3 mergen: `machinery-catalog-locator`, `machinery-catalog-publisher`
+4. [ ] Templates v3 per Renovate, ohne Vorarbeit: `homerun2-ai-pitcher`
+5. [ ] Templates mit Dagger, aber ohne offenen Renovate-PR: `run-things`, `terraform-provider-clusterbook`
+6. [ ] Taskfiles mit `env:NAME` oder alten Modulversionen: `configure-rke-node`, `deploy-configure-rke`, `docs`, `helm`, `homerun2-omni-pitcher`
 
-Offen, per Renovate:
-
-- [ ] Templates v3 in den übrigen Repos: [offene PRs](https://github.com/search?q=org%3Astuttgart-things+is%3Apr+is%3Aopen+%22github-workflow-templates%22+%22v3%22+in%3Atitle&type=pullrequests). Vor dem Merge prüfen, ob das Repo `dagger-version` oder eine Modulversion selbst setzt, und den Override entfernen.
-
-Nicht dringend: Repos, die nur Templates ohne Dagger nutzen, zum Beispiel `call-yaml-lint`, `call-release-module` oder `call-deploy-pages`.
+Nicht dringend: Repos, die nur Templates ohne Dagger nutzen, zum Beispiel `call-yaml-lint`, `call-release-module` oder `call-deploy-pages`. Die Renovate-PRs dort haben mit Dagger 1.0 nichts zu tun.
