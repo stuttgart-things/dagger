@@ -141,20 +141,22 @@ Reihenfolge nach lokalen Abhängigkeiten:
 
 ## Aufrufer
 
-Stand: 02.01.2027. Durchsucht sind Workflows und Taskfiles von 81 öffentlichen Repos der Organisation (Default-Branch). Private, archivierte und länger unveränderte Repos sowie READMEs sind nicht geprüft. In den durchsuchten Repos liegt keine `dagger.json` mehr.
+Stand: 02.01.2027. Durchsucht sind Workflows, Taskfiles und Skripte aller 120 nicht archivierten Repos der Organisation (Default-Branch). READMEs sind nicht geprüft. Nirgends liegt noch eine `dagger.json`.
 
 Umgestellt:
 
-- [x] `ansible`, `argocd`, `backstage-resources`, `claim-machinery-api`, `clusterbook`, `clusterbook-operator`, `clusterscope`, `crossplane`, `crossplane-configurations`, `dapr-workflows`, `flux`, `harvester`, `k2n`, `kcl`, `machinery-order-service`, `platform-engineering-showcase`, `schmetterpause`, `stage-time`, `sthings-portal`, `stuttgart-things`, `tasks`, `vault-base-setup`, `zaehlwerk`
-- [x] `homerun-library` und alle `homerun2-*` außer `homerun2-ai-pitcher`
+- [x] Alle Workflows, die Dagger direkt oder über die Templates nutzen, laufen mit Dagger 1.0 (Templates ab v3.0.0).
+- [x] Aus der früheren Liste der offenen Repos: `ai-personas`, `docs`, `function-homerun2-pitcher`, `helm`, `homerun2-ai-pitcher`, `machinery`, `machinery-catalog-locator`, `machinery-catalog-publisher`, `machinery-status-collector`, `provider-clusterbook`, `provider-kubeconfig`, `provider-vspherevm`, `pvectl`, `run-things`, `sops-secrets-operator`, `terraform-provider-clusterbook`
 
-Offen, in dieser Reihenfolge:
+Offen, nur noch Taskfiles, die von Hand gestartet werden:
 
-1. [ ] Offene Umstellungs-PRs mergen: `ai-personas`, `function-homerun2-pitcher`, `provider-clusterbook`, `provider-kubeconfig`, `provider-vspherevm`, `sops-secrets-operator`, `sthings-backstage`
-2. [ ] Alte Overrides `dagger-version` und `dagger-module-version` aus `lint-repo.yaml` entfernen, erst dann den Renovate-PR auf Templates v3 mergen: `machinery`, `machinery-status-collector`, `pvectl`
-3. [ ] `argocd-base-url` bei `call-comment-preview-url` setzen (seit Templates v2 Pflicht, sonst startet der Workflow nicht), dann den Renovate-PR auf v3 mergen: `machinery-catalog-locator`, `machinery-catalog-publisher`
-4. [ ] Templates v3 per Renovate, ohne Vorarbeit: `homerun2-ai-pitcher`
-5. [ ] Templates mit Dagger, aber ohne offenen Renovate-PR: `run-things`, `terraform-provider-clusterbook`
-6. [ ] Taskfiles mit `env:NAME` oder alten Modulversionen: `configure-rke-node`, `deploy-configure-rke`, `docs`, `helm`, `homerun2-omni-pitcher`
+- [ ] `homerun2-omni-pitcher` (`stage-image`) und `sthings-backstage` (Push nach ghcr.io): `TARGET_PASSWORD: env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern
+- [ ] `configure-rke-node`, `deploy-configure-rke` (`build-collection`): Modul `ansible` v0.1.2 anheben und `--token=env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern. Der Task nutzt auch das fremde Modul `sagikazarmark/daggerverse/gh@main`, das mit Dagger 1.0 noch zu testen ist.
 
-Nicht dringend: Repos, die nur Templates ohne Dagger nutzen, zum Beispiel `call-yaml-lint`, `call-release-module` oder `call-deploy-pages`. Die Renovate-PRs dort haben mit Dagger 1.0 nichts zu tun.
+Nicht dringend:
+
+- `ansible` und weitere Repos rufen Templates v3.0.0 auf. Das ist schon Dagger 1.0, Renovate hebt sie an.
+- `download-install-binary` bleibt beim Molecule-Template auf `golang-1.24.0`: Ab v3 pinnt es eine Action per Commit, die die Freigabeliste der Organisation nicht zulässt. Mit Dagger hat das nichts zu tun.
+- `run-things` ruft im Taskfile das fremde Modul `jpadams/daggerverse/trivy@v0.3.0` auf, mit Dagger 1.0 nicht getestet.
+- `docs`: Zwei Vortragsbeispiele in `presentations/dagger/examples/` zeigen noch den alten Stand (`gitlab-ci.yaml` mit `env:GITLAB_TOKEN`, `gh-action.yaml` mit Dagger 0.18.9).
+- `flux`: `DAGGER_CROSSPLANE_MODULE_VERSION: v0.0.2` im Taskfile wird nicht verwendet und kann weg.
