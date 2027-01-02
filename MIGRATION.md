@@ -147,11 +147,9 @@ Umgestellt:
 
 - [x] Alle Workflows, die Dagger direkt oder über die Templates nutzen, laufen mit Dagger 1.0 (Templates ab v3.0.0).
 - [x] Aus der früheren Liste der offenen Repos: `ai-personas`, `docs`, `function-homerun2-pitcher`, `helm`, `homerun2-ai-pitcher`, `machinery`, `machinery-catalog-locator`, `machinery-catalog-publisher`, `machinery-status-collector`, `provider-clusterbook`, `provider-kubeconfig`, `provider-vspherevm`, `pvectl`, `run-things`, `sops-secrets-operator`, `terraform-provider-clusterbook`
+- [x] Taskfiles, die von Hand gestartet werden: `homerun2-omni-pitcher`, `sthings-backstage`, `configure-rke-node`, `deploy-configure-rke`. Das Veröffentlichen in diesen Tasks ist mit Dagger 1.0 noch nicht gelaufen.
 
-Offen, nur noch Taskfiles, die von Hand gestartet werden:
-
-- [ ] `homerun2-omni-pitcher` (`stage-image`) und `sthings-backstage` (Push nach ghcr.io): `TARGET_PASSWORD: env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern
-- [ ] `configure-rke-node`, `deploy-configure-rke` (`build-collection`): Modul `ansible` v0.1.2 anheben und `--token=env:GITHUB_TOKEN` auf `env://GITHUB_TOKEN` ändern. Der Task nutzt auch das fremde Modul `sagikazarmark/daggerverse/gh@main`, das mit Dagger 1.0 noch zu testen ist.
+Damit sind alle Aufrufer umgestellt.
 
 Nicht dringend:
 
